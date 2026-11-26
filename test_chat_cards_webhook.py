@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 from datetime import datetime, timezone
 
 import asyncio
@@ -553,3 +554,15 @@ def test_retired_help_topics_are_claimed_without_reply(bot, data):
     client, _, line = bot
     assert _post(client, postback("e1", data)).status_code == 200
     assert line.replies == []
+
+
+def test_privacy_chip_gets_lock_icon_when_media_is_served(bot, monkeypatch):
+    client, _, line = bot
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://bot.example")
+    _post(client, text("e1", "ช่วยเหลือ"))
+    items = {i["action"]["data"]: i for i in _last(line)["quickReply"]["items"]}
+    assert items["a=help&t=privacy"]["action"]["label"] == "นโยบายข้อมูลส่วนตัว"
+    assert re.fullmatch(r"https://bot\.example/media/icon-lock\.[0-9a-f]{8}\.png", items["a=help&t=privacy"]["imageUrl"])
+    assert sum("imageUrl" in i for i in items.values()) == 1
+    _post(client, text("e2", "รายการล่าสุด"))  # chips added at send time carry it too
+    assert any("imageUrl" in i for i in _last(line)["quickReply"]["items"])

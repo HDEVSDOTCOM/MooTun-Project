@@ -103,6 +103,7 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
             "ก๋วยเตี๋ยว",
             "น้ำดื่ม",
             "หมูกระทะ",
+            "ชาบู",
         ),
         exact_keywords=("ชา",),
     ),

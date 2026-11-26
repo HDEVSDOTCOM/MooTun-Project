@@ -37,7 +37,7 @@ from line_api import (
     start_loading,
     verify_webhook_signature,
 )
-from media import media_url
+from media import icon_url, media_url
 from messages import (
     HELP_TOPIC_TEXT,
     format_already_deleted,
@@ -231,12 +231,21 @@ def _liff_id() -> str | None:
     return os.getenv("MINIAPP_DEVELOPING_LIFF_ID", "").strip() or None
 
 
-def _card_image(pose: str) -> str | None:
+def _media_base_url() -> str | None:
     try:
-        base_url = _export_base_url()
+        return _export_base_url()
     except RuntimeError:
         return None
-    return media_url(pose, base_url)
+
+
+def _card_image(pose: str) -> str | None:
+    return media_url(pose, _media_base_url())
+
+
+def _help_chips() -> tuple[dict, ...]:
+    """The 5 Help quick replies, with the privacy chip's lock icon when it can be served."""
+
+    return help_quick_reply(lock_icon_url=icon_url("lock", _media_base_url()))
 
 
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
@@ -720,7 +729,7 @@ def handle_text_message(
         return format_unknown_message()
 
     if command.kind == CommandKind.HELP:
-        return Reply(format_help_message(), quick_reply=help_quick_reply())
+        return Reply(format_help_message(), quick_reply=_help_chips())
 
     if command.kind == CommandKind.RECENT:
         items = list_recent_transactions(line_user_id, limit=5, session=session)
@@ -894,7 +903,7 @@ def _with_help_chips(messages: list[dict]) -> list[dict]:
         # As in the ref, the "จดเลย" card stands alone; its button opens the keyboard next.
         return messages
     *head, last = messages
-    return [*head, {**last, "quickReply": {"items": list(help_quick_reply())}}]
+    return [*head, {**last, "quickReply": {"items": list(_help_chips())}}]
 
 
 async def _send_reply(reply_token: str, messages: list[dict]) -> None:
