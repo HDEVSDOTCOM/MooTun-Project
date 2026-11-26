@@ -205,3 +205,14 @@ These are business features, not layout. The owner decides whether to copy them,
 Later, in order: Mini App tabs and the edit page (M), budgets and the หมวด/งบ tab (L), first-time setup (L), the share page (M), and several items in one message (M).
 
 Frames to re-cut when building: `lasted 2.11.69.mp4` at 4:11 (record card), 4:18 (edit page), 4:42 (edit and delete cards). Use `ffmpeg -ss <s> -i "<clip>" -frames:v 1 -vf scale=585:-2 out.jpg`.
+
+## Batch 1 status (2026-11-26, branch `claude/match-ref-cards`)
+
+Done in code and tests; nothing deployed.
+
+- Cards: ref titles and subtitles in the pig's voice, pill then "- หมวด", "1 พ.ย. 2569 22:42" from `created_at` (date alone when it is missing or falls on another Bangkok day), ✎ and red ✕ in grey squares, a dark rule, then the category name with its month total over a full bar. No "รอบงบ" line until budgets exist. The delete card has no row buttons and no strikethrough, plus our small "↩ เอาคืน" at the bottom right. The edit card keeps the struck "เดิม" line.
+- "จด" tile: sends `a=compose`; the bot answers with the white "จดเลย" card, whose button (`richmenu=compose`, `openKeyboard`) gets no reply. That card carries no Help chips, as in the ref.
+- Help: the ref's one-line lead-in and 5 topics, each answer opening with `[<topic>]`. The ref's "ชาบู 300" example is "หมูกระทะ 300" because the parser cannot place ชาบู yet. The privacy chip reads "🔒 ข้อมูลส่วนตัว": the full title is 22 UTF-16 units, over LINE's 20. The ref's support-account link is replaced by "เสนอแนะ", since we have no support account.
+- Rich menu page 1: สรุป and รายการ now open the Mini App tabs. **Needs the "Deploy rich menu" workflow** before users see the new tile actions; the images are unchanged.
+
+Still different from the ref on purpose: no share button, no points card, no "รอบงบ" line (all later phases or paid).

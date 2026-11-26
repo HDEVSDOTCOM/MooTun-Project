@@ -1,7 +1,9 @@
-"""Strict parser for postback data sent by MooTun's own cards and quick replies.
+"""Strict parser for postback data sent by MooTun's own cards, quick replies and rich menu.
 
-Anything outside the exact formats below (including the rich menu's
-``richmenu=...`` postbacks) parses to ``None`` and is ignored.
+Anything outside the exact formats below parses to ``None`` and is claimed with no
+reply. That includes ``richmenu=...`` data: the menu's keyboard tiles and the
+"จดเลย" button on the compose card use it so that opening the keyboard never
+triggers a second reply.
 """
 
 from __future__ import annotations
@@ -11,8 +13,11 @@ from dataclasses import dataclass
 from typing import Final
 from urllib.parse import parse_qs
 
-HELP_TOPICS: Final = ("expense", "income", "savings", "edit", "privacy", "other")
+# Order is the quick-reply order, matching the ref's Help menu.
+HELP_TOPICS: Final = ("expense", "income", "categories", "privacy", "other")
 MAX_DATA_LENGTH: Final = 300
+COMPOSE_DATA: Final = "a=compose"
+COMPOSE_KEYBOARD_DATA: Final = "richmenu=compose"
 
 _TRANSACTION_ID = re.compile(r"[1-9][0-9]{0,8}")
 _ACTION_ID = re.compile(r"[0-9a-f]{32}")
@@ -33,7 +38,12 @@ class HelpTopic:
     topic: str
 
 
-PostbackCommand = DeleteTx | Undo | HelpTopic
+@dataclass(frozen=True)
+class ComposePrompt:
+    """The rich menu's "จด" tile: answer with the "จดเลย" card."""
+
+
+PostbackCommand = DeleteTx | Undo | HelpTopic | ComposePrompt
 
 
 def parse_postback(data: object) -> PostbackCommand | None:
@@ -53,4 +63,6 @@ def parse_postback(data: object) -> PostbackCommand | None:
         return Undo(values["id"])
     if action == "help" and set(values) == {"a", "t"} and values["t"] in HELP_TOPICS:
         return HelpTopic(values["t"])
+    if data == COMPOSE_DATA:
+        return ComposePrompt()
     return None

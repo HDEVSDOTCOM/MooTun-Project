@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+from datetime import datetime, timezone
 
 import asyncio
 from types import SimpleNamespace
@@ -20,8 +21,16 @@ from database import configure_database
 from flex import help_quick_reply
 from line_api import LineTransportError
 from line_fakes import LineRecorder
-from messages import HELP_TOPIC_TEXT, format_already_deleted, format_undo_button_expired
+from messages import (
+    HELP_TOPIC_TEXT,
+    format_already_deleted,
+    format_card_datetime,
+    format_compose_prompt,
+    format_help_message,
+    format_undo_button_expired,
+)
 from models import PendingTransaction, ProcessedWebhookEvent, Transaction
+from postback import COMPOSE_DATA, COMPOSE_KEYBOARD_DATA
 
 SECRET = "cards-secret"
 
@@ -110,12 +119,13 @@ def test_postback_delete_then_undo_end_to_end(bot):
     tx_id = _only_tx(engine)[0].id
     assert _post(client, postback("e2", f"a=del&t={tx_id}")).status_code == 200
     deleted = _last(line)
-    assert deleted["type"] == "flex" and "line-through" in json.dumps(deleted)
+    assert deleted["type"] == "flex" and "line-through" not in json.dumps(deleted)
+    assert "ลบสำเร็จ ❌" in json.dumps(deleted, ensure_ascii=False)
     assert _only_tx(engine) == []
     undo = next(d for d in _datas(deleted) if d.startswith("a=undo&id="))
     assert _post(client, postback("e3", undo)).status_code == 200
     restored = _last(line)
-    assert restored["type"] == "flex" and "เอาคืนมาแล้ว" in json.dumps(restored, ensure_ascii=False)
+    assert restored["type"] == "flex" and "เอาคืนสำเร็จ ↩️" in json.dumps(restored, ensure_ascii=False)
     assert [t.id for t in _only_tx(engine)] == [tx_id]
 
 
@@ -165,15 +175,15 @@ def test_rich_menu_postback_claimed_without_reply(bot, data):
 
 def test_help_topic_postback_replies_topic_text(bot):
     client, _, line = bot
-    _post(client, postback("e1", "a=help&t=savings"))
-    assert line.replies[-1][1] == HELP_TOPIC_TEXT["savings"]
+    _post(client, postback("e1", "a=help&t=categories"))
+    assert line.replies[-1][1] == HELP_TOPIC_TEXT["categories"]
 
 
 def test_help_has_quick_reply(bot):
     client, _, line = bot
     _post(client, text("e1", "ช่วยเหลือ"))
     items = _last(line)["quickReply"]["items"]
-    assert [i["action"]["data"] for i in items][0] == "a=help&t=expense" and len(items) == 6
+    assert [i["action"]["data"] for i in items][0] == "a=help&t=expense" and len(items) == 5
 
 
 def test_direction_prompt_has_quick_reply(bot):
@@ -269,7 +279,7 @@ def _help_datas(message) -> list[str]:
     return [i["action"].get("data") for i in message.get("quickReply", {}).get("items", [])]
 
 
-HELP_DATAS = [f"a=help&t={t}" for t in ("expense", "income", "savings", "edit", "privacy", "other")]
+HELP_DATAS = [f"a=help&t={t}" for t in ("expense", "income", "categories", "privacy", "other")]
 
 
 @pytest.mark.parametrize("message", ["ข้าว 50", "รายการล่าสุด", "สรุปเดือนนี้", "อะไรก็ไม่รู้"])
@@ -283,7 +293,7 @@ def test_postback_and_follow_replies_carry_help_chips(bot):
     client, engine, line = bot
     _post(client, follow("e1"))
     assert _help_datas(_last(line)) == HELP_DATAS
-    _post(client, postback("e2", "a=help&t=savings"))
+    _post(client, postback("e2", "a=help&t=privacy"))
     assert _help_datas(_last(line)) == HELP_DATAS
     _post(client, text("e3", "ข้าว 50"))
     _post(client, postback("e4", f"a=del&t={_only_tx(engine)[0].id}"))
@@ -346,7 +356,7 @@ def test_edit_receipt_replies_with_current_values(bot):
     assert message["type"] == "flex"
     assert "แก้แล้ว" in message["altText"] and "70 บาท" in message["altText"]
     dumped = json.dumps(message, ensure_ascii=False)
-    assert "แก้แล้ว ✏️" in dumped and "-฿70" in dumped
+    assert "แก้ไขสำเร็จ ✏️" in dumped and "-฿70" in dumped
     assert f"a=del&t={tx.id}" in _datas(message)
     assert len(_only_tx(engine)) == 1
 
@@ -385,7 +395,7 @@ def test_edit_receipt_leaves_pending_draft_alone(bot):
 def test_edit_receipt_lookalikes_are_not_receipts(bot, message):
     client, engine, line = bot
     _post(client, text("e1", message))
-    assert "แก้แล้ว ✏️" not in json.dumps(_last(line), ensure_ascii=False)
+    assert "แก้ไขสำเร็จ ✏️" not in json.dumps(_last(line), ensure_ascii=False)
 
 
 def _struck_texts(message) -> list[str]:
@@ -447,3 +457,99 @@ def test_chat_edit_card_strikes_through_the_old_amount(bot):
     _post(client, text("e1", "ข้าว 50"))
     _post(client, text("e2", "แก้ ข้าว 60"))
     assert _struck_texts(_last(line)) == ["-฿50"]
+
+
+# --- Batch 1: ref-matched cards, the "จดเลย" card and Help ---
+
+def _card_texts(message) -> list[str]:
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "text":
+                found.append(node["text"])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(message)
+    return found
+
+
+def test_record_card_matches_ref_and_uses_created_at(bot):
+    client, engine, line = bot
+    _post(client, text("e1", "ข้าวมันไก่ 50"))
+    tx = _only_tx(engine)[0]
+    texts = _card_texts(_last(line))
+    assert texts[:2] == ["จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"]
+    assert "- อาหาร" in texts and "✕" in texts and "✎" in texts
+    assert format_card_datetime(tx.occurred_on, tx.created_at) in texts
+
+
+def test_edit_and_delete_cards_show_bangkok_time_when_recorded_that_day(bot):
+    client, engine, line = bot
+    _post(client, text("e1", "ข้าวมันไก่ 50"))  # the event falls on 1 Nov 2026 in Bangkok
+    tx_id = _only_tx(engine)[0].id
+    with Session(engine) as session:
+        # 15:42 UTC is 22:42 in Bangkok: the ref card's "1 พ.ย. 2569 22:42".
+        session.get(Transaction, tx_id).created_at = datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)
+        session.commit()
+    _post(client, text("e2", f"แก้รายการ #{tx_id} แล้ว"))
+    edited = _card_texts(_last(line))
+    assert edited[0] == "แก้ไขสำเร็จ ✏️" and "1 พ.ย. 2569 22:42" in edited
+    _post(client, postback("e3", f"a=del&t={tx_id}"))
+    deleted = _card_texts(_last(line))
+    assert deleted[0] == "ลบสำเร็จ ❌" and "1 พ.ย. 2569 22:42" in deleted
+    assert "฿0" in deleted and "✕" not in deleted
+
+
+def test_compose_tile_replies_with_jot_card_without_help_chips(bot):
+    client, engine, line = bot
+    assert _post(client, postback("e1", COMPOSE_DATA)).status_code == 200
+    message = _last(line)
+    assert message["type"] == "flex" and message["altText"] == format_compose_prompt()
+    assert "quickReply" not in message
+    (button,) = message["contents"]["footer"]["contents"]
+    assert button["action"]["inputOption"] == "openKeyboard"
+    assert button["action"]["data"] == COMPOSE_KEYBOARD_DATA
+    assert line.loading == ["U-a"]
+    assert _only_tx(engine) == []
+    # Tapping [จดเลย] only opens the keyboard: claimed, no second reply.
+    assert _post(client, postback("e2", button["action"]["data"])).status_code == 200
+    assert len(line.messages) == 1
+
+
+def test_compose_card_redelivery_still_has_no_help_chips(bot, monkeypatch):
+    client, _, _ = bot
+    failing = LineRecorder(fail_times=1, error=LineTransportError("down")).install(monkeypatch, app_module)
+    assert _post(client, postback("e1", COMPOSE_DATA)).status_code == 502
+    assert _post(client, postback("e1", COMPOSE_DATA)).status_code == 200
+    replayed = failing.messages[-1][-1]
+    assert replayed["type"] == "flex" and "quickReply" not in replayed
+
+
+def test_help_lead_in_and_five_topic_chips_fit_line_limits(bot):
+    client, _, line = bot
+    _post(client, text("e1", "ช่วยเหลือ"))
+    message = _last(line)
+    assert message["text"] == format_help_message()
+    items = message["quickReply"]["items"]
+    assert [i["action"]["data"] for i in items] == HELP_DATAS
+    assert all(0 < len(i["action"]["label"].encode("utf-16-le")) // 2 <= 20 for i in items)
+
+
+@pytest.mark.parametrize("topic", ["expense", "income", "categories", "privacy", "other"])
+def test_each_help_topic_answers_with_bracketed_title(bot, topic):
+    client, _, line = bot
+    _post(client, postback("e1", f"a=help&t={topic}"))
+    reply = line.replies[-1][1]
+    assert reply == HELP_TOPIC_TEXT[topic] and reply.startswith("[")
+
+
+@pytest.mark.parametrize("data", ["a=help&t=savings", "a=help&t=edit"])
+def test_retired_help_topics_are_claimed_without_reply(bot, data):
+    client, _, line = bot
+    assert _post(client, postback("e1", data)).status_code == 200
+    assert line.replies == []

@@ -32,24 +32,29 @@ Reads use `ReadOnlySession` (SELECT-only guard). The only writes are the edit fo
 `PATCH`/`DELETE /api/me/transactions/{id:int}`: body validated by `webapp_edit.py`
 (amount must be a JSON string, category from `taxonomy.categories()` or the row's own),
 committed via `database.session_scope()`; other users' and missing ids give the same 404.
-Editing or deleting a row drops a pending `confirm_delete` on it. ✏️ on chat cards opens
+Editing or deleting a row drops a pending `confirm_delete` on it. The pencil (✎) on chat cards opens
 `/transactions?edit=<id>`, which `Transactions.tsx` turns into `components/EditSheet.tsx`.
 After a save opened from a card, the sheet posts `แก้รายการ #<id> แล้ว` as the user via
 `liff.sendMessages` (needs the LIFF `chat_message.write` scope in the LINE console);
-`app.EDIT_RECEIPT` answers it before any pending-state read with a fresh "แก้แล้ว" card.
+`app.EDIT_RECEIPT` answers it before any pending-state read with a fresh "แก้ไขสำเร็จ" card.
 LINE cannot change a sent card, so both edit paths save what they replaced in
 `transactions.edited_from`/`edited_at`, and for `repository.EDIT_DIFF_WINDOW` (10 min) the
-"แก้แล้ว" card strikes the changed old values through (`flex._replaced_line`).
+"แก้ไขสำเร็จ" card strikes the changed old values through (`flex._replaced_line`).
 
-Chat cards: `handle_text_message`/`handle_postback` return `str | Reply` (`replies.py`:
-text = altText, optional Flex card and quick replies). `flex.py` builds cards (pure JSON;
-visible amounts via `messages.format_amount`, satang only sizes bars). `postback.py`
-accepts only `a=del&t=<id>`, `a=undo&id=<hex32>`, `a=help&t=<topic>`; anything else
-(including the rich menu's `richmenu=…`) is claimed with no reply. Card 🗑️ calls
+Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
+`match-the-ref-exactly`): `handle_text_message`/`handle_postback` return `str | Reply`
+(`replies.py`: text = altText, optional Flex card and quick replies). `flex.py` builds cards
+(pure JSON; visible amounts via `messages.format_amount`). The date line comes from
+`messages.format_card_datetime(occurred_on, created_at)` ("1 พ.ย. 2569 22:42"; the time only
+when `created_at` falls on that Bangkok day). `postback.py` accepts only `a=del&t=<id>`,
+`a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics) and `a=compose` (rich menu "จด" tile →
+`flex.compose_card`); anything else, including `richmenu=…` (keyboard tiles and the card's
+[จดเลย] button), is claimed with no reply. Card ✕ calls
 `repository.delete_transaction_with_undo` (supersedes any pending action, keeps the
 draft). Card replies are cached as JSON in `processed_webhook_events.response_messages`
 for redelivery; plain text still replays from `response_text`. At send time
-`_with_help_chips` adds the Help quick replies to any reply without its own chips, and a
+`_with_help_chips` adds the Help quick replies to any reply without its own chips (except
+the "จดเลย" card); quick-reply labels must fit LINE's 20 UTF-16 units. A
 reply that started the loading indicator waits until `LOADING_MIN_SECONDS` have passed
 (conftest sets it to 0). Artwork: owner PNGs in
 `media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, served at `/media/`,
@@ -60,7 +65,9 @@ Rich menu (separate from the Render deploy): `richmenu_config.py` is pure data (
 actions, aliases `mootoon-page1/2`); `richmenu_deploy.py` publishes it with the
 committed `richmenu/page*.jpg`. Message buttons must stay valid parser commands
 (`test_richmenu.py` enforces it). Page 2 labels are drawn by Pillow without raqm, so
-avoid stacked Thai marks such as "ตั้ง". The webhook ignores the menu's postbacks.
+avoid stacked Thai marks such as "ตั้ง". Page 1's grid tiles open Mini App tabs; its "จด"
+tile sends `a=compose`. The webhook ignores the menu's other (`richmenu=…`) postbacks.
+Config changes reach users only after the "Deploy rich menu" workflow runs.
 
 Phase 1B stores at most one incomplete transaction per user in
 `pending_transactions`. `parser.parse_followup()` safety-checks each new message and

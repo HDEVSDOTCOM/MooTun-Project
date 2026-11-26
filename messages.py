@@ -9,12 +9,14 @@ line between blocks, and commands the user can type in straight double quotes.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Final, Iterable, Mapping, NotRequired, TypedDict
+from zoneinfo import ZoneInfo
 
 
 SAFE_LINE_TEXT_LIMIT: Final = 4_900
+BANGKOK: Final = ZoneInfo("Asia/Bangkok")
 
 THAI_MONTHS: Final = (
     "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -26,7 +28,7 @@ THAI_MONTHS_SHORT: Final = (
 )
 
 UNKNOWN_HEADING: Final = "หมูตุ๋นยังไม่เข้าใจข้อความนี้ 🐷"
-HELP_HINT: Final = 'พิมพ์ "ช่วยเหลือ" ดูคำสั่งทั้งหมด'
+HELP_HINT: Final = 'พิมพ์ "ช่วยเหลือ" ดูวิธีใช้'
 
 # Parser reasons stay stable (code compares them); users see these instead.
 FRIENDLY_REASONS: Final[dict[str, str]] = {
@@ -105,6 +107,31 @@ def format_buddhist_date(value: date | datetime) -> str:
     """Short Thai date for chat, e.g. ``1 พ.ย. 69``."""
 
     return f"{value.day} {THAI_MONTHS_SHORT[value.month - 1]} {buddhist_year(value.year) % 100:02d}"
+
+
+def format_card_datetime(day: object, created_at: object = None) -> str:
+    """Card date line with the full B.E. year and Bangkok time, e.g. ``1 พ.ย. 2569 22:42``.
+
+    ``day`` is the transaction's own date; ``created_at`` is when it was recorded (naive
+    means UTC). The time shows only when the recording fell on that same Bangkok day, so a
+    back-dated entry never pairs one day with another day's clock. Without ``created_at``
+    the line is the date alone.
+    """
+
+    moment: datetime | None = None
+    if isinstance(created_at, datetime):
+        aware = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=timezone.utc)
+        moment = aware.astimezone(BANGKOK)
+    if isinstance(day, datetime):
+        day = day.date()
+    if not isinstance(day, date):
+        if moment is None:
+            return _clean(day, "") or "ไม่ระบุวันที่"
+        day = moment.date()
+    text = f"{day.day} {THAI_MONTHS_SHORT[day.month - 1]} {buddhist_year(day.year)}"
+    if moment is not None and moment.date() == day:
+        text += f" {moment:%H:%M}"
+    return text
 
 
 def format_buddhist_month(value: date | datetime) -> str:
@@ -445,26 +472,56 @@ def format_onboarding_usage() -> str:
     return limit_line_text('พิมพ์แค่ "เริ่มใช้งาน" คำเดียวพอครับ ไม่ต้องใส่อะไรต่อท้าย')
 
 
-HELP_TOPIC_TEXT: Final[dict[str, str]] = {
-    "expense": '💸 จดรายจ่าย\n\nพิมพ์ชื่อของกับราคาได้เลย เช่น "ข้าว 50" หรือ "BTS 47" หมูตุ๋นจะเดาหมวดให้เอง',
-    "income": '💰 จดรายรับ\n\nพิมพ์ที่มากับจำนวนเงิน เช่น "เงินเดือน 20000" หรือ "แม่ให้ 500"',
-    "savings": (
-        '🎯 เงินออม\n\n'
-        'ตั้งเป้า: "ตั้งเป้า 1500 ซื้อหนังสือ"\n'
-        'เก็บเพิ่ม: "ออม 100"\n'
-        'ดูความคืบหน้า: "เป้าหมายการออม"'
+# Help follows the ref: a short lead-in, then one answer per quick-reply topic, each
+# opening with "[<topic>]". Keys must match postback.HELP_TOPICS.
+HELP_TOPIC_TITLES: Final[dict[str, str]] = {
+    "expense": "💸 จดรายจ่าย",
+    "income": "🤑 จดรายรับ",
+    "categories": "📊 หมวดและงบ",
+    "privacy": "🔒 นโยบายข้อมูลส่วนตัว",
+    "other": "❓ ปัญหาอื่นๆ",
+}
+_HELP_TOPIC_BODIES: Final[dict[str, str]] = {
+    "expense": (
+        "🐷 จ่ายค่าอะไรไป บอกหมูตุ๋นได้เลยนะครับ หมูตุ๋นจะจดและจัดประเภทให้อัตโนมัติครับ\n\n"
+        'เช่น "หมูกระทะ 300" หรือ "ค่าแท็กซี่ 150"'
     ),
-    "edit": '✏️ แก้หรือลบ\n\nกด 🗑️ บนการ์ดเพื่อลบ (เอาคืนได้ใน 10 นาที) หรือพิมพ์ "แก้ไข ข้าว 60" เพื่อแก้รายการล่าสุด',
+    "income": (
+        "🐷 ได้รับเงินมา บอกหมูตุ๋นได้เลยนะครับ หมูตุ๋นจะจดและจัดประเภทให้อัตโนมัติครับ\n\n"
+        'เช่น "เงินเดือน 25000" หรือ "โบนัส 5000"'
+    ),
+    "categories": (
+        "🐷 ตอนนี้หมูตุ๋นจัดหมวดให้อัตโนมัติจากชื่อรายการครับ "
+        "ดูยอดแต่ละหมวดได้ที่เมนู 'หมวด/งบ' และเปลี่ยนหมวดของรายการไหนก็ได้ด้วยปุ่มดินสอบนการ์ดรายการนั้น\n\n"
+        "ส่วนการตั้งงบรายหมวดยังไม่เปิดให้ใช้นะครับ"
+    ),
     "privacy": (
-        '🔒 ความเป็นส่วนตัว\n\n'
-        'หมูตุ๋นเก็บแค่รายการที่คุณจด แยกตามบัญชี LINE ไม่เก็บชื่อหรือเบอร์โทร '
-        'ลบทั้งหมดได้ทุกเมื่อด้วย "ลบข้อมูลทั้งหมด"'
+        "🐷 ไม่ต้องกังวลเรื่องข้อมูลส่วนตัวนะครับ หมูตุ๋นเก็บแค่รายการที่คุณจด แยกตามบัญชี LINE "
+        "ไม่เก็บชื่อหรือเบอร์โทรศัพท์\n\n"
+        'ลบข้อมูลทั้งหมดได้ทุกเมื่อด้วย "ลบข้อมูลทั้งหมด"'
     ),
     "other": (
-        '🙋 ปัญหาอื่นๆ\n\n'
-        'บอกหมูตุ๋นได้เลย พิมพ์ "เสนอแนะ" ตามด้วยคะแนน 1-5 และเรื่องที่เจอ เช่น "เสนอแนะ 3 สรุปไม่ขึ้น"'
+        "🐷 ขออภัยสำหรับปัญหาที่เกิดขึ้นนะครับ\n\n"
+        'บอกทีมงานได้เลย พิมพ์ "เสนอแนะ" ตามด้วยคะแนน 1-5 และเรื่องที่เจอ\n'
+        '👉 เช่น "เสนอแนะ 3 สรุปไม่ขึ้น"\n\n'
+        "ทีมงานจะรีบดูแลให้เร็วที่สุดครับ 🙏"
     ),
 }
+HELP_TOPIC_TEXT: Final[dict[str, str]] = {
+    topic: f"[{title}]\n\n{_HELP_TOPIC_BODIES[topic]}" for topic, title in HELP_TOPIC_TITLES.items()
+}
+
+# The rich menu's "จด" tile answers with this card text (flex.compose_card).
+COMPOSE_PROMPT_LINES: Final = (
+    "🐷 พิมพ์บอกหมูตุ๋นได้เลย เช่น",
+    "- ข้าวมันไก่ 50",
+    "- เงินเดือน 20000",
+    "หมูตุ๋นจะจดและจัดประเภทให้อัตโนมัติครับ",
+)
+
+
+def format_compose_prompt() -> str:
+    return "\n".join(COMPOSE_PROMPT_LINES)
 
 
 def format_already_deleted() -> str:
@@ -476,29 +533,7 @@ def format_undo_button_expired() -> str:
 
 
 def format_help_message() -> str:
-    return (
-        "🐷 วิธีใช้หมูตุ๋น\n\n"
-        "จดรายการ: พิมพ์ชื่อกับจำนวนเงิน\n"
-        "• ข้าว 50 (รายจ่าย)\n"
-        "• เงินเดือน 20000 (รายรับ)\n"
-        "• ระบุเองก็ได้: จ่าย 50 หรือ รับ 500\n\n"
-        "ดูข้อมูล\n"
-        "• รายการล่าสุด\n"
-        "• สรุปเดือนนี้\n"
-        "• ส่งออกข้อมูล (ไฟล์ CSV)\n\n"
-        "แก้หรือลบ\n"
-        "• แก้ไข ข้าว 60 (แก้รายการล่าสุด)\n"
-        "• ลบล่าสุด (ถามยืนยันก่อน)\n"
-        "• เลิกทำ (เอาคืนภายใน 10 นาที)\n"
-        "• ลบข้อมูลทั้งหมด (ถามยืนยันก่อน)\n\n"
-        "เงินออม\n"
-        "• ตั้งเป้า 1500 ซื้อหนังสือ\n"
-        "• ออม 100\n"
-        "• เป้าหมายการออม\n\n"
-        "อื่นๆ\n"
-        "• เริ่มใช้งาน\n"
-        "• เสนอแนะ 5 ใช้ง่ายดี"
-    )
+    return "🐷 สงสัยตรงไหนครับ เลือกหัวข้อจากเมนูด้านล่างได้เลยนะครับ 💕"
 
 
 def limit_line_text(text: str, limit: int = SAFE_LINE_TEXT_LIMIT) -> str:

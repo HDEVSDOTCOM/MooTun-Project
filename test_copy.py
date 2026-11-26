@@ -75,6 +75,9 @@ def _all_copy() -> list[str]:
         messages.format_feedback_invalid_rating(),
         messages.format_onboarding_welcome(),
         messages.format_onboarding_usage(),
+        messages.format_help_message(),
+        messages.format_compose_prompt(),
+        *messages.HELP_TOPIC_TEXT.values(),
     ]
     return texts + list(messages.FRIENDLY_REASONS.values())
 
@@ -103,3 +106,16 @@ def test_dates_and_months_are_short_thai():
 def test_summary_overspend_reads_naturally():
     text = messages.format_monthly_summary({"income": 100, "expense": 250, "month": "เดือนนี้"})
     assert "ใช้เกินไป 150 บาท" in text and "-150" not in text
+
+
+def test_card_and_help_copy_use_the_pigs_voice():
+    texts = [messages.format_help_message(), messages.format_compose_prompt(), *messages.HELP_TOPIC_TEXT.values()]
+    for text in texts:
+        assert "🐷" in text and "ครับ" in text, text
+        assert not re.search(r"ค่ะ|คะ(?!แนน)|ป้า|ลูก", text), text
+
+
+def test_compose_examples_record_without_follow_up():
+    for line in messages.COMPOSE_PROMPT_LINES[1:-1]:
+        result = parse_command(line.removeprefix("- "))
+        assert not isinstance(result, (UnresolvedCommand, IncompleteCommand)), line

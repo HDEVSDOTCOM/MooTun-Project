@@ -12,6 +12,7 @@ import pytest
 import richmenu_config as config
 import richmenu_deploy as deploy_module
 from parser import CommandKind, parse_command
+from postback import ComposePrompt, parse_postback
 from richmenu_deploy import DeployError, deploy, image_info, load_images
 from webapp_routes import SPA_TABS
 
@@ -43,8 +44,6 @@ def test_pages_share_geometry_and_limit():
 @pytest.mark.parametrize(
     ("page", "area", "kind"),
     [
-        ("page1", "R1A", CommandKind.MONTHLY_SUMMARY),
-        ("page1", "R2B", CommandKind.RECENT),
         ("page1", "R3B", CommandKind.HELP),
         ("page2", "BIG", CommandKind.SAVINGS_STATUS),
         ("page2", "R2A", CommandKind.DELETE_LATEST),
@@ -73,11 +72,18 @@ def test_keyboard_buttons_prefill_valid_commands(area, sample, kind):
     assert parse_command(action["fillInText"] + sample).kind is kind
 
 
-def test_compose_button_opens_empty_keyboard():
+def test_compose_tile_asks_for_the_jot_card_without_opening_the_keyboard():
     action = _action("page1", "BIG")
-    assert action["type"] == "postback"
-    assert action["inputOption"] == "openKeyboard"
-    assert "fillInText" not in action
+    assert action == {"type": "postback", "label": "จดรายรับรายจ่าย", "data": "a=compose"}
+    assert parse_postback(action["data"]) == ComposePrompt()
+
+
+def test_page1_tiles_open_mini_app_tabs_like_the_ref():
+    tabs = {area: _action("page1", area) for area in ("R1A", "R1B", "R2A", "R2B", "R3A")}
+    assert all(action["type"] == "uri" for action in tabs.values())
+    assert tabs["R1A"] == {"type": "uri", "label": "สรุป", "uri": f"https://liff.line.me/{config.LIFF_ID}/summary"}
+    assert tabs["R2B"] == {"type": "uri", "label": "รายการ",
+                           "uri": f"https://liff.line.me/{config.LIFF_ID}/transactions"}
 
 
 def test_uri_buttons_target_our_liff_tabs():

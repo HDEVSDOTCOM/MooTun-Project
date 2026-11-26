@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from postback import COMPOSE_DATA
+
 CANVAS = (2500, 1686)
 LIFF_ID = "2011960945-14GtwIlx"
 NAME_PREFIX = "mootoon-"
@@ -43,6 +45,10 @@ def _keyboard(label: str, data: str, fill_in: str | None = None) -> dict:
     return action
 
 
+def _postback(label: str, data: str) -> dict:
+    return {"type": "postback", "label": label, "data": data}
+
+
 def _switch(label: str, page: str) -> dict:
     return {"type": "richmenuswitch", "label": label, "richMenuAliasId": ALIASES[page], "data": f"richmenu={page}"}
 
@@ -50,13 +56,14 @@ def _switch(label: str, page: str) -> dict:
 # Keys follow AREAS order. Message texts must stay valid parser commands (test_richmenu.py).
 PAGES = {
     "page1": {
-        "BIG": _keyboard("จดรายรับรายจ่าย", "compose"),
+        # As in the ref: the bot answers with the "จดเลย" card, whose button opens the keyboard.
+        "BIG": _postback("จดรายรับรายจ่าย", COMPOSE_DATA),
         "WIDE": _switch("เพิ่มเติม", "page2"),
-        "R1A": _message("สรุป", "สรุปเดือนนี้"),
+        "R1A": _liff("สรุป", "summary"),
         "R1B": _liff("วิเคราะห์", "analysis"),
         # Until budgets exist (Phase 2D), open analysis with the category card first.
         "R2A": _liff("หมวด/งบ", "analysis", "section=categories"),
-        "R2B": _message("รายการ", "รายการล่าสุด"),
+        "R2B": _liff("รายการ", "transactions"),
         "R3A": _liff("ตั้งค่า", "settings"),
         "R3B": _message("Help", "ช่วยเหลือ"),
     },

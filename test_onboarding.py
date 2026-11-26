@@ -16,6 +16,7 @@ import parser as parser_module
 from database import configure_database
 from line_api import LINE_TEXT_LIMIT, LineTransportError
 from messages import (
+    HELP_TOPIC_TEXT,
     format_delete_all_no_data,
     format_export_no_data,
     format_help_message,
@@ -587,10 +588,9 @@ def test_user_a_onboarding_leaves_all_user_b_data_unchanged(onboarding_client, t
     assert _business_state(engine) == before
 
 
-def test_help_exposes_only_minimal_onboarding_and_feedback_entries(onboarding_client):
+def test_help_is_the_ref_lead_in_and_feedback_sits_under_other_problems(onboarding_client):
     client, engine, replies = onboarding_client
     assert _post_text(client, "help", USER, "ช่วยเหลือ").status_code == 200
     assert replies[-1][1] == format_help_message()
-    assert "• เริ่มใช้งาน" in replies[-1][1]
-    assert "• เสนอแนะ 5 ใช้ง่ายดี" in replies[-1][1]
     assert len(replies[-1][1]) < LINE_TEXT_LIMIT
+    assert '"เสนอแนะ 3 สรุปไม่ขึ้น"' in HELP_TOPIC_TEXT["other"]
