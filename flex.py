@@ -36,13 +36,13 @@ _HEADINGS: Final = {
     "restore": ("เอาคืนสำเร็จ ↩️", "หมูตุ๋นเอารายการกลับมาให้แล้วครับ"),
     "delete": ("ลบสำเร็จ ❌", "รายการถูกลบเรียบร้อยแล้วครับ"),
 }
-# Quick-reply labels: LINE allows 20 characters, so the privacy topic is shortened
-# here; its answer still opens with the full "[🔒 นโยบายข้อมูลส่วนตัว]".
+# Quick-reply labels use the ref's words. LINE allows 20 characters (UTF-16 units), and
+# "🔒 นโยบายข้อมูลส่วนตัว" is 22, so that chip carries its lock as an ``imageUrl`` icon instead.
 _HELP_LABELS: Final = {
     "expense": "💸 จดรายจ่าย",
     "income": "🤑 จดรายรับ",
     "categories": "📊 หมวดและงบ",
-    "privacy": "🔒 ข้อมูลส่วนตัว",
+    "privacy": "นโยบายข้อมูลส่วนตัว",
     "other": "❓ ปัญหาอื่นๆ",
 }
 
@@ -142,11 +142,17 @@ def compose_card() -> dict:
     }
 
 
-def help_quick_reply() -> tuple[dict, ...]:
-    return tuple(
-        {"type": "action", "action": {"type": "postback", "label": _HELP_LABELS[topic], "data": f"a=help&t={topic}"}}
-        for topic in HELP_TOPICS
-    )
+def help_quick_reply(lock_icon_url: str | None = None) -> tuple[dict, ...]:
+    """The ref's 5 Help chips; ``lock_icon_url`` (HTTPS PNG) shows the privacy chip's 🔒."""
+
+    items = []
+    for topic in HELP_TOPICS:
+        item: dict = {"type": "action",
+                      "action": {"type": "postback", "label": _HELP_LABELS[topic], "data": f"a=help&t={topic}"}}
+        if topic == "privacy" and lock_icon_url:
+            item["imageUrl"] = lock_icon_url
+        items.append(item)
+    return tuple(items)
 
 
 def direction_quick_reply() -> tuple[dict, ...]:

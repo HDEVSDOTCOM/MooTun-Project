@@ -945,3 +945,11 @@ class EditLatestParsingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_shabu_is_food_so_the_help_example_records_directly():
+    result = parse_command("ชาบู 300")
+    assert isinstance(result, TransactionCommand)
+    assert result.kind is CommandKind.EXPENSE and result.category == "อาหาร" and result.amount == Decimal("300")
+    assert parse_command("รับ ชาบู 300").kind is CommandKind.INCOME  # explicit direction still wins
+    assert isinstance(parse_command("ชาเขียว 40"), UnresolvedCommand)  # "ชา" stays exact-only

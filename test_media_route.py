@@ -39,3 +39,10 @@ def test_media_serves_allowlisted_png(client):
 ])
 def test_media_rejects_other_names(client, name):
     assert client.get(f"/media/{name}").status_code == 404
+
+
+def test_media_serves_quick_reply_icon(client, tmp_path):
+    (media.MEDIA_DIR / "icon-lock.89abcdef.png").write_bytes(PNG)
+    response = client.get("/media/icon-lock.89abcdef.png")
+    assert response.status_code == 200 and response.content == PNG
+    assert client.get("/media/icon-key.89abcdef.png").status_code == 404

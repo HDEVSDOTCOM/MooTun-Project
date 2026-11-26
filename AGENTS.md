@@ -57,8 +57,9 @@ for redelivery; plain text still replays from `response_text`. At send time
 the "จดเลย" card); quick-reply labels must fit LINE's 20 UTF-16 units. A
 reply that started the loading indicator waits until `LOADING_MIN_SECONDS` have passed
 (conftest sets it to 0). Artwork: owner PNGs in
-`media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, served at `/media/`,
-URLs built from `RENDER_EXTERNAL_URL`; cards omit the image when missing. Tests use
+`media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, plus quick-reply icons
+`icon-<lock>.<8 hex>.png` (the privacy Help chip), served at `/media/`,
+URLs built from `RENDER_EXTERNAL_URL`; cards and chips omit the image when missing. Tests use
 `line_fakes.LineRecorder` to capture `reply_text`/`reply_messages`/`start_loading`.
 
 Rich menu (separate from the Render deploy): `richmenu_config.py` is pure data (areas,

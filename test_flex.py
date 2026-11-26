@@ -218,20 +218,32 @@ def test_quick_replies():
     help_items = flex.help_quick_reply()
     assert [item["action"]["data"] for item in help_items] == [f"a=help&t={t}" for t in HELP_TOPICS]
     assert [item["action"]["label"] for item in help_items] == [
-        "💸 จดรายจ่าย", "🤑 จดรายรับ", "📊 หมวดและงบ", "🔒 ข้อมูลส่วนตัว", "❓ ปัญหาอื่นๆ"]
-    assert all(item["type"] == "action" for item in help_items)
+        "💸 จดรายจ่าย", "🤑 จดรายรับ", "📊 หมวดและงบ", "นโยบายข้อมูลส่วนตัว", "❓ ปัญหาอื่นๆ"]
+    assert all(item["type"] == "action" and "imageUrl" not in item for item in help_items)
     assert [i["action"]["text"] for i in flex.direction_quick_reply()] == ["รายจ่าย", "รายรับ"]
     assert [i["action"]["text"] for i in flex.confirm_quick_reply()] == ["ยืนยัน", "ยกเลิก"]
     assert all(i["action"]["type"] == "message" for i in flex.confirm_quick_reply())
 
 
+def test_help_chips_use_the_refs_words_and_the_lock_icon_only_on_privacy():
+    url = "https://x.example/media/icon-lock.8f03165b.png"
+    items = {item["action"]["data"]: item for item in flex.help_quick_reply(lock_icon_url=url)}
+    assert items["a=help&t=privacy"]["imageUrl"] == url
+    assert [d for d, item in items.items() if "imageUrl" in item] == ["a=help&t=privacy"]
+    # Each chip is its answer's "[title]" (the privacy one minus the emoji the icon replaces).
+    for topic in HELP_TOPICS:
+        label = items[f"a=help&t={topic}"]["action"]["label"]
+        assert HELP_TOPIC_TITLES[topic].endswith(label), topic
+
+
 def test_every_quick_reply_label_fits_line_limit():
-    items = (*flex.help_quick_reply(), *flex.direction_quick_reply(), *flex.confirm_quick_reply())
+    items = (*flex.help_quick_reply("https://x/i.png"), *flex.direction_quick_reply(), *flex.confirm_quick_reply())
     for item in items:
         label = item["action"]["label"]
         assert 0 < _line_length(label) <= 20, label
-    # The full privacy title would not fit, which is why the chip is shortened.
-    assert _line_length(HELP_TOPIC_TITLES["privacy"]) > 20
+        assert len(label) <= 20, label
+    # "🔒 นโยบายข้อมูลส่วนตัว" is 22 units, which is why the lock moved into imageUrl.
+    assert _line_length(HELP_TOPIC_TITLES["privacy"]) == 22
 
 
 def test_help_topics_follow_ref():
@@ -253,6 +265,28 @@ def test_media_url(tmp_path, monkeypatch):
     assert media.media_url("record", None) is None
     assert media.MEDIA_NAME.fullmatch("pig-edit.89abcdef.png")
     assert not media.MEDIA_NAME.fullmatch("pig-edit.png")
+
+
+def test_icon_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(media, "MEDIA_DIR", tmp_path)
+    assert media.icon_url("lock", "https://x") is None
+    (tmp_path / "icon-lock.0123abcd.png").write_bytes(b"\x89PNG")
+    (tmp_path / "icon-lock.png").write_bytes(b"\x89PNG")
+    assert media.icon_url("lock", "https://x/") == "https://x/media/icon-lock.0123abcd.png"
+    assert media.icon_url("lock", None) is None
+    assert media.icon_url("key", "https://x") is None
+    assert media.media_url("lock", "https://x") is None
+    assert media.MEDIA_NAME.fullmatch("icon-lock.0123abcd.png")
+    assert not media.MEDIA_NAME.fullmatch("icon-key.0123abcd.png")
+
+
+def test_committed_lock_icon_is_a_small_square_png():
+    (path,) = sorted(media.MEDIA_DIR.glob("icon-lock.*.png"))
+    data = path.read_bytes()
+    assert media.MEDIA_NAME.fullmatch(path.name)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) < 1_000_000
+    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    assert width == height
 
 
 def test_help_topic_examples_parse():
