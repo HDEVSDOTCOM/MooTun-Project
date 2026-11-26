@@ -2,22 +2,24 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
 
 import flex
 import media
-from flex import MonthTotal, deleted_card, transaction_card
-from messages import HELP_TOPIC_TEXT
-from parser import IncompleteCommand, UnresolvedCommand, parse_command
-from postback import HELP_TOPICS
+from flex import MonthTotal, compose_card, deleted_card, transaction_card
+from messages import COMPOSE_PROMPT_LINES, HELP_TOPIC_TEXT, HELP_TOPIC_TITLES
+from parser import IncompleteCommand, TransactionCommand, UnresolvedCommand, parse_command
+from postback import COMPOSE_KEYBOARD_DATA, HELP_TOPICS, parse_postback
 
+# 15:42 UTC is 22:42 in Bangkok, the ref card's "1 พ.ย. 2569 22:42".
+RECORDED = datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)
 EXPENSE = {"id": 7, "type": "expense", "amount": Decimal("50"), "category": "อาหาร", "note": "ข้าวมันไก่",
-           "date": date(2026, 11, 1)}
+           "date": date(2026, 11, 1), "created_at": RECORDED}
 INCOME = {"id": 8, "type": "income", "amount": Decimal("20000"), "category": "เงินเดือน", "note": "เงินเดือน",
-          "date": date(2026, 11, 1)}
+          "date": date(2026, 11, 1), "created_at": RECORDED}
 TOTAL = MonthTotal(125000, 312500)
 
 
@@ -43,33 +45,102 @@ def _node_with_text(card, text):
     return next(node for node in _walk(card) if node.get("type") == "text" and node.get("text") == text)
 
 
-def test_record_card_expense():
+def _button(card, data_or_uri):
+    return next(node for node in _walk(card) if isinstance(node.get("action"), dict)
+                and data_or_uri in (node["action"].get("data"), node["action"].get("uri")))
+
+
+def _line_length(text: str) -> int:
+    """LINE counts UTF-16 code units, so an emoji counts as two."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def test_record_card_matches_ref_order():
     card = transaction_card("record", EXPENSE, TOTAL, liff_id="LIFF", image_url=None)
     texts = _texts(card)
     assert card["type"] == "bubble"
-    assert texts[0] == "จดแล้ว! ✅"
-    for expected in ("รายจ่าย", "1 พ.ย. 69", "ข้าวมันไก่", "-฿50", "อาหารเดือนนี้ ฿1,250", "40% ของรายจ่าย"):
-        assert expected in texts
+    assert texts == [
+        "จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ",
+        "รายจ่าย", "- อาหาร",
+        "1 พ.ย. 2569 22:42",
+        "ข้าวมันไก่", "-฿50", "✎", "✕",
+        "อาหาร", "฿1,250",
+    ]
     pill = next(node for node in _walk(card) if node.get("type") == "box"
                 and any(c.get("text") == "รายจ่าย" for c in node.get("contents", [])))
     assert pill["backgroundColor"] == "#D81B72"
-    actions = _actions(card)
-    assert {"type": "postback", "data": "a=del&t=7"} in [{k: a[k] for k in ("type", "data")} for a in actions if a["type"] == "postback"]
-    assert any(a.get("uri") == f"https://liff.line.me/LIFF/transactions?edit={EXPENSE['id']}" for a in actions)
+    assert _node_with_text(card, "-฿50")["color"] == "#D81B72"
+    assert "decoration" not in _node_with_text(card, "-฿50")
+    assert not any("· อาหาร" in text or "% ของ" in text or "รอบงบ" in text or "เดือนนี้" in text for text in texts)
+
+
+def test_row_buttons_are_grey_squares_pencil_then_red_cross():
+    card = transaction_card("record", EXPENSE, TOTAL, liff_id="LIFF", image_url=None)
+    edit = _button(card, f"https://liff.line.me/LIFF/transactions?edit={EXPENSE['id']}")
+    delete = _button(card, "a=del&t=7")
+    for box, glyph in ((edit, "✎"), (delete, "✕")):
+        assert box["backgroundColor"] == flex.BUTTON_BG
+        assert box["width"] == box["height"]
+        assert box["contents"][0]["text"] == glyph
+    assert delete["contents"][0]["color"] == flex.DANGER
+    row = next(node for node in _walk(card) if node.get("type") == "box" and delete in node.get("contents", []))
+    assert row["contents"].index(edit) + 1 == row["contents"].index(delete)
+    assert "🗑️" not in json.dumps(card, ensure_ascii=False)
+
+
+def test_bottom_block_has_rule_category_total_and_full_bar():
+    card = transaction_card("record", EXPENSE, TOTAL, liff_id=None, image_url=None)
+    body = card["body"]["contents"]
+    separator = next(node for node in body if node.get("type") == "separator")
+    block = body[body.index(separator) + 1]
+    assert block["layout"] == "horizontal"
+    name, right = block["contents"]
+    assert name["text"] == "อาหาร"
+    amount, bar = right["contents"]
+    assert amount["text"] == "฿1,250" and amount["color"] == "#D81B72"
+    assert bar["backgroundColor"] == "#D81B72" and "width" not in bar
 
 
 def test_income_card_is_green_and_signed_plus():
     card = transaction_card("record", INCOME, MonthTotal(2000000, 2000000), liff_id=None, image_url=None)
     texts = _texts(card)
-    assert "+฿20,000" in texts and "100% ของรายรับ" in texts
+    assert "+฿20,000" in texts and "฿20,000" in texts and "- เงินเดือน" in texts
     assert _node_with_text(card, "+฿20,000")["color"] == "#1F9E74"
 
 
 def test_edit_and_restore_titles():
-    assert _texts(transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None))[0] == "แก้แล้ว ✏️"
-    assert _texts(transaction_card("restore", EXPENSE, TOTAL, liff_id=None, image_url=None))[0] == "เอาคืนมาแล้ว ↩️"
+    edit = _texts(transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None))
+    assert edit[:2] == ["แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้วครับ ตรวจสอบอีกทีนะครับ"]
+    restore = _texts(transaction_card("restore", EXPENSE, TOTAL, liff_id=None, image_url=None))
+    assert restore[0] == "เอาคืนสำเร็จ ↩️" and "หมูตุ๋น" in restore[1] and restore[1].endswith("ครับ")
     with pytest.raises(ValueError):
         transaction_card("other", EXPENSE, TOTAL, liff_id=None, image_url=None)
+
+
+def test_edit_card_keeps_struck_old_values_line():
+    before = {**EXPENSE, "amount": Decimal("40")}
+    card = transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None, before=before)
+    old = next(node for node in _walk(card) if node.get("type") == "text" and node["text"].startswith("เดิม "))
+    struck = [span["text"] for span in old["contents"] if span.get("decoration") == "line-through"]
+    assert struck == ["-฿40"]
+
+
+@pytest.mark.parametrize(("created_at", "expected"), [
+    (None, "1 พ.ย. 2569"),
+    (datetime(2026, 11, 1, 15, 42), "1 พ.ย. 2569 22:42"),          # naive means UTC
+    (datetime(2026, 10, 31, 17, 5, tzinfo=timezone.utc), "1 พ.ย. 2569 00:05"),  # Bangkok is already Nov 1
+    (datetime(2026, 11, 3, 2, 0, tzinfo=timezone.utc), "1 พ.ย. 2569"),  # back-dated: no other day's clock
+])
+def test_card_date_line(created_at, expected):
+    tx = {**EXPENSE, "created_at": created_at}
+    assert expected in _texts(transaction_card("record", tx, TOTAL, liff_id=None, image_url=None))
+
+
+def test_card_without_created_at_key_shows_date_alone():
+    tx = {key: value for key, value in EXPENSE.items() if key != "created_at"}
+    for card in (transaction_card("record", tx, TOTAL, liff_id=None, image_url=None),
+                 deleted_card(tx, TOTAL, action_id="0" * 32, image_url=None)):
+        assert "1 พ.ย. 2569" in _texts(card)
 
 
 def test_note_fallback_uses_category():
@@ -81,6 +152,7 @@ def test_note_fallback_uses_category():
 def test_no_liff_id_omits_edit_button():
     card = transaction_card("record", EXPENSE, TOTAL, liff_id=None, image_url=None)
     assert not any(a.get("type") == "uri" for a in _actions(card))
+    assert "✎" not in _texts(card) and "✕" in _texts(card)
 
 
 def test_image_only_when_url_given():
@@ -91,15 +163,20 @@ def test_image_only_when_url_given():
     assert any(node.get("type") == "image" and node.get("url") == url for node in _walk(with_image))
 
 
-def test_deleted_card():
+def test_deleted_card_matches_ref_and_keeps_small_undo():
     action_id = "0123456789abcdef0123456789abcdef"
-    card = deleted_card(EXPENSE, MonthTotal(75000, 262500), action_id=action_id, image_url=None)
-    assert _texts(card)[0] == "ลบแล้ว 🗑️"
-    assert _node_with_text(card, "-฿50")["decoration"] == "line-through"
-    assert "a=del" not in json.dumps(card)
+    card = deleted_card(EXPENSE, MonthTotal(0, 0), action_id=action_id, image_url=None)
+    texts = _texts(card)
+    assert texts[:2] == ["ลบสำเร็จ ❌", "รายการถูกลบเรียบร้อยแล้วครับ"]
+    assert "decoration" not in _node_with_text(card, "-฿50")
+    assert "✎" not in texts and "✕" not in texts
+    assert "a=del" not in json.dumps(card) and "uri" not in json.dumps(card)
+    assert "฿0" in texts
     datas = [a.get("data") for a in _actions(card)]
-    assert f"a=undo&id={action_id}" in datas
-    assert "อาหารเดือนนี้ ฿750" in _texts(card)
+    assert datas == [f"a=undo&id={action_id}"]
+    undo = _button(card, f"a=undo&id={action_id}")
+    assert undo["contents"][0]["size"] == "xs"
+    assert card["footer"]["contents"][0] == {"type": "filler"}
 
 
 @pytest.mark.parametrize(("total", "percent"), [
@@ -109,29 +186,62 @@ def test_month_total_percent(total, percent):
     assert total.percent == percent
 
 
-def test_zero_total_has_no_filled_bar():
-    card = transaction_card("record", EXPENSE, MonthTotal(0, 0), liff_id=None, image_url=None)
-    assert "0% ของรายจ่าย" in _texts(card)
-    assert not any("width" in node and node.get("backgroundColor") == "#D81B72" and node.get("type") == "box"
-                   and "%" in str(node.get("width")) for node in _walk(card))
-
-
 def test_long_text_card_limits():
     tx = {**EXPENSE, "note": "ก" * 500, "category": "ข" * 100}
     for card in (transaction_card("record", tx, TOTAL, liff_id="LIFF", image_url="https://x/m.png"),
-                 deleted_card(tx, TOTAL, action_id="0" * 32, image_url="https://x/m.png")):
+                 deleted_card(tx, TOTAL, action_id="0" * 32, image_url="https://x/m.png"),
+                 compose_card()):
         assert len(json.dumps(card, ensure_ascii=False).encode()) <= 10_240
+
+
+def test_compose_card_matches_ref():
+    card = compose_card()
+    assert card["type"] == "bubble" and "header" not in card
+    assert _texts(card)[:len(COMPOSE_PROMPT_LINES)] == list(COMPOSE_PROMPT_LINES)
+    assert "หมูตุ๋น" in COMPOSE_PROMPT_LINES[0] and COMPOSE_PROMPT_LINES[-1].endswith("ครับ")
+    (button,) = card["footer"]["contents"]
+    assert button["type"] == "button" and button["style"] == "primary" and button["color"] == flex.BRAND
+    action = button["action"]
+    assert action == {"type": "postback", "label": "จดเลย", "data": COMPOSE_KEYBOARD_DATA,
+                      "inputOption": "openKeyboard"}
+    # The keyboard button must never produce a second reply.
+    assert parse_postback(action["data"]) is None
+
+
+def test_compose_examples_are_real_transactions():
+    for line in COMPOSE_PROMPT_LINES[1:-1]:
+        assert line.startswith("- ")
+        assert isinstance(parse_command(line[2:]), TransactionCommand), line
 
 
 def test_quick_replies():
     help_items = flex.help_quick_reply()
     assert [item["action"]["data"] for item in help_items] == [f"a=help&t={t}" for t in HELP_TOPICS]
     assert [item["action"]["label"] for item in help_items] == [
-        "จดรายจ่าย", "จดรายรับ", "เงินออม", "แก้หรือลบ", "ความเป็นส่วนตัว", "ปัญหาอื่นๆ"]
-    assert all(item["type"] == "action" and len(item["action"]["label"]) <= 20 for item in help_items)
+        "💸 จดรายจ่าย", "🤑 จดรายรับ", "📊 หมวดและงบ", "🔒 ข้อมูลส่วนตัว", "❓ ปัญหาอื่นๆ"]
+    assert all(item["type"] == "action" for item in help_items)
     assert [i["action"]["text"] for i in flex.direction_quick_reply()] == ["รายจ่าย", "รายรับ"]
     assert [i["action"]["text"] for i in flex.confirm_quick_reply()] == ["ยืนยัน", "ยกเลิก"]
     assert all(i["action"]["type"] == "message" for i in flex.confirm_quick_reply())
+
+
+def test_every_quick_reply_label_fits_line_limit():
+    items = (*flex.help_quick_reply(), *flex.direction_quick_reply(), *flex.confirm_quick_reply())
+    for item in items:
+        label = item["action"]["label"]
+        assert 0 < _line_length(label) <= 20, label
+    # The full privacy title would not fit, which is why the chip is shortened.
+    assert _line_length(HELP_TOPIC_TITLES["privacy"]) > 20
+
+
+def test_help_topics_follow_ref():
+    assert HELP_TOPICS == ("expense", "income", "categories", "privacy", "other")
+    assert list(HELP_TOPIC_TITLES) == list(HELP_TOPICS)
+    for topic, text in HELP_TOPIC_TEXT.items():
+        assert text.startswith(f"[{HELP_TOPIC_TITLES[topic]}]\n\n🐷 "), topic
+        assert not re.search(r"ค่ะ|คะ(?!แนน)|ป้า|ลูก", text), topic  # the pig's voice, not the ref's
+    assert HELP_TOPIC_TEXT["privacy"].startswith("[🔒 นโยบายข้อมูลส่วนตัว]")
+    assert "ยังไม่เปิด" in HELP_TOPIC_TEXT["categories"]  # honest: no budgets yet
 
 
 def test_media_url(tmp_path, monkeypatch):
@@ -151,12 +261,3 @@ def test_help_topic_examples_parse():
         for command in re.findall(r'"([^"]+)"', text):
             result = parse_command(command)
             assert not isinstance(result, (UnresolvedCommand, IncompleteCommand)), command
-
-
-def test_delete_button_is_a_trash_can_not_a_close_mark():
-    card = transaction_card("record", EXPENSE, TOTAL, liff_id="LIFF", image_url=None)
-    delete = next(node for node in _walk(card) if isinstance(node.get("action"), dict)
-                  and node["action"].get("data") == "a=del&t=7")
-    assert delete["contents"][0]["text"] == "🗑️"
-    assert "✕" not in json.dumps(card, ensure_ascii=False)
-    assert "✕" not in HELP_TOPIC_TEXT["edit"] and "🗑️" in HELP_TOPIC_TEXT["edit"]

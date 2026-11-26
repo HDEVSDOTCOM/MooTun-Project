@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from database import init_db, session_scope
 from flex import (
     MonthTotal,
+    compose_card,
     confirm_quick_reply,
     deleted_card,
     direction_quick_reply,
@@ -40,6 +41,7 @@ from media import media_url
 from messages import (
     HELP_TOPIC_TEXT,
     format_already_deleted,
+    format_compose_prompt,
     format_undo_button_expired,
     format_buddhist_month,
     format_delete_all_cancelled,
@@ -96,7 +98,7 @@ from parser import (
     parse_followup,
     parse_onboarding,
 )
-from postback import DeleteTx, HelpTopic, PostbackCommand, Undo, parse_postback
+from postback import ComposePrompt, DeleteTx, HelpTopic, PostbackCommand, Undo, parse_postback
 from replies import Reply, as_reply
 from repository import (
     DELETE_ALL_TARGET_SENTINEL,
@@ -238,13 +240,17 @@ def _card_image(pose: str) -> str | None:
 
 
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
-    """Card fields plus this category's total for the Bangkok month of ``occurred_on``."""
+    """Card fields plus this category's total for the Bangkok month of ``occurred_on``.
+
+    ``created_at`` gives the card its recorded time; without it the card shows the date alone.
+    """
 
     day = item.occurred_on
     category_satang, type_total = category_month_total(
         line_user_id, item.transaction_type, item.category, day.year, day.month, session=session
     )
-    return {**_transaction_data(item), "id": item.id}, MonthTotal(category_satang, type_total)
+    fields = {**_transaction_data(item), "id": item.id, "created_at": getattr(item, "created_at", None)}
+    return fields, MonthTotal(category_satang, type_total)
 
 
 def _transaction_reply(
@@ -884,6 +890,9 @@ def _with_help_chips(messages: list[dict]) -> list[dict]:
 
     if any("quickReply" in message for message in messages):
         return messages
+    if messages[-1].get("altText") == format_compose_prompt():
+        # As in the ref, the "จดเลย" card stands alone; its button opens the keyboard next.
+        return messages
     *head, last = messages
     return [*head, {**last, "quickReply": {"items": list(help_quick_reply())}}]
 
@@ -902,6 +911,9 @@ def handle_postback(
 
     if isinstance(command, HelpTopic):
         return HELP_TOPIC_TEXT[command.topic]
+
+    if isinstance(command, ComposePrompt):
+        return Reply(format_compose_prompt(), flex=compose_card())
 
     if isinstance(command, DeleteTx):
         try:

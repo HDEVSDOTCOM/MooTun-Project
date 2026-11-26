@@ -22,8 +22,8 @@ from messages import (
     format_delete_all_no_data,
     format_export_no_data,
     format_export_unavailable,
-    format_help_message,
 )
+from richmenu_config import PAGES
 from models import (
     Base,
     ExportToken,
@@ -272,9 +272,10 @@ def test_nonproduction_missing_base_is_unavailable_and_mints_nothing(tmp_path, m
     engine.dispose()
 
 
-def test_exact_parser_command_and_help():
+def test_exact_parser_command_and_menu_entry():
     assert parse_command("ส่งออกข้อมูล") == SimpleCommand(CommandKind.EXPORT)
-    assert "ส่งออกข้อมูล" in format_help_message()
+    # Help is the ref's short lead-in now; export lives on rich menu page 2.
+    assert PAGES["page2"]["R2B"] == {"type": "message", "label": "ส่งออกข้อมูล", "text": "ส่งออกข้อมูล"}
     for alias in ("export", "CSV", "ส่งออก", "ส่งออกข้อมูล CSV"):
         assert parse_command(alias) != SimpleCommand(CommandKind.EXPORT)
 

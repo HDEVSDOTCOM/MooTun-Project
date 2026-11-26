@@ -1,7 +1,10 @@
-from datetime import date
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from messages import (
     format_amount,
+    format_buddhist_date,
+    format_card_datetime,
     format_delete_all_confirmation_prompt,
     format_delete_all_success,
     format_delete_confirmation_prompt,
@@ -147,7 +150,29 @@ def test_help_unknown_and_long_messages_are_safe() -> None:
     assert "ช่วยเหลือ" in format_unknown_message()
     assert "กรุณาระบุจำนวนเงิน" in format_unknown_message("กรุณาระบุจำนวนเงิน")  # unmapped reasons pass through
     assert friendly_reason("กรุณาระบุจำนวนเงินที่ออม") in format_unknown_message("กรุณาระบุจำนวนเงินที่ออม")
-    assert "จ่าย 50" in format_help_message()
+    assert format_help_message() == "🐷 สงสัยตรงไหนครับ เลือกหัวข้อจากเมนูด้านล่างได้เลยนะครับ 💕"
     limited = limit_line_text("ก" * 6000)
     assert len(limited) == 4900
     assert limited.endswith("…")
+
+
+def test_card_datetime_full_buddhist_year_and_bangkok_time() -> None:
+    utc = timezone.utc
+    assert format_card_datetime(date(2026, 11, 1), datetime(2026, 11, 1, 15, 42, tzinfo=utc)) == "1 พ.ย. 2569 22:42"
+    assert format_card_datetime(date(2026, 11, 1), datetime(2026, 11, 1, 15, 42)) == "1 พ.ย. 2569 22:42"  # naive = UTC
+    bangkok = datetime(2027, 1, 31, 8, 5, tzinfo=ZoneInfo("Asia/Bangkok"))
+    assert format_card_datetime(date(2027, 1, 31), bangkok) == "31 ม.ค. 2570 08:05"
+
+
+def test_card_datetime_fallbacks() -> None:
+    assert format_card_datetime(date(2026, 11, 1)) == "1 พ.ย. 2569"
+    assert format_card_datetime(date(2026, 11, 1), None) == "1 พ.ย. 2569"
+    assert format_card_datetime(date(2026, 11, 1), "not a datetime") == "1 พ.ย. 2569"
+    # Recorded on another Bangkok day (back-dated entry): the date alone, never a mismatched clock.
+    assert format_card_datetime(date(2026, 10, 30), datetime(2026, 11, 1, 3, 0, tzinfo=timezone.utc)) == "30 ต.ค. 2569"
+    assert format_card_datetime(datetime(2026, 11, 1, 9, 0)) == "1 พ.ย. 2569"
+    assert format_card_datetime(None, datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)) == "1 พ.ย. 2569 22:42"
+    assert format_card_datetime(None) == "ไม่ระบุวันที่"
+    assert format_card_datetime("1 พ.ย. 69") == "1 พ.ย. 69"
+    # The short chat date is unchanged.
+    assert format_buddhist_date(date(2026, 11, 1)) == "1 พ.ย. 69"
