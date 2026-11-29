@@ -24,22 +24,65 @@ LINE user ID) → `messages.py` (Thai reply formatting).
 hold the SQLAlchemy engine and tables.
 
 Mini App: `webapp_auth.py` verifies the LIFF ID token on every `/api/me/*` request
-(per-route query allowlists via `owner_with_query`); `webapp_routes.py` serves the
-APIs, the SPA shell for `/app/` and the tab paths in `SPA_TABS`, and hashed
-files from `webapp/dist/assets`. Pytest uses a stand-in dist (see the `web` fixture),
-so backend tests never need a frontend build.
-Reads use `ReadOnlySession` (SELECT-only guard). The only writes are the edit form's
-`PATCH`/`DELETE /api/me/transactions/{id:int}`: body validated by `webapp_edit.py`
-(amount must be a JSON string, category from `taxonomy.categories()` or the row's own),
-committed via `database.session_scope()`; other users' and missing ids give the same 404.
-Editing or deleting a row drops a pending `confirm_delete` on it. The pencil (✎) on chat cards opens
-`/transactions?edit=<id>`, which `Transactions.tsx` turns into `components/EditSheet.tsx`.
-After a save opened from a card, the sheet posts `แก้รายการ #<id> แล้ว` as the user via
+(per-route query allowlists via `owner_with_query`; write routes require `verified_owner`
+with no query string). Verified tokens are cached in `app.state.webapp_verify_cache`
+(`OrderedDict` bounded to `VERIFY_CACHE_MAX_SIZE` = 1024 LRU entries) keyed by
+`sha256(channel_id + ":" + token)` — never storing raw bearer tokens — with TTL capped at
+`min(cached_at + 60s, exp)` and immediate eviction on clock jump or expiry; failed
+verifications are never cached. `webapp_routes.py` serves the APIs, the SPA shell for
+`/app/` and the tab paths in `SPA_TABS`, and hashed files from `webapp/dist/assets`. Pytest
+uses a stand-in dist (see the `web` fixture), so backend tests never need a frontend build.
+GET routes use `ReadOnlySession` (SELECT-only guard). All `/api/me/*` write routes cap body
+size at `MAX_BODY_BYTES` (4096), enforce exact JSON key sets (`422 INVALID_FIELD` with
+specific Thai `message` per field), validate amounts as JSON strings via
+`webapp_edit.normalize_amount_baht` / `frontend/src/amount.ts` (Thai digits `๐-๙` → `0-9`,
+optional comma-grouped thousands, max 9 integer digits, `Decimal > 0`, `[0-9]` only), and
+commit via `database.session_scope()` inside `run_in_threadpool`; other users' and missing
+ids give the same 404. Write endpoints:
+- `POST /api/me/transactions` (`201` created item; idempotent replay `200` same item, or
+  `404` if since deleted), `PATCH /api/me/transactions/{id:int}`, `DELETE /api/me/transactions/{id:int}` (`204`)
+- `PUT /api/me/savings` (`200` goal payload), `POST /api/me/savings/progress` (`200` goal payload, `404` if no goal)
+- `POST /api/me/feedback` (`204`, integer rating 1–5, optional comment ≤ 1000 chars)
+- `POST /api/me/export` (`200 {url}`, `404` if no transactions, `503` if `RENDER_EXTERNAL_URL` missing/invalid)
+- `POST /api/me/delete-all` (`200 {action_id, version, transaction_count, expires_at}` with
+  2-min `WEB_CONFIRM_DELETE_ALL_TTL`, `404` if no user data), `POST /api/me/delete-all/confirm` (`204`),
+  and `POST /api/me/delete-all/cancel` (`204`); stale/mismatched/expired actions return `409 CONFLICT`.
+Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
+`POST /api/me/feedback`) take a client-generated 32-hex `request_id` and claim
+`web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same
+DB transaction (`reply_sent=True`; `response_text` holds only the created row id when needed
+for `200` replay).
+Editing, adding, or deleting rows drops conflicting pending confirmations via OCC (`409 CONFLICT` on race).
+`DELETE /api/me/transactions/{id:int}` calls `repository.delete_transaction_with_undo`
+(creating the `undo_delete` snapshot and preserving any active draft). The pencil (✎) on
+chat cards opens `/transactions?edit=<id>`, which `Transactions.tsx` turns into
+`components/EditSheet.tsx`. When opened from a chat card (`fromChat=true`), saving posts
+`แก้รายการ #<id> แล้ว` and deleting posts `ลบรายการ #<id> แล้ว` as the user via
 `liff.sendMessages` (needs the LIFF `chat_message.write` scope in the LINE console);
-`app.EDIT_RECEIPT` answers it before any pending-state read with a fresh "แก้ไขสำเร็จ" card.
-LINE cannot change a sent card, so both edit paths save what they replaced in
+`app.EDIT_RECEIPT` and `app.DELETE_RECEIPT` answer before any pending-state read with a
+fresh "แก้ไขสำเร็จ" card or "ลบสำเร็จ" card (with `[↩️ เอาคืน]` postback button).
+LINE cannot change a sent card, so edit paths (`EditLatestCommand`,
+`PartialEditLatestCommand`, and Mini App `PATCH`) save what they replaced in
 `transactions.edited_from`/`edited_at`, and for `repository.EDIT_DIFF_WINDOW` (10 min) the
 "แก้ไขสำเร็จ" card strikes the changed old values through (`flex._replaced_line`).
+
+Chat commands also support deterministic partial edits of the latest transaction
+(`PartialEditLatestCommand` via `repository.update_latest_transaction_fields`, e.g. `แก้ 60`
+or `แก้ เมื่อวาน` or `แก้ 60 เมื่อวาน`, keeping unchanged fields intact while full
+`แก้ ข้าว 60` continues to use `EditLatestCommand`) and atomic multi-line batch entry
+(`parser.parse_batch` → `BatchCommand` / `BatchError`, optional first-line date header + up
+to 20 unambiguous single-item lines; if any line is ambiguous or invalid, zero rows are
+written and the exact offending line number is reported).
+
+In `app.py::line_webhook`, raw-body HMAC verification and JSON validation run first on the
+async loop; synchronous DB helpers (`_webhook_event_seen`, `_process_webhook_event`,
+`_finalize_webhook_replied`) run via `fastapi.concurrency.run_in_threadpool` so database I/O
+never blocks the event loop. Outbound `_send_reply` errors are isolated per event in a
+multi-event batch: `LineRequestError` with `status_code == 400` (expired/invalid one-time
+`replyToken`) logs warning without secrets, finalizes the event as `reply_sent=True`, and
+lets remaining events finish with `200 OK`; any other `LineAPIError` leaves `reply_sent=False`
+with cached reply intact, finishes processing the remaining events in the batch, and returns
+`502` afterward so LINE redelivers only unsent events.
 
 Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
 `match-the-ref-exactly`): `handle_text_message`/`handle_postback` return `str | Reply`
@@ -53,9 +96,11 @@ when `created_at` falls on that Bangkok day). `postback.py` accepts only `a=del&
 `repository.delete_transaction_with_undo` (supersedes any pending action, keeps the
 draft). Card replies are cached as JSON in `processed_webhook_events.response_messages`
 for redelivery; plain text still replays from `response_text`. Both fields are cleared by
-`mark_webhook_replied` once the send succeeds (the row stays for dedupe).
-`repository.purge_expired_records` deletes sent events older than 14 days
-(`PROCESSED_WEBHOOK_TTL_DAYS`; unsent ones are never deleted) and expired export tokens;
+`mark_webhook_replied` once a LINE send succeeds (the row stays for dedupe).
+`repository.purge_expired_records` deletes `reply_sent=True` rows older than 14 days
+(`PROCESSED_WEBHOOK_TTL_DAYS`; unsent webhook events are never deleted), deletes expired
+export tokens, and clears leftover cached replies on sent chat events while preserving
+`response_text` on `web:` idempotency rows until they age out after the 14-day TTL;
 `app.run_retention_purge` calls it at startup and as a webhook background task, at most
 hourly per process (conftest keeps it off unless a test opts in). At send time
 `_with_help_chips` adds the Help quick replies to any reply without its own chips (except
