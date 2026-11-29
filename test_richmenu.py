@@ -45,10 +45,9 @@ def test_pages_share_geometry_and_limit():
     ("page", "area", "kind"),
     [
         ("page1", "R3B", CommandKind.HELP),
-        ("page2", "BIG", CommandKind.SAVINGS_STATUS),
         ("page2", "R2A", CommandKind.DELETE_LATEST),
         ("page2", "R2B", CommandKind.EXPORT),
-        ("page2", "R3B", CommandKind.HELP),
+        ("page2", "R3B", CommandKind.MONTHLY_SUMMARY),
     ],
 )
 def test_message_buttons_parse_to_commands(page, area, kind):
@@ -96,6 +95,11 @@ def test_uri_buttons_target_our_liff_tabs():
     assert _action("page1", "R1B")["uri"].endswith("/analysis")
     assert _action("page1", "R2A")["uri"].endswith("/analysis?section=categories")
     assert _action("page1", "R3A")["uri"].endswith("/settings")
+    assert _action("page2", "BIG") == {
+        "type": "uri",
+        "label": "เป้าหมายการออม",
+        "uri": f"https://liff.line.me/{config.LIFF_ID}/savings",
+    }
 
 
 def test_switch_buttons_target_defined_aliases():

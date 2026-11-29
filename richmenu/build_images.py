@@ -45,7 +45,7 @@ GRID = {
     "R2A": ("🗑", "ลบล่าสุด"),
     "R2B": ("📤", "ส่งออกข้อมูล"),
     "R3A": ("💡", "เสนอแนะ"),
-    "R3B": ("📖", "วิธีใช้"),
+    "R3B": ("📊", "สรุปในแชท"),
 }
 # Pig face in the owner art's big tile (source pixels): centre and radius of a round badge.
 PIG_CENTER = (445, 480)
