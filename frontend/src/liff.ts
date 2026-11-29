@@ -41,6 +41,23 @@ export async function sendToChat(text: string): Promise<void> {
   }
 }
 
+// Opens a validated HTTPS URL outside the LIFF WebView when in LINE, or navigates in a browser.
+export function openExternalUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  if (initialized && liff.isInClient()) {
+    liff.openWindow({ url: parsed.href, external: true });
+  } else {
+    window.location.assign(parsed.href);
+  }
+  return true;
+}
+
 export function idToken(): string | null {
   return liff.getIDToken();
 }
