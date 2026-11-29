@@ -157,6 +157,22 @@ def test_seven_eleven_is_not_rejected_as_multiple_amounts():
 
 
 @pytest.mark.parametrize(
+    ("text", "expected_date", "category"),
+    [
+        ("7/11/2026 ข้าว 50", date(2026, 11, 7), "อาหาร"),
+        ("7-11-2026 ข้าว 50", date(2026, 11, 7), "อาหาร"),
+        ("7/11/2569 เซเว่น 50", date(2026, 11, 7), "ชอปปิง"),
+        ("7/11/2026 7-11 50", date(2026, 11, 7), "ชอปปิง"),
+    ],
+)
+def test_seven_eleven_alias_does_not_corrupt_november_seventh_dates(
+    text, expected_date, category
+):
+    command = assert_expense(text, "50", category)
+    assert command.transaction_date == expected_date
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "ค่าส่ง 40",

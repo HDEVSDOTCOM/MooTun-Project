@@ -342,10 +342,11 @@ def _expand_numeric_item_aliases(text: str) -> str:
 
     ``7-11 50`` contains three digit groups, so without this alias the amount
     guard would reject it as "multiple amounts" instead of recording a 50 baht
-    purchase at the shop.  The alias is lexical only: no amount is inferred.
+    purchase at the shop.  Lookarounds leave full dates such as ``7/11/2026``
+    intact.  The alias is lexical only: no amount is inferred.
     """
 
-    return re.sub(r"(?<!\d)7\s*[-/]\s*11(?!\d)", "เซเว่น", text)
+    return re.sub(r"(?<![\d/-])7\s*[-/]\s*11(?!\s*[-/]|\d)", "เซเว่น", text)
 
 
 def _display_text(text: str) -> str:

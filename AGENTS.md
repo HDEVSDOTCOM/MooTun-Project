@@ -79,8 +79,7 @@ Phase 1B stores at most one incomplete transaction per user in
 `pending_transactions`. `parser.parse_followup()` safety-checks each new message and
 merges structured evidence only; never concatenate draft text with follow-up text.
 
-- Tests and docs live at repo root (`test_*.py`, `PRODUCT_SPEC.md`, `PILOT_TEST.md`) —
-  the directory layout in README.md is outdated.
+- Tests and docs live at repo root (`test_*.py`, `PRODUCT_SPEC.md`, `PILOT_TEST.md`).
 
 ## Critical invariants
 
