@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from dotenv import load_dotenv
 from sqlalchemy import text as sql_text
@@ -35,6 +36,7 @@ from flex import (
 )
 from line_api import (
     LineAPIError,
+    LineRequestError,
     reply_messages,
     start_loading,
     verify_webhook_signature,
@@ -1063,6 +1065,62 @@ def handle_postback(
     raise TypeError(f"unsupported postback command: {command!r}")
 
 
+def _webhook_event_seen(event_id: str) -> bool:
+    with session_scope() as session:
+        return get_webhook_event(event_id, session=session) is not None
+
+
+def _process_webhook_event(
+    event_id: str,
+    event_type: str,
+    user_id: str,
+    text: str,
+    event_time: datetime,
+    postback_command: PostbackCommand | None,
+) -> list[dict] | None:
+    with session_scope() as session:
+        processed = get_webhook_event(event_id, session=session)
+        if processed is not None:
+            if processed.reply_sent or not processed.response_text:
+                return None
+            return (
+                json.loads(processed.response_messages)
+                if processed.response_messages
+                else [{"type": "text", "text": processed.response_text}]
+            )
+        if not mark_webhook_processed(event_id, session=session):
+            return None
+        if event_type == "follow":
+            result: str | Reply | None = format_onboarding_welcome()
+        elif event_type == "postback":
+            result = (
+                None
+                if postback_command is None
+                else handle_postback(user_id, postback_command, event_time, session)
+            )
+        else:
+            result = handle_text_message(user_id, text, event_time, session)
+        if result is None:
+            # Not one of our postbacks (e.g. the rich menu's): claimed, no reply.
+            return None
+        reply = as_reply(result)
+        messages = reply.to_messages()
+        rich = reply.flex is not None or bool(reply.quick_reply)
+        # Plain text replays from response_text as before; cards need the full list.
+        set_webhook_response(
+            event_id,
+            reply.text,
+            messages_json=json.dumps(messages, ensure_ascii=False) if rich else None,
+            session=session,
+        )
+        return messages
+
+
+def _finalize_webhook_replied(event_id: str) -> None:
+    with session_scope() as session:
+        mark_webhook_replied(event_id, session=session)
+
+
 @app.post("/webhook")
 async def line_webhook(
     request: Request,
@@ -1084,6 +1142,8 @@ async def line_webhook(
 
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    retryable_reply_error: LineAPIError | None = None
 
     for event in payload.get("events", []):
         if not isinstance(event, dict):
@@ -1119,8 +1179,7 @@ async def line_webhook(
         # "..." only for events we will answer for the first time (not the rich
         # menu's own postbacks, not redeliveries); a failure never blocks the reply.
         if event_type == "message" or postback_command is not None:
-            with session_scope() as session:
-                already_seen = get_webhook_event(event_id, session=session) is not None
+            already_seen = await run_in_threadpool(_webhook_event_seen, event_id)
             if not already_seen:
                 try:
                     await start_loading(source["userId"], LINE_CHANNEL_ACCESS_TOKEN)
@@ -1128,49 +1187,17 @@ async def line_webhook(
                 except Exception as exc:  # noqa: BLE001 - cosmetic call, never fatal
                     logger.warning("LINE loading indicator failed: %s", type(exc).__name__)
 
-        with session_scope() as session:
-            processed = get_webhook_event(event_id, session=session)
-            if processed is not None:
-                if processed.reply_sent or not processed.response_text:
-                    continue
-                messages = (
-                    json.loads(processed.response_messages)
-                    if processed.response_messages
-                    else [{"type": "text", "text": processed.response_text}]
-                )
-            else:
-                if not mark_webhook_processed(event_id, session=session):
-                    continue
-                if event_type == "follow":
-                    result: str | Reply | None = format_onboarding_welcome()
-                elif event_type == "postback":
-                    result = (
-                        None
-                        if postback_command is None
-                        else handle_postback(
-                            source["userId"], postback_command, _event_datetime(event.get("timestamp")), session
-                        )
-                    )
-                else:
-                    result = handle_text_message(
-                        source["userId"],
-                        str(message.get("text", "")),
-                        _event_datetime(event.get("timestamp")),
-                        session,
-                    )
-                if result is None:
-                    # Not one of our postbacks (e.g. the rich menu's): claimed, no reply.
-                    continue
-                reply = as_reply(result)
-                messages = reply.to_messages()
-                rich = reply.flex is not None or bool(reply.quick_reply)
-                # Plain text replays from response_text as before; cards need the full list.
-                set_webhook_response(
-                    event_id,
-                    reply.text,
-                    messages_json=json.dumps(messages, ensure_ascii=False) if rich else None,
-                    session=session,
-                )
+        messages = await run_in_threadpool(
+            _process_webhook_event,
+            event_id,
+            event_type,
+            source["userId"],
+            str(message.get("text", "")) if event_type == "message" else "",
+            _event_datetime(event.get("timestamp")),
+            postback_command,
+        )
+        if messages is None:
+            continue
 
         if isinstance(reply_token, str) and reply_token:
             try:
@@ -1180,11 +1207,29 @@ async def line_webhook(
                     if remaining > 0:
                         await asyncio.sleep(remaining)
                 await _send_reply(reply_token, _with_help_chips(messages))
+            except LineRequestError as exc:
+                if exc.status_code == 400:
+                    # Expired or invalid one-time replyToken: never sendable on redelivery.
+                    logger.warning(
+                        "LINE reply token rejected for event %s: %s",
+                        event_id,
+                        type(exc).__name__,
+                    )
+                    await run_in_threadpool(_finalize_webhook_replied, event_id)
+                    continue
+                logger.error("LINE reply failed for event %s: %s", event_id, type(exc).__name__)
+                if retryable_reply_error is None:
+                    retryable_reply_error = exc
+                continue
             except LineAPIError as exc:
                 logger.error("LINE reply failed for event %s: %s", event_id, type(exc).__name__)
-                raise HTTPException(status_code=502, detail="LINE reply failed") from exc
-            with session_scope() as session:
-                mark_webhook_replied(event_id, session=session)
+                if retryable_reply_error is None:
+                    retryable_reply_error = exc
+                continue
+            await run_in_threadpool(_finalize_webhook_replied, event_id)
+
+    if retryable_reply_error is not None:
+        raise HTTPException(status_code=502, detail="LINE reply failed") from retryable_reply_error
 
     # Runs after the response is sent, so it adds nothing to reply latency.
     background_tasks.add_task(run_retention_purge)
