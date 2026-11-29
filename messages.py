@@ -165,6 +165,79 @@ def format_edit_confirmation(
     )
 
 
+def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> str:
+    """Confirm an atomically saved multi-line batch of transactions in Thai."""
+
+    items = list(transactions)
+    income_total = Decimal("0")
+    expense_total = Decimal("0")
+    item_lines: list[str] = []
+
+    for item in items:
+        kind = _kind(item.get("type"))
+        amount = abs(_decimal(item.get("amount", 0)))
+        if kind == "รายรับ":
+            income_total += amount
+            sign = "+"
+            icon = "🟢"
+        else:
+            expense_total += amount
+            sign = "−"
+            icon = "🔴"
+        note = _note(item)
+        category = _clean(item.get("category"), "ไม่ระบุหมวด")
+        label = f"{note} · {category}" if note else category
+        happened_on = _format_date(item.get("date"))
+        date_suffix = f" · {happened_on}" if happened_on else ""
+        item_lines.append(f"{icon} {label} · {sign}{format_amount(amount)} บาท{date_suffix}")
+
+    summary_lines: list[str] = []
+    if income_total > 0:
+        summary_lines.append(f"รวมรายรับ {format_amount(income_total)} บาท")
+    if expense_total > 0:
+        summary_lines.append(f"รวมรายจ่าย {format_amount(expense_total)} บาท")
+
+    heading = f"✅ จดครบ {len(items):,} รายการแล้ว!"
+    summary_block = "\n".join(summary_lines)
+    full = f"{heading}\n\n" + "\n".join(item_lines)
+    if summary_block:
+        full += f"\n\n{summary_block}"
+    if len(full) <= SAFE_LINE_TEXT_LIMIT:
+        return full
+
+    suffix = f"\n\n{summary_block}" if summary_block else ""
+    shown: list[str] = []
+    for idx, line in enumerate(item_lines):
+        remaining = len(item_lines) - idx - 1
+        more = f"\n…และอีก {remaining:,} รายการ" if remaining > 0 else ""
+        candidate = f"{heading}\n\n" + "\n".join([*shown, line]) + more + suffix
+        if len(candidate) <= SAFE_LINE_TEXT_LIMIT:
+            shown.append(line)
+        else:
+            break
+
+    omitted = len(item_lines) - len(shown)
+    body = "\n".join(shown)
+    if omitted > 0:
+        more_line = f"…และอีก {omitted:,} รายการ"
+        body = f"{body}\n{more_line}" if body else more_line
+    return limit_line_text(f"{heading}\n\n{body}{suffix}")
+
+
+def format_batch_error(line_number: int, line_text: str, reason: str | None) -> str:
+    """Explain why a multi-line batch was rejected atomically without saving anything."""
+
+    snippet = _clean(line_text, "")
+    if len(snippet) > 120:
+        snippet = f"{snippet[:119].rstrip()}…"
+    cause = friendly_reason(reason)
+    return limit_line_text(
+        f'ยังไม่ได้จดรายการไหนเลยครับ เพราะบรรทัดที่ {line_number} ("{snippet}") ยังไม่ชัดเจน\n'
+        f"{cause}\n\n"
+        "แก้บรรทัดนี้แล้วส่งใหม่อีกครั้งได้เลยครับ"
+    )
+
+
 def signed_amount(transaction: Mapping[str, object]) -> str:
     """Card-style amount: -฿50 for an expense, +฿20,000 for income."""
 
@@ -486,7 +559,9 @@ HELP_TOPIC_TITLES: Final[dict[str, str]] = {
 _HELP_TOPIC_BODIES: Final[dict[str, str]] = {
     "expense": (
         "🐷 จ่ายค่าอะไรไป บอกหมูตุ๋นได้เลยนะครับ หมูตุ๋นจะจดและจัดประเภทให้อัตโนมัติครับ\n\n"
-        'เช่น "ชาบู 300" หรือ "ค่าแท็กซี่ 150"'
+        'เช่น "ชาบู 300" หรือ "ค่าแท็กซี่ 150"\n'
+        "จดหลายรายการพร้อมกันได้ แค่พิมพ์แยกบรรทัดละ 1 รายการ\n"
+        'ถ้าจดผิด พิมพ์แก้รายการล่าสุดได้ เช่น "แก้ 60" หรือ "แก้ เมื่อวาน"'
     ),
     "income": (
         "🐷 ได้รับเงินมา บอกหมูตุ๋นได้เลยนะครับ หมูตุ๋นจะจดและจัดประเภทให้อัตโนมัติครับ\n\n"

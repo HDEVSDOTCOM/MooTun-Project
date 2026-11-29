@@ -424,6 +424,50 @@ def update_latest_transaction(
         return item
 
 
+def update_latest_transaction_fields(
+    line_user_id: str,
+    *,
+    amount: MoneyInput | None = None,
+    occurred_on: date | datetime | None = None,
+    session: Session | None = None,
+    now: datetime | None = None,
+) -> Transaction | None:
+    """Update only the given fields on the user's most recently entered transaction.
+
+    Selected by ``created_at DESC, id DESC``; preserves ``transaction_type``,
+    ``category``, ``description``, and any field passed as ``None``.  Returns
+    ``None`` when the user has no transactions to edit.
+    """
+
+    user_id = _validate_user_id(line_user_id)
+    if amount is None and occurred_on is None:
+        raise ValueError("at least one field must be provided")
+    if isinstance(occurred_on, datetime):
+        occurred_on = occurred_on.date()
+    amount_satang = baht_to_satang(amount) if amount is not None else None
+
+    statement = (
+        select(Transaction)
+        .where(Transaction.line_user_id == user_id)
+        .order_by(
+            Transaction.created_at.desc(),
+            Transaction.id.desc(),
+        )
+        .limit(1)
+    )
+    with _session_context(session) as db:
+        item = db.scalar(statement)
+        if item is None:
+            return None
+        _remember_before_edit(item, now)
+        if amount_satang is not None:
+            item.amount_satang = amount_satang
+        if occurred_on is not None:
+            item.occurred_on = occurred_on
+        db.flush()
+        return item
+
+
 # A receipt arrives seconds after the save; an older snapshot no longer describes "this" edit.
 EDIT_DIFF_WINDOW = timedelta(minutes=10)
 

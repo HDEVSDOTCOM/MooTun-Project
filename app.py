@@ -43,6 +43,8 @@ from media import icon_url, media_url
 from messages import (
     HELP_TOPIC_TEXT,
     format_already_deleted,
+    format_batch_confirmation,
+    format_batch_error,
     format_compose_prompt,
     format_undo_button_expired,
     format_buddhist_month,
@@ -82,6 +84,8 @@ from messages import (
     format_unknown_message,
 )
 from parser import (
+    BatchCommand,
+    BatchError,
     CommandKind,
     EditLatestCommand,
     FOLLOWUP_CONFLICT_REASON,
@@ -90,12 +94,14 @@ from parser import (
     IncompleteCommand,
     InvalidFeedbackCommand,
     InvalidOnboardingCommand,
+    PartialEditLatestCommand,
     SavingsGoalCommand,
     SavingsProgressCommand,
     SimpleCommand,
     TransactionCommand,
     UnresolvedCommand,
     UnresolvedEditCommand,
+    parse_batch,
     parse_command,
     parse_followup,
     parse_onboarding,
@@ -142,6 +148,7 @@ from repository import (
     set_webhook_response,
     invalidate_pending_action,
     update_latest_transaction,
+    update_latest_transaction_fields,
     update_pending_transaction,
 )
 from webapp_auth import VERIFY_TIMEOUT_SECONDS, WebAccessLogFilter, WebAppConfig
@@ -531,6 +538,40 @@ def handle_text_message(
             return PENDING_ACTION_RETRY_REPLY
         return "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
 
+    batch = parse_batch(text, now=event_time)
+    if isinstance(batch, BatchError):
+        return format_batch_error(batch.line_number, batch.line_text, batch.reason)
+    if isinstance(batch, BatchCommand):
+        if pending_delete_confirmation is not None and not invalidate_pending_action(
+            line_user_id,
+            pending_delete_confirmation.version,
+            expected_action_id=pending_delete_confirmation.action_id,
+            now=_utc_now(),
+            session=session,
+        ):
+            return PENDING_ACTION_RETRY_REPLY
+        if pending is not None and not delete_pending_transaction(
+            line_user_id,
+            pending.version,
+            expected_draft_id=pending.draft_id,
+            now=_utc_now(),
+            session=session,
+        ):
+            return PENDING_ACTION_RETRY_REPLY
+        saved_items = [
+            add_transaction(
+                line_user_id,
+                entry.kind.value,
+                entry.amount,
+                entry.category,
+                description=entry.description,
+                occurred_on=entry.transaction_date,
+                session=session,
+            )
+            for entry in batch.items
+        ]
+        return format_batch_confirmation([_transaction_data(item) for item in saved_items])
+
     command = parse_command(text, now=event_time)
 
     # Recognized feedback, including errors, never enters draft follow-up logic.
@@ -562,6 +603,26 @@ def handle_text_message(
 
     if isinstance(command, UnresolvedEditCommand):
         return format_unknown_message(command.reason)
+
+    if isinstance(command, PartialEditLatestCommand):
+        if pending_delete_confirmation is not None and not invalidate_pending_action(
+            line_user_id,
+            pending_delete_confirmation.version,
+            expected_action_id=pending_delete_confirmation.action_id,
+            now=_utc_now(),
+            session=session,
+        ):
+            return PENDING_ACTION_RETRY_REPLY
+        item = update_latest_transaction_fields(
+            line_user_id,
+            amount=command.amount,
+            occurred_on=command.transaction_date,
+            session=session,
+            now=_utc_now(),
+        )
+        if item is None:
+            return "ยังไม่มีรายการให้แก้ครับ"
+        return _edited_reply(line_user_id, item, session)
 
     if isinstance(command, EditLatestCommand):
         if pending_delete_confirmation is not None and not invalidate_pending_action(
