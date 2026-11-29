@@ -110,7 +110,7 @@ def test_income_card_is_green_and_signed_plus():
 
 def test_edit_and_restore_titles():
     edit = _texts(transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None))
-    assert edit[:2] == ["แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้วครับ ตรวจสอบอีกทีนะครับ"]
+    assert edit[:2] == ["แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"]
     restore = _texts(transaction_card("restore", EXPENSE, TOTAL, liff_id=None, image_url=None))
     assert restore[0] == "เอาคืนสำเร็จ ↩️" and "หมูตุ๋น" in restore[1] and restore[1].endswith("ครับ")
     with pytest.raises(ValueError):
