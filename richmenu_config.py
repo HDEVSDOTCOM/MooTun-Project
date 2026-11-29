@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from postback import COMPOSE_DATA
 
 CANVAS = (2500, 1686)
-LIFF_ID = "2011960945-14GtwIlx"
+
+# Same env var app.py / webapp_auth.py read, so the rich menu, the flex cards and
+# the mini app always point at the same LIFF app. The default is the Developing
+# Mini App used by the owner, kept only for environments that set nothing.
+DEFAULT_LIFF_ID = "2011960945-14GtwIlx"
+
+
+def liff_id() -> str:
+    """Return the configured LIFF ID, falling back to the Developing Mini App."""
+    return os.environ.get("MINIAPP_DEVELOPING_LIFF_ID", "").strip() or DEFAULT_LIFF_ID
+
+
+LIFF_ID = liff_id()
 NAME_PREFIX = "mootoon-"
 ALIASES = {"page1": "mootoon-page1", "page2": "mootoon-page2"}
 CHAT_BAR_TEXT = "เมนู"

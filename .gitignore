@@ -7,3 +7,7 @@ __pycache__/
 *.db
 node_modules/
 webapp/dist/
+
+# Local agent notes and the owner's reference material (videos, extracted art).
+.ai-context.md*
+ref-video-and-rich-menu-line/

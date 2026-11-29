@@ -371,3 +371,16 @@ def test_token_never_in_output(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert "401" in captured.err
     assert token not in captured.err + captured.out
+
+def test_liff_id_defaults_to_the_developing_mini_app(monkeypatch):
+    monkeypatch.delenv("MINIAPP_DEVELOPING_LIFF_ID", raising=False)
+    assert config.liff_id() == config.DEFAULT_LIFF_ID
+
+def test_liff_id_follows_the_shared_env_var(monkeypatch):
+    monkeypatch.setenv("MINIAPP_DEVELOPING_LIFF_ID", "999-TestLiff")
+    assert config.liff_id() == "999-TestLiff"
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_blank_liff_id_env_falls_back(monkeypatch, value):
+    monkeypatch.setenv("MINIAPP_DEVELOPING_LIFF_ID", value)
+    assert config.liff_id() == config.DEFAULT_LIFF_ID
