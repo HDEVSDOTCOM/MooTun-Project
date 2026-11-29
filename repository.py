@@ -18,7 +18,7 @@ from hashlib import sha256
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -43,6 +43,7 @@ CONFIRM_DELETE_TTL = timedelta(minutes=10)
 CONFIRM_DELETE_ALL_TTL = timedelta(minutes=10)
 UNDO_DELETE_TTL = timedelta(minutes=10)
 EXPORT_TOKEN_TTL = timedelta(minutes=10)
+PROCESSED_WEBHOOK_TTL_DAYS = 14
 
 # ``PendingAction.target_transaction_id`` is a non-nullable INTEGER with no
 # positive-only constraint.  Delete-all has no single target, so it uses this
@@ -93,6 +94,13 @@ class DeleteWithUndoResult:
     outcome: DeleteOutcome
     transaction: Transaction | None = None
     action_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PurgeResult:
+    webhook_events_deleted: int
+    export_tokens_deleted: int
+    webhook_caches_cleared: int
 
 
 @dataclass(frozen=True)
@@ -1663,3 +1671,58 @@ def mark_webhook_replied(
         event.response_messages = None
         db.flush()
         return event
+
+
+def purge_expired_records(
+    session: Session,
+    now: datetime,
+    webhook_ttl_days: int = PROCESSED_WEBHOOK_TTL_DAYS,
+) -> PurgeResult:
+    """Delete data past its retention window, for every user.
+
+    Only successfully answered webhook events older than the TTL are deleted:
+    they are dedupe records, so the TTL must stay far beyond LINE's redelivery
+    window. Unsent events are never deleted. Export tokens go once expired.
+    Reply caches left on sent events (rows written before they were cleared on
+    send) are emptied whatever their age. The caller owns the transaction.
+    """
+
+    if webhook_ttl_days < 1:
+        raise ValueError("webhook_ttl_days must be at least 1")
+    current_time = (
+        now.replace(tzinfo=timezone.utc)
+        if now.tzinfo is None
+        else now.astimezone(timezone.utc)
+    )
+    cutoff = current_time - timedelta(days=webhook_ttl_days)
+    # SQLite returns naive datetimes, so criteria must not be re-evaluated in
+    # Python against objects already loaded in the session.
+    options = {"synchronize_session": False}
+    events = session.execute(
+        delete(ProcessedWebhookEvent).where(
+            ProcessedWebhookEvent.reply_sent.is_(True),
+            ProcessedWebhookEvent.processed_at < cutoff,
+        ),
+        execution_options=options,
+    )
+    tokens = session.execute(
+        delete(ExportToken).where(ExportToken.expires_at <= current_time),
+        execution_options=options,
+    )
+    caches = session.execute(
+        update(ProcessedWebhookEvent)
+        .where(
+            ProcessedWebhookEvent.reply_sent.is_(True),
+            or_(
+                ProcessedWebhookEvent.response_text.is_not(None),
+                ProcessedWebhookEvent.response_messages.is_not(None),
+            ),
+        )
+        .values(response_text=None, response_messages=None),
+        execution_options=options,
+    )
+    return PurgeResult(
+        webhook_events_deleted=events.rowcount,
+        export_tokens_deleted=tokens.rowcount,
+        webhook_caches_cleared=caches.rowcount,
+    )

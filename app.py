@@ -7,6 +7,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -15,7 +17,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response
 from dotenv import load_dotenv
 from sqlalchemy import text as sql_text
@@ -130,6 +132,7 @@ from repository import (
     list_recent_transactions,
     mark_webhook_processed,
     mark_webhook_replied,
+    purge_expired_records,
     monthly_summary,
     recent_edit_before,
     replace_pending_action_with_confirm,
@@ -152,6 +155,9 @@ PENDING_ACTION_EXPIRED_REPLY = 'คำสั่งลบหมดเวลาแ
 
 load_dotenv()
 LOADING_MIN_SECONDS = 0.8
+PURGE_INTERVAL_SECONDS = 3600.0
+_purge_lock = threading.Lock()
+_last_purge_at: float | None = None
 LINE_CHANNEL_SECRET = os.getenv("LINE_CHANNEL_SECRET", "")
 LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "")
 
@@ -183,6 +189,23 @@ def _export_base_url() -> str | None:
     return value.rstrip("/")
 
 
+def run_retention_purge() -> None:
+    """Best-effort retention cleanup, at most once per interval; never raises."""
+
+    global _last_purge_at
+    with _purge_lock:
+        started = time.monotonic()
+        if _last_purge_at is not None and started - _last_purge_at < PURGE_INTERVAL_SECONDS:
+            return
+        # Claimed before running, so a failing database is not retried per request.
+        _last_purge_at = started
+    try:
+        with session_scope() as session:
+            purge_expired_records(session, datetime.now(timezone.utc))
+    except Exception as exc:  # noqa: BLE001 - housekeeping must never break the app
+        logger.warning("Retention purge failed: %s", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     if os.getenv("ENVIRONMENT") == "production":
@@ -200,6 +223,7 @@ async def lifespan(application: FastAPI):
             raise RuntimeError(f"Missing production environment variables: {', '.join(missing)}")
     _export_base_url()
     init_db()
+    run_retention_purge()
     application.state.webapp_config = WebAppConfig.from_environment()
     access_logger = logging.getLogger("uvicorn.access")
     access_filter = WebAccessLogFilter()
@@ -974,6 +998,7 @@ def handle_postback(
 @app.post("/webhook")
 async def line_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_line_signature: str = Header(default=""),
 ) -> dict[str, str]:
     body = await request.body()
@@ -1093,4 +1118,6 @@ async def line_webhook(
             with session_scope() as session:
                 mark_webhook_replied(event_id, session=session)
 
+    # Runs after the response is sent, so it adds nothing to reply latency.
+    background_tasks.add_task(run_retention_purge)
     return {"status": "ok"}

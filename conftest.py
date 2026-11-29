@@ -10,3 +10,13 @@ def _no_loading_pause(monkeypatch):
     """The webhook holds replies so "..." is visible; tests don't need to wait."""
 
     monkeypatch.setattr(app_module, "LOADING_MIN_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
+def _retention_purge_not_due(monkeypatch):
+    """Tests use fixed dates, so the wall-clock purge must not run by surprise.
+
+    Retention tests set ``_last_purge_at`` back to None to opt in.
+    """
+
+    monkeypatch.setattr(app_module, "_last_purge_at", float("inf"))
