@@ -1,6 +1,6 @@
 import { Card, CardTitle } from "../components/ui";
 
-// Mirrors the chat commands in PRODUCT_SPEC.md. Every change to data happens in chat.
+// Mirrors the chat commands in PRODUCT_SPEC.md. Recording stays in chat; edits and deletes work here too.
 const COMMANDS: [string, string][] = [
   ["ข้าว 50", "จดรายจ่าย (ไม่ต้องพิมพ์ “จ่าย” ถ้าชัดเจน)"],
   ["เงินเดือน 20000", "จดรายรับ"],
@@ -20,7 +20,9 @@ export function Settings() {
     <div className="space-y-4">
       <Card>
         <CardTitle>คำสั่งในแชต</CardTitle>
-        <p className="mb-3 text-sm text-muted">หน้านี้ดูข้อมูลอย่างเดียว การจด แก้ไข และลบ ทำผ่านแชตกับน้องหมูตุ๋น</p>
+        <p className="mb-3 text-sm text-muted">
+          แตะรายการในแท็บ “รายการ” เพื่อแก้ไขหรือลบได้ทันที ส่วนการจดใหม่ ตั้งเป้า และคำสั่งอื่นๆ ทำผ่านแชตกับน้องหมูตุ๋น
+        </p>
         <ul className="divide-y divide-line">
           {COMMANDS.map(([command, meaning]) => (
             <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2.5">

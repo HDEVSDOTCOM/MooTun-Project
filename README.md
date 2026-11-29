@@ -1,53 +1,73 @@
 # หมูตุ๋น (MooToon)
 
-LINE Chatbot สำหรับให้นักเรียนจดรายรับ รายจ่าย และเป้าหมายการออมผ่านข้อความภาษาไทย โปรเจกต์นี้เป็น MVP สำหรับทดลองกับเพื่อน นักเรียน และครู โดยข้อมูลของผู้ใช้แต่ละคนแยกจากกันด้วย LINE user ID
+LINE Chatbot และ LINE Mini App สำหรับให้นักเรียนและนักศึกษาจดรายรับ รายจ่าย และเป้าหมายการออมผ่านข้อความภาษาไทย ข้อมูลของผู้ใช้แต่ละคนแยกจากกันด้วย LINE user ID
 
-## ฟีเจอร์ที่ทำงานแล้ว
+## ฟีเจอร์หลัก
 
-- จดรายจ่ายและรายรับ พร้อมยอด หมวด และวันที่
-- เข้าใจ `วันนี้`, `เมื่อวาน`, วันที่ ค.ศ. และ พ.ศ.
-- ดู 5 รายการล่าสุดและสรุปเดือนปัจจุบัน
-- ลบรายการที่เพิ่งบันทึกล่าสุด
-- ตั้งเป้าหมาย เพิ่มเงินออม และดูความคืบหน้า
-- ปฏิเสธข้อความที่ขาดยอดหรือประเภทรายการ
-- แยกข้อมูลตาม LINE user ID
-- ป้องกัน webhook เดิมถูกบันทึกซ้ำ
-- ใช้จำนวนเต็มหน่วยสตางค์เพื่อป้องกันความคลาดเคลื่อนของยอดเงิน
-- จำกัดการทดลองไว้ที่แชตส่วนตัว
+- **จดรายจ่ายและรายรับผ่านภาษาไทยธรรมชาติ**: รองรับทั้งคำสั่งชัดเจน (`จ่าย 50 อาหาร`, `รับ 500 ค่าขนม`) และการอนุมานหมวด/ทิศทางแบบ deterministic จากคำศัพท์จริงของนักเรียน/นักศึกษา (เช่น `ชาไทย`, `ชานมไข่มุก`, `กะเพรา`, `แกร็บ`, `วิน`, `ค่าชีท`, `เซเว่น`, `เน็ตมือถือ`, `ได้ค่าขนม`) รวมถึงวลีที่ขึ้นต้นด้วย `ค่า...` (เช่น `ค่าส่วนกลาง 200`, `ค่าตัดผม 150`)
+- **Draft / Follow-up อัจฉริยะ**: หากพิมพ์ชื่อรายการพร้อมจำนวนเงินที่ยังไม่รู้ทิศทาง (เช่น `ของขวัญเพื่อน 200`) ระบบจะเก็บร่างรายการชั่วคราว (หมดอายุใน 1 ชั่วโมง) และถามกลับพร้อมปุ่ม Quick Reply `[รายจ่าย]` / `[รายรับ]` ให้ตอบครั้งเดียวจบ โดยยังคงปฏิเสธประโยคปฏิเสธ อนาคต เลขหลายยอด หรือข้อความกำกึ่งอย่างปลอดภัย
+- **วันที่และปฏิทินไทย**: เข้าใจ `วันนี้`, `เมื่อวาน`, วันที่ ค.ศ. และ พ.ศ. ใช้เขตเวลา `Asia/Bangkok` และแสดงผลปี พ.ศ.
+- **ดู สรุป แก้ไข ลบ และกู้คืน**:
+  - ดูรายการล่าสุด สรุปเดือนปัจจุบัน เป้าหมายการออม และส่งออกไฟล์ CSV (ลิงก์หมดอายุใน 10 นาที)
+  - แก้ไขหรือลบรายการได้ทั้งในแชต (`แก้ ...`, `ลบรายการล่าสุด`, `เลิกทำ`, ปุ่มบนการ์ด Flex) และใน **LINE Mini App** (แตะรายการเพื่อแก้ไขหรือลบผ่าน `EditSheet`)
+  - ระบบป้องกันการลบผิดพลาดด้วยการยืนยันและกู้คืน (Undo) รวมถึงคำสั่ง `ลบข้อมูลทั้งหมด`
+- **ความเป็นส่วนตัวและความถูกต้องของข้อมูล**:
+  - เก็บยอดเงินเป็นจำนวนเต็มหน่วยสตางค์ (`amount_satang`) และแปลงด้วย `Decimal`
+  - ตรวจลายเซ็น HMAC-SHA256 ของ LINE webhook จาก raw request body ก่อนเขียนฐานข้อมูล และป้องกันการบันทึกซ้ำ (`processed_webhook_events`)
+  - ล้างแคชข้อความตอบกลับ/การ์ดใน `processed_webhook_events` ทันทีเมื่อส่งสำเร็จ (`reply_sent = True`) และมีระบบ retention cleanup (`purge_expired_records`) ลบประวัติ webhook ที่ส่งแล้วเกิน 14 วัน และโทเคนส่งออก CSV ที่หมดอายุแล้ว
 
-## ตัวอย่างคำสั่ง
+## ตัวอย่างคำสั่งในแชต
 
 ```text
-จ่าย 50 อาหาร
+ข้าว 50
+ชาไทย 45
+ค่าตัดผม 150
+ของขวัญเพื่อน 200
 เมื่อวานซื้อหนังสือ 320
 รับ 500 ค่าขนม
 รายการล่าสุด
 สรุปเดือนนี้
-ลบล่าสุด
+แก้ ข้าว 60
+ลบรายการล่าสุด
+เลิกทำ
 ตั้งเป้า 1500 ซื้อหนังสือ
 ออม 100
 เป้าหมาย
+ส่งออกข้อมูล
+เสนอแนะ 5 ใช้ง่ายดี
+ลบข้อมูลทั้งหมด
 ช่วยเหลือ
 ```
 
-## โครงสร้างไฟล์
+## โครงสร้างโปรเจกต์
+
+โค้ดฝั่ง Python ใช้โครงสร้าง flat package ที่ root ของโปรเจกต์ ส่วนหน้าเว็บ Mini App อยู่ใน `frontend/`
 
 ```text
-app.py                 FastAPI webhook และตัวควบคุมคำสั่ง
-parser.py              แปลงข้อความภาษาไทยเป็นคำสั่ง
-line_api.py            ตรวจลายเซ็นและตอบ LINE
-database.py            ตั้งค่า SQLite/PostgreSQL
-models.py              ตารางรายการเงิน เป้าหมาย และ webhook
-repository.py          อ่านและเขียนข้อมูลโดยแยกผู้ใช้
-messages.py            จัดรูปแบบข้อความภาษาไทย
-tests/                 ชุดทดสอบ
-docs/PRODUCT_SPEC.md    ขอบเขตผลิตภัณฑ์
-docs/PILOT_TEST.md      แผนทดลองกับผู้ใช้
+app.py                      FastAPI webhook, คำสั่งแชต และ retention cleanup
+parser.py                   ตัวแยกคำสั่งภาษาไทยแบบ rule-based (ไม่ใช้ LLM)
+taxonomy.py                 คลังคำศัพท์ หมวดหมู่ และกฎ deterministic (รวมกฎ "ค่า...")
+repository.py               เข้าถึงฐานข้อมูลแยกตาม LINE user ID, OCC และ purge ข้อมูลหมดอายุ
+database.py / models.py     SQLAlchemy engine, ตาราง และ schema migration
+messages.py                 จัดรูปแบบข้อความภาษาไทยและวันที่ พ.ศ.
+flex.py / replies.py        สร้าง Flex Message cards และ Quick Reply
+postback.py                 จัดการ postback ของการ์ดและ Rich menu
+line_api.py / media.py      ตรวจลายเซ็น/ตอบ LINE และเสิร์ฟรูปการ์ดจาก media/
+webapp_auth.py              ตรวจ LIFF ID token และ query allowlist สำหรับ /api/me/*
+webapp_routes.py            API ของ Mini App และเสิร์ฟ SPA ที่ /app/
+webapp_edit.py              ตรวจสอบข้อมูลสำหรับ PATCH/DELETE รายการจาก Mini App
+richmenu_config.py          โครงสร้าง Rich menu 2 หน้า (อ่าน LIFF ID จาก MINIAPP_DEVELOPING_LIFF_ID)
+richmenu_deploy.py          ตรวจสอบ (--dry-run) และ deploy Rich menu
+frontend/                   LINE Mini App (Vite + React + TypeScript + Vitest)
+test_*.py                   ชุดทดสอบฝั่ง Python (pytest)
+PRODUCT_SPEC.md             ขอบเขตผลิตภัณฑ์
+PILOT_TEST.md               แผนทดลองกับผู้ใช้
+.github/workflows/ci.yml    CI อัตโนมัติ (pytest, rich menu dry-run, frontend test & build)
 ```
 
 ## รันในเครื่อง
 
-ต้องมี Python 3.11 ขึ้นไป
+ต้องมี Python 3.11 ขึ้นไป (CI ใช้ Python 3.12)
 
 ```bash
 python -m venv .venv
@@ -70,6 +90,12 @@ ENVIRONMENT=development
 LINE_CHANNEL_SECRET=ค่าจาก LINE Developers Console
 LINE_CHANNEL_ACCESS_TOKEN=ค่าจาก LINE Developers Console
 DATABASE_URL=sqlite:///./mootoon.db
+RENDER_EXTERNAL_URL=
+
+# LINE Mini App (Developing environment)
+WEBAPP_ENABLED=false
+MINIAPP_DEVELOPING_LIFF_ID=
+MINIAPP_DEVELOPING_CHANNEL_ID=
 ```
 
 เริ่มเซิร์ฟเวอร์:
@@ -81,30 +107,40 @@ uvicorn app:app --reload --port 8000
 เปิด <http://localhost:8000/> แล้วตรวจว่า `status` เป็น `ok` และเปิด
 <http://localhost:8000/ready> เพื่อตรวจว่า LINE credentials กับฐานข้อมูลพร้อมใช้งาน
 
-## รันทดสอบ
-
-```bash
-pytest -q
-```
-
 ## Mini App (LIFF)
 
-หน้าเว็บใน LINE อยู่ใน `frontend/` (Vite + React + TypeScript) ต้องมี Node 24 ขึ้นไป
+หน้าเว็บใน LINE อยู่ใน `frontend/` (Vite + React + TypeScript) ต้องมี Node 24 ขึ้นไป (ตาม `.node-version`)
+
+- แท็บหลัก 5 หน้า: **สรุป**, **วิเคราะห์**, **รายการ** (แตะรายการเพื่อแก้ไขหรือลบได้ทันที รวมถึงเปิดจากปุ่มดินสอ `✎` บนการ์ดในแชต), **การออม** และ **ตั้งค่า**
+- ฝั่งอ่านใช้ `ReadOnlySession` ส่วนการแก้ไข/ลบผ่าน `PATCH`/`DELETE /api/me/transactions/{id}` และตรวจสอบ LIFF ID token ทุกคำขอ
 
 ```bash
 npm ci --prefix frontend
 npm run dev --prefix frontend      # http://localhost:5173/app/ (proxy /api ไปที่ :8000)
 npm test --prefix frontend
-npm run build --prefix frontend    # สร้างไฟล์ไว้ที่ webapp/dist/ ให้ FastAPI เสิร์ฟที่ /app/
+npm run build --prefix frontend    # typecheck + build ไปที่ webapp/dist/ ให้ FastAPI เสิร์ฟที่ /app/
 ```
 
-การล็อกอิน LINE ต้องเปิดผ่าน LIFF URL ที่ชี้มายัง HTTPS (เช่น tunnel) ตั้ง `WEBAPP_ENABLED=true`,
+การล็อกอิน LINE ต้องเปิดผ่าน LIFF URL ที่ชี้มายัง HTTPS (เช่น tunnel) โดยตั้ง `WEBAPP_ENABLED=true`,
 `MINIAPP_DEVELOPING_LIFF_ID` และ `MINIAPP_DEVELOPING_CHANNEL_ID` ใน `.env`
+
+## การทดสอบและ CI
+
+รันชุดทดสอบทั้งหมดในเครื่อง:
+
+```bash
+pytest -q
+python richmenu_deploy.py --dry-run
+npm test --prefix frontend
+npm run build --prefix frontend
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) จะรันทั้ง `pytest -q`, `python richmenu_deploy.py --dry-run`, `npm ci --prefix frontend`, `npm test --prefix frontend` และ `npm run build --prefix frontend` อัตโนมัติทุกครั้งที่มี `push` และ `pull_request` โดยไม่ต้องตั้ง secret ใดๆ
 
 ## การ์ดในแชตและรูปหมู
 
 บอทตอบการจด แก้ ลบ และเอาคืนเป็นการ์ด (Flex Message) ส่วนเมนู Help และคำถามที่รอคำตอบมีปุ่ม Quick Reply
-ถ้าจะใส่รูปหมูบนหัวการ์ด ให้วางไฟล์ PNG พื้นใสในโฟลเดอร์ `media/` ตั้งชื่อตามนี้ (เลข 8 หลักเป็นตัวอักษร 0-9 a-f อะไรก็ได้
+ถ้าจะใส่รูปหมูบนหัวการ์ด ให้วางไฟล์ PNG พื้นใสในโฟลเดอร์ `media/` ตั้งชื่อตามนี้ (เลข 8 หลักเป็นตัวอักษร `0-9 a-f` อะไรก็ได้
 แต่ต้องเปลี่ยนทุกครั้งที่แก้รูป เพราะ LINE จำรูปเดิมไว้)
 
 - `pig-record.<8 hex>.png` จดแล้ว
@@ -116,7 +152,8 @@ npm run build --prefix frontend    # สร้างไฟล์ไว้ที�
 
 ## Rich menu
 
-เมนู 2 หน้าใต้แชต ตั้งค่าใน `richmenu_config.py` รูปอยู่ที่ `richmenu/page1.jpg`, `richmenu/page2.jpg`
+เมนู 2 หน้าใต้แชต ตั้งค่าใน `richmenu_config.py` (อ่าน LIFF ID จาก environment variable `MINIAPP_DEVELOPING_LIFF_ID` เพื่อให้ตรงกับแอปหลักและ Flex cards โดยมีค่าเริ่มต้นเฉพาะตอนไม่ได้ตั้งค่า) รูปอยู่ที่ `richmenu/page1.jpg`, `richmenu/page2.jpg`
+
 deploy แยกจาก Render:
 
 1. เพิ่ม GitHub secret `LINE_CHANNEL_ACCESS_TOKEN` (ค่าเดียวกับใน Render)
@@ -128,9 +165,9 @@ deploy แยกจาก Render:
 ## Deploy บน Render
 
 1. สร้าง GitHub repository และ push ไฟล์ทั้งหมด ยกเว้น `.env`
-2. ใน Render เลือก **New > Blueprint** และเชื่อม repository
-3. ตั้ง Environment Variables ตาม `.env.example`
-4. สำหรับการทดลองหลายคน ให้ใช้ PostgreSQL/Supabase และตั้ง `DATABASE_URL` เป็น connection string ของฐานข้อมูล
+2. ใน Render เลือก **New > Blueprint** และเชื่อม repository (`render.yaml` จะติดตั้ง Python dependencies และ build frontend อัตโนมัติ)
+3. ตั้ง Environment Variables ตาม `.env.example` (รวมถึง `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` หากเปิดใช้ Mini App)
+4. สำหรับการใช้งานหลายคน ให้ใช้ PostgreSQL/Supabase และตั้ง `DATABASE_URL` เป็น connection string ของฐานข้อมูล
 5. เมื่อ deploy สำเร็จ ให้นำ URL ที่เติม `/webhook` ไปตั้งเป็น Webhook URL ใน LINE Developers Console
 6. กด **Verify**, เปิด **Use webhook** และปิด Auto-response ใน LINE Official Account Manager
 
@@ -140,8 +177,8 @@ deploy แยกจาก Render:
 https://your-render-service.onrender.com/webhook
 ```
 
-SQLite เหมาะกับการรันในเครื่อง ส่วนเซิร์ฟเวอร์ที่อาจ restart หรือ deploy ใหม่ควรใช้ PostgreSQL เพื่อไม่ให้ข้อมูลทดลองหาย
-ระบบมี schema upgrade สำหรับสถานะการตอบ webhook ของ v0.1 อยู่ใน `init_db()` แล้ว
+SQLite เหมาะกับการรันในเครื่อง ส่วนเซิร์ฟเวอร์ที่อาจ restart หรือ deploy ใหม่ควรใช้ PostgreSQL เพื่อไม่ให้ข้อมูลหาย
+ระบบมี schema migration ใน `init_db()` และเรียก retention cleanup อัตโนมัติตอนเริ่มต้นและหลัง webhook (สูงสุดชั่วโมงละครั้งต่อ process)
 
 ## การตั้งค่า LINE
 
@@ -150,9 +187,7 @@ SQLite เหมาะกับการรันในเครื่อง ส
 - ห้าม commit `.env`, access token หรือ channel secret
 - Webhook ตรวจลายเซ็นจาก raw request body ก่อนประมวลผลทุกครั้ง
 
-## เอกสารทดลองและขอบเขต
+## เอกสารเพิ่มเติม
 
-- [Product specification](docs/PRODUCT_SPEC.md)
-- [Pilot test plan](docs/PILOT_TEST.md)
-
-ฟีเจอร์อ่านใบเสร็จ เสียง PDF, CSV, การแก้ไขรายการ และ LIFF dashboard วางไว้สำหรับระยะถัดไปหลัง MVP ผ่านการทดลอง Alpha
+- [Product specification](PRODUCT_SPEC.md)
+- [Pilot test plan](PILOT_TEST.md)

@@ -23,6 +23,7 @@ vi.mock("../session", () => ({
 
 const { Transactions, groupByDay } = await import("../routes/Transactions");
 const { Savings } = await import("../routes/Savings");
+const { Settings } = await import("../routes/Settings");
 const { rememberedEdit } = await import("../components/EditSheet");
 
 let nextId = 1;
@@ -138,5 +139,13 @@ describe("Savings", () => {
     state.resource.data = { goal: null };
     render(<Savings />);
     expect(screen.getByText("ยังไม่มีเป้าหมาย")).toBeTruthy();
+  });
+});
+
+describe("Settings", () => {
+  it("explains that transactions can be edited and deleted in the app", () => {
+    render(<Settings />);
+    expect(screen.getByText(/แก้ไขหรือลบได้ทันที/)).toBeTruthy();
+    expect(screen.queryByText(/ดูข้อมูลอย่างเดียว/)).toBeNull();
   });
 });
