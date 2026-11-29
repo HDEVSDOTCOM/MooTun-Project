@@ -151,7 +151,12 @@ from repository import (
     update_latest_transaction_fields,
     update_pending_transaction,
 )
-from webapp_auth import VERIFY_TIMEOUT_SECONDS, WebAccessLogFilter, WebAppConfig
+from webapp_auth import (
+    VERIFY_TIMEOUT_SECONDS,
+    WebAccessLogFilter,
+    WebAppConfig,
+    new_verify_cache,
+)
 from webapp_routes import register_webapp
 
 
@@ -232,15 +237,17 @@ async def lifespan(application: FastAPI):
     init_db()
     run_retention_purge()
     application.state.webapp_config = WebAppConfig.from_environment()
+    application.state.webapp_verify_cache = new_verify_cache()
     access_logger = logging.getLogger("uvicorn.access")
     access_filter = WebAccessLogFilter()
     access_logger.addFilter(access_filter)
     try:
-        # HTTPX's default transport has no automatic retries. No credential cache.
+        # HTTPX's default transport has no automatic retries; verified claims use a bounded 60s hashed-token LRU cache.
         async with httpx.AsyncClient(timeout=VERIFY_TIMEOUT_SECONDS) as client:
             application.state.webapp_verify_client = client
             yield
     finally:
+        application.state.webapp_verify_cache.clear()
         access_logger.removeFilter(access_filter)
 
 

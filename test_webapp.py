@@ -202,7 +202,7 @@ def test_verify_contract_encoding_timeout_and_per_request_verification(web):
     client, _, state = web
     for path in PATHS:
         assert client.get(path, headers=headers()).status_code == 200
-    assert len(state["calls"]) == 3
+    assert len(state["calls"]) == 1
     for request in state["calls"]:
         assert request.method == "POST"
         assert str(request.url) == auth.VERIFY_URL
@@ -272,7 +272,7 @@ def test_timeout_and_network_fail_closed_no_fallback(web, exception):
     assert client.get(PATHS[0], headers=headers()).status_code == 200
     state["sql"].clear()
     state["exception"] = exception
-    response = client.get(PATHS[0], headers=headers())
+    response = client.get(PATHS[0], headers=headers(TOKEN_B))
     assert response.status_code == 503
     assert response.json()["code"] == "AUTH_UNAVAILABLE"
     assert "sensitive" not in response.text
@@ -481,7 +481,7 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
             assert client.get(path).status_code == 200
         assert client.get(PATHS[0]).status_code == 401
         state["response"] = httpx.Response(503)
-        assert client.get(PATHS[0], headers=headers()).status_code == 503
+        assert client.get(PATHS[0], headers=headers(raw_token("U" + "e" * 32))).status_code == 503
         state["response"] = None
     assert state["sql"]
     assert all(statement.lstrip().upper().startswith("SELECT") for statement in state["sql"])
@@ -653,11 +653,11 @@ def test_tokens_financial_bodies_and_upstream_details_not_logged(web, caplog):
     with caplog.at_level(logging.DEBUG):
         assert client.get(PATHS[1], headers=headers()).status_code == 200
         state["response"] = httpx.Response(200, content=b"upstream-sensitive-body")
-        assert client.get(PATHS[0], headers=headers()).status_code == 503
+        assert client.get(PATHS[0], headers=headers(TOKEN_B)).status_code == 503
         access_logger = logging.getLogger("uvicorn.access")
         access_logger.info('%s - "%s %s HTTP/%s" %d', "client", "GET",
                            "/app/?id_token=" + TOKEN_A, "1.1", 200)
-    assert TOKEN_A not in caplog.text
+    assert TOKEN_A not in caplog.text and TOKEN_B not in caplog.text
     assert "upstream-sensitive-body" not in caplog.text
     assert "onerror=alert" not in caplog.text
     assert "id_token=" not in caplog.text

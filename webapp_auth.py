@@ -1,9 +1,11 @@
-"""Developing-only MINI App configuration and per-request LINE verification."""
+"""Developing-only MINI App configuration and bounded verified-token cache."""
 
 from __future__ import annotations
 
 import base64
 import binascii
+from collections import OrderedDict
+import hashlib
 import json
 import logging
 import os
@@ -17,6 +19,8 @@ from fastapi import Request
 
 VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify"
 VERIFY_TIMEOUT_SECONDS = 5.0
+VERIFY_CACHE_TTL_SECONDS = 60.0
+VERIFY_CACHE_MAX_SIZE = 1024
 LINE_SUBJECT = re.compile(r"U[0-9a-f]{32}")
 JWT_SHAPE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 ERROR_MESSAGES = {
@@ -102,6 +106,15 @@ def token_has_valid_shape(token: str) -> bool:
         return False
 
 
+def new_verify_cache() -> OrderedDict[str, tuple[str, int, float]]:
+    return OrderedDict()
+
+
+def _verify_cache_key(token: str, channel_id: str) -> str:
+    # Hash only; raw bearer tokens are never stored as cache keys or values.
+    return hashlib.sha256(f"{channel_id}:{token}".encode("utf-8")).hexdigest()
+
+
 async def _verified_subject(request: Request) -> str:
     config = require_webapp(request)
     headers = request.headers.getlist("authorization")
@@ -111,6 +124,16 @@ async def _verified_subject(request: Request) -> str:
     token = match.group(1) if match else ""
     if not token_has_valid_shape(token):
         raise WebAppError(401, "UNAUTHORIZED")
+    cache: OrderedDict[str, tuple[str, int, float]] = request.app.state.webapp_verify_cache
+    cache_key = _verify_cache_key(token, config.channel_id)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        cached_subject, cached_exp, cached_at = cached
+        now = time.time()
+        if now >= cached_at and now < min(cached_at + VERIFY_CACHE_TTL_SECONDS, cached_exp):
+            cache.move_to_end(cache_key)
+            return cached_subject
+        cache.pop(cache_key, None)
     try:
         response = await request.app.state.webapp_verify_client.post(
             VERIFY_URL,
@@ -134,15 +157,20 @@ async def _verified_subject(request: Request) -> str:
         or type(claims.get("exp")) is not int
     ):
         raise WebAppError(503, "AUTH_UNAVAILABLE")
+    now = time.time()
     if (
         claims["iss"] != "https://access.line.me"
         or claims["aud"] != config.channel_id
-        or claims["exp"] <= time.time()
+        or claims["exp"] <= now
     ):
         raise WebAppError(401, "UNAUTHORIZED")
     subject = claims.get("sub")
     if not isinstance(subject, str) or LINE_SUBJECT.fullmatch(subject) is None:
         raise WebAppError(401, "UNAUTHORIZED")
+    cache[cache_key] = (subject, claims["exp"], now)
+    cache.move_to_end(cache_key)
+    while len(cache) > VERIFY_CACHE_MAX_SIZE:
+        cache.popitem(last=False)
     # Preserve the exact verified identity, including case. No owner override exists.
     return subject
 
