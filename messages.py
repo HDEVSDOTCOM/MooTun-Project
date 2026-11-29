@@ -411,6 +411,8 @@ def format_pending_transaction_prompt(
     if amount is None:
         item = _clean(description, "รายการนี้")
         return f"{item} กี่บาทครับ? พิมพ์แค่ตัวเลขได้เลย เช่น 50"
+    if item := _clean(description, ""):
+        return limit_line_text(f'{item} {format_amount(amount)} บาท เป็นรายรับหรือรายจ่ายครับ?\nกดปุ่มด้านล่าง หรือตอบ "รายจ่าย" / "รายรับ" ได้เลย')
     return f'{format_amount(amount)} บาทนี้ เป็นรายรับหรือรายจ่ายครับ? ตอบสั้นๆ ได้เลย เช่น "รายจ่าย"'
 
 

@@ -184,6 +184,31 @@ _CLAUSE_NEGATED_ACTION_PATTERN = (
     rf"{_TRANSACTION_SIGNAL_PATTERN}.+(?:ยัง)?(?:ไม่ได้|ไม่ออก)"
 )
 
+# Text that opens like a command (often a mistyped one) is never an item name, so
+# tapping a direction button cannot turn it into a transaction.
+_NON_ITEM_PREFIXES = (
+    "ลบ",
+    "สรุป",
+    "ออม",
+    "เก็บเงิน",
+    "ตั้งเป้า",
+    "เป้าหมาย",
+    "ส่งออก",
+    "แก้ไข",
+    "ล่าสุด",
+    "รายการล่าสุด",
+    "ยืนยัน",
+    "เลิกทำ",
+    "เริ่มใช้งาน",
+    # Denials, plans and wishes the intent guards cannot see without a verb.
+    "ไม่",
+    "ยังไม่",
+    "จะ",
+    "กำลังจะ",
+    "ว่าจะ",
+    "อยาก",
+)
+
 # Phase 1C edit prefixes demand whitespace so ordinary items such as "แก้ว 60"
 # or "แก้ข้าว 60" are never reinterpreted as edits. "แก้ไข " is matched first.
 _EDIT_PREFIX_PATTERN = re.compile(r"^(แก้ไข|แก้)\s+")
@@ -394,6 +419,18 @@ def _has_unsupported_boundary_sensitive_command_prefix(text: str) -> bool:
     )
 
 
+def _is_unsafe_draft_description(description: str) -> bool:
+    """Return whether leftover text is too doubtful to offer as an item name."""
+
+    compact = _normalize_intent_analysis(description.lower()).replace(" ", "")
+    if not any(character.isalpha() for character in compact):
+        return True
+    if compact.startswith(_NON_ITEM_PREFIXES):
+        return True
+    # Negations without a known transaction verb, e.g. "ตั๋วหนังไม่ได้ใช้".
+    return any(word in compact for word in ("ไม่ได้", "ไม่เคย"))
+
+
 def _strip_transaction_words(text: str, leading_word: str | None = None) -> str:
     text = text.strip()
     text = re.sub(r"^บาท\s*", "", text)
@@ -464,6 +501,14 @@ def _parse_edit_command(text: str, now: datetime | date | None) -> ParsedCommand
     evidence = _parse_command_core(remainder, now)
     if isinstance(evidence, UnresolvedCommand):
         return _unresolved_edit(evidence.reason)
+    if (
+        isinstance(evidence, IncompleteCommand)
+        and evidence.transaction_type is None
+        and evidence.amount is not None
+        and evidence.description is not None
+    ):
+        # An edit never becomes a draft; only the direction is missing here.
+        return _unresolved_edit("กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
     if not isinstance(evidence, TransactionCommand):
         return _unresolved_edit(EDIT_INCOMPLETE_REASON)
 
@@ -649,17 +694,22 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
 
     semantic = classify_item(description, explicit_type=explicit_type)
     if explicit_type is None and semantic is None:
-        if not description:
-            assert transaction_date is not None
-            return IncompleteCommand(
-                None,
-                amount,
-                None,
-                transaction_date,
-                None,
-                None,
-            )
-        return _unresolved("กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
+        # Neither a verb nor the taxonomy gives a direction: keep what was typed
+        # in a draft and ask, never guess.
+        if description:
+            if _is_unsafe_draft_description(description):
+                return _unresolved("กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
+            if len(description) > 500:
+                return _unresolved("ชื่อรายการยาวเกิน 500 ตัวอักษร")
+        assert transaction_date is not None
+        return IncompleteCommand(
+            None,
+            amount,
+            None,
+            transaction_date,
+            description or None,
+            None,
+        )
 
     transaction_type: TransactionType = (
         explicit_type if explicit_type is not None else semantic.transaction_type

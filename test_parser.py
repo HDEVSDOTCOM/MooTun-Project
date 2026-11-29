@@ -2,6 +2,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 import unittest
 
+import pytest
+
 from parser import (
     CommandKind,
     EDIT_INCOMPLETE_REASON,
@@ -281,18 +283,27 @@ class TransactionParsingTests(unittest.TestCase):
             category="งานพิเศษ",
             description="สอนพิเศษ",
         )
-        unresolved = parse_command("ค่าสอนพิเศษ 500", now=TODAY)
-        self.assertIsInstance(unresolved, UnresolvedCommand)
-        unresolved = parse_command("วิชา 50", now=TODAY)
-        self.assertIsInstance(unresolved, UnresolvedCommand)
-        self.assertEqual(unresolved.reason, "กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
-        for text in ("ภาษีเงินเดือน 500", "ค่ายางรถ 500"):
+        # No verb and no taxonomy hit means no direction, but the item and the
+        # amount are safe to keep: they become a draft so the user is asked once
+        # instead of losing what they typed.
+        for text, amount, description in (
+            ("ค่าสอนพิเศษ 500", "500", "ค่าสอนพิเศษ"),
+            ("วิชา 50", "50", "วิชา"),
+            ("ภาษีเงินเดือน 500", "500", "ภาษีเงินเดือน"),
+            ("ค่ายางรถ 500", "500", "ค่ายางรถ"),
+        ):
             with self.subTest(text=text):
-                unresolved = parse_command(text, now=TODAY)
-                self.assertIsInstance(unresolved, UnresolvedCommand)
+                draft = parse_command(text, now=TODAY)
                 self.assertEqual(
-                    unresolved.reason,
-                    "กรุณาระบุว่าเป็นรายรับหรือรายจ่าย",
+                    draft,
+                    IncompleteCommand(
+                        None,
+                        Decimal(amount),
+                        None,
+                        TODAY,
+                        description,
+                        None,
+                    ),
                 )
 
     def test_explicit_type_without_item_uses_typed_fallback(self) -> None:
@@ -855,8 +866,13 @@ class ConservativeParsingTests(unittest.TestCase):
                 self.assertEqual(command.description, description)
 
     def test_unknown_transfer_direction_is_not_guessed(self) -> None:
-        command = self.assert_unresolved("โอน 500", CommandKind.AMBIGUOUS)
-        self.assertEqual(command.reason, "กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
+        # "โอน" names no direction, so the parser must not guess one; it keeps
+        # the amount in a draft and asks the user instead.
+        command = parse_command("โอน 500", now=TODAY)
+        self.assertEqual(
+            command,
+            IncompleteCommand(None, Decimal("500"), None, TODAY, "โอน", None),
+        )
 
 
 class EditLatestParsingTests(unittest.TestCase):
@@ -952,4 +968,84 @@ def test_shabu_is_food_so_the_help_example_records_directly():
     assert isinstance(result, TransactionCommand)
     assert result.kind is CommandKind.EXPENSE and result.category == "อาหาร" and result.amount == Decimal("300")
     assert parse_command("รับ ชาบู 300").kind is CommandKind.INCOME  # explicit direction still wins
-    assert isinstance(parse_command("ชาเขียว 40"), UnresolvedCommand)  # "ชา" stays exact-only
+    unknown = parse_command("ชาเขียว 40")  # "ชา" stays exact-only
+    assert isinstance(unknown, IncompleteCommand) and unknown.transaction_type is None
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "description"),
+    [
+        ("ของขวัญเพื่อน 200", "200", "ของขวัญเพื่อน"),
+        ("ของขวัญเพื่อน 1,200.50 บาท", "1200.50", "ของขวัญเพื่อน"),
+        ("ของขวัญเพื่อน 200 เมื่อวาน", "200", "ของขวัญเพื่อน"),
+    ],
+)
+def test_unknown_item_with_amount_becomes_direction_draft(text, amount, description):
+    command = parse_command(text, now=TODAY)
+    assert isinstance(command, IncompleteCommand)
+    assert command.transaction_type is None and command.category is None
+    assert command.amount == Decimal(amount)
+    assert command.description == description
+    assert command.inference_rule is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ไม่ได้ซื้อของขวัญ 200",
+        "จะให้ของขวัญเพื่อน 200",
+        "อยากได้ของขวัญ 200",
+        "ตั๋วหนังไม่ได้ใช้ 200",
+        "ของขวัญเพื่อน 200 300",
+        "ของขวัญเพื่อน 1,00",
+        "ของขวัญเพื่อน -200",
+        "รับประกัน 500",
+        "เสียใจ 50",
+        "ลบ ของขวัญ 200",
+        "สรุป ของขวัญ 200",
+        "!!! 200",
+        "ก" * 501 + " 200",
+    ],
+)
+def test_doubtful_text_never_becomes_a_draft(text):
+    assert not isinstance(
+        parse_command(text, now=TODAY), (IncompleteCommand, TransactionCommand)
+    )
+
+
+def test_edit_with_unknown_item_is_rejected_not_drafted():
+    command = parse_command("แก้ ของขวัญเพื่อน 200", now=TODAY)
+    assert isinstance(command, UnresolvedEditCommand)
+    assert command.reason == "กรุณาระบุว่าเป็นรายรับหรือรายจ่าย"
+
+
+_GIFT_DRAFT = IncompleteCommand(None, Decimal("200"), None, TODAY, "ของขวัญเพื่อน", None)
+
+
+@pytest.mark.parametrize(
+    ("reply", "kind"),
+    [("รายจ่าย", CommandKind.EXPENSE), ("รายรับ", CommandKind.INCOME)],
+)
+def test_direction_reply_completes_named_draft(reply, kind):
+    result = parse_followup(_GIFT_DRAFT, reply, now=TODAY)
+    assert isinstance(result, TransactionCommand)
+    assert result.kind is kind and result.amount == Decimal("200")
+    assert result.description == "ของขวัญเพื่อน" and result.category
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "200",
+        "300",
+        "ข้าว",
+        "รายจ่าย 300",
+        "ของอย่างอื่น 200",
+        "ไม่รู้",
+        "จ่ายหรือรับดี",
+        "รายจ่ายมั้ง",
+        "ไม่ใช่รายจ่าย",
+    ],
+)
+def test_unclear_reply_never_completes_named_draft(reply):
+    assert isinstance(parse_followup(_GIFT_DRAFT, reply, now=TODAY), UnresolvedCommand)
