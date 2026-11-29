@@ -541,7 +541,7 @@ def test_incomplete_edit_preserves_saved_transaction_and_pending_draft(webhook_c
             getattr(pending, column.name) for column in PendingTransaction.__table__.columns
         )
 
-    for index, text in enumerate(("แก้ 50", "แก้ ข้าว"), start=1):
+    for index, text in enumerate(("แก้ จ่าย", "แก้ ข้าว"), start=1):
         assert _post_text(
             client, f"evt-invalid-edit-{index}", "U-alice", text
         ).status_code == 200

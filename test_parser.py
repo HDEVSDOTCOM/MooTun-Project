@@ -11,6 +11,7 @@ from parser import (
     EditLatestCommand,
     FOLLOWUP_CONFLICT_REASON,
     IncompleteCommand,
+    PartialEditLatestCommand,
     SavingsGoalCommand,
     SavingsProgressCommand,
     SimpleCommand,
@@ -916,11 +917,11 @@ class EditLatestParsingTests(unittest.TestCase):
                 command = parse_command(text, now=TODAY)
                 self.assertNotIsInstance(
                     command,
-                    (EditLatestCommand, UnresolvedEditCommand),
+                    (EditLatestCommand, PartialEditLatestCommand, UnresolvedEditCommand),
                 )
 
     def test_incomplete_edit_is_rejected_not_pending(self) -> None:
-        for text in ("แก้ 50", "แก้ ข้าว"):
+        for text in ("แก้ จ่าย", "แก้ ข้าว"):
             with self.subTest(text=text):
                 command = parse_command(text, now=TODAY)
                 self.assertIsInstance(command, UnresolvedEditCommand)

@@ -71,6 +71,13 @@ class EditLatestCommand:
 
 
 @dataclass(frozen=True)
+class PartialEditLatestCommand:
+    kind: CommandKind
+    amount: Decimal | None
+    transaction_date: date | None
+
+
+@dataclass(frozen=True)
 class SimpleCommand:
     kind: CommandKind
 
@@ -134,9 +141,22 @@ class IncompleteCommand:
     inference_rule: str | None
 
 
+@dataclass(frozen=True)
+class BatchCommand:
+    items: tuple[TransactionCommand, ...]
+
+
+@dataclass(frozen=True)
+class BatchError:
+    line_number: int
+    line_text: str
+    reason: str
+
+
 ParsedCommand: TypeAlias = (
     TransactionCommand
     | EditLatestCommand
+    | PartialEditLatestCommand
     | IncompleteCommand
     | SimpleCommand
     | SavingsGoalCommand
@@ -502,14 +522,65 @@ def parse_command(text: str, now: datetime | date | None = None) -> ParsedComman
     return _parse_command_core(text, now)
 
 
+def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCommand | None:
+    """Parse an edit body when it carries only an amount and/or one date."""
+
+    today = _local_date(now)
+    normalized = _expand_numeric_item_aliases(_normalize(remainder))
+    if intent_rejection := _transaction_intent_rejection(normalized):
+        return _unresolved_edit(intent_rejection)
+
+    has_date = _has_explicit_date(normalized)
+    parsed_date, without_date, date_error = _extract_date(normalized, today)
+    if date_error is not None:
+        return _unresolved_edit(date_error)
+
+    if invalid_reason := _invalid_amount_reason(without_date):
+        return _unresolved_edit(invalid_reason)
+
+    amount, without_amount, count = _extract_amount(without_date)
+    if count > 1:
+        return _unresolved_edit("พบจำนวนเงินมากกว่าหนึ่งค่า")
+    if count == 1 and amount is None:
+        return _unresolved_edit("จำนวนเงินต้องมากกว่า 0")
+    if count == 1:
+        assert amount is not None
+        if len(str(int(amount))) > 9:
+            return _unresolved_edit("รูปแบบจำนวนเงินไม่ถูกต้อง")
+
+    leftover = re.sub(r"\bบาท\b", " ", without_amount).strip()
+    if leftover:
+        return None
+    if count == 0 and not has_date:
+        return None
+
+    if has_date:
+        assert parsed_date is not None
+        if parsed_date > today or parsed_date < date(2000, 1, 1):
+            return _unresolved_edit("วันที่ไม่ถูกต้อง")
+        target_date: date | None = parsed_date
+    else:
+        target_date = None
+
+    return PartialEditLatestCommand(
+        CommandKind.EDIT_LATEST,
+        amount if count == 1 else None,
+        target_date,
+    )
+
+
 def _parse_edit_command(text: str, now: datetime | date | None) -> ParsedCommand:
-    """Build an ``EditLatestCommand`` from a validated edit prefix."""
+    """Build an ``EditLatestCommand`` or ``PartialEditLatestCommand`` from a validated edit prefix."""
 
     match = _EDIT_PREFIX_PATTERN.match(text)
     assert match is not None
     remainder = text[match.end() :].strip()
     if not remainder:
         return _unresolved_edit(EDIT_MISSING_DETAILS_REASON)
+
+    partial = _parse_partial_edit(remainder, now)
+    if partial is not None:
+        return partial
 
     evidence = _parse_command_core(remainder, now)
     if isinstance(evidence, UnresolvedCommand):
@@ -777,7 +848,8 @@ def parse_followup(
         evidence,
         (
             SimpleCommand, SavingsGoalCommand, SavingsProgressCommand, EditLatestCommand,
-            FeedbackCommand, InvalidFeedbackCommand, InvalidOnboardingCommand,
+            PartialEditLatestCommand, FeedbackCommand, InvalidFeedbackCommand,
+            InvalidOnboardingCommand,
         ),
     ):
         return _unresolved("ยังไม่มีข้อมูลธุรกรรมที่ใช้เติมรายการ")
@@ -870,7 +942,146 @@ def parse_followup(
     )
 
 
+_MAX_BATCH_ITEMS = 20
+
+
+def _starts_with_legacy_prefix(text: str) -> bool:
+    if _EDIT_PREFIX_PATTERN.match(text) is not None or text in ("แก้", "แก้ไข"):
+        return True
+    if text.startswith("เสนอแนะ"):
+        return True
+    return parse_onboarding(text) is not None
+
+
+def _try_parse_date_header(text: str, today: date) -> tuple[bool, date | None, str | None]:
+    """Return ``(is_date_only, parsed_date, error_reason)`` for the first line."""
+
+    normalized = _expand_numeric_item_aliases(_normalize(text))
+    if not _has_explicit_date(normalized):
+        return False, None, None
+    parsed_date, without_date, date_error = _extract_date(normalized, today)
+    if date_error is not None:
+        remainder = re.sub(r"\b(?:วันนี้|เมื่อวาน)\b", " ", normalized)
+        remainder = re.sub(_WRITTEN_DATE_PATTERN, " ", remainder).strip()
+        if not remainder:
+            return True, None, date_error
+        return False, None, None
+    if without_date.strip():
+        return False, None, None
+    assert parsed_date is not None
+    return True, parsed_date, None
+
+
+def _line_batch_evidence(text: str, today: date) -> tuple[bool, bool]:
+    """Return ``(has_amount_attempt, has_both_item_and_amount)`` for batch detection."""
+
+    normalized = _expand_numeric_item_aliases(_normalize(text))
+    _, without_date, date_error = _extract_date(normalized, today)
+    target = normalized if date_error is not None else without_date
+
+    invalid_reason = _invalid_amount_reason(target)
+    _, without_amount, count = _extract_amount(target)
+    has_amount = count >= 1 or invalid_reason is not None
+    if not has_amount:
+        return False, False
+
+    if count >= 1:
+        leftover = re.sub(r"\bบาท\b", " ", without_amount).strip()
+    else:
+        leftover = re.sub(r"[-−.,\d]+", " ", target)
+        leftover = re.sub(r"\bบาท\b", " ", leftover).strip()
+    has_item = any(ch.isalpha() for ch in leftover)
+    return True, has_item
+
+
+def _batch_incomplete_reason(command: IncompleteCommand) -> str:
+    if command.amount is None:
+        return "ไม่รู้จักคำสั่ง"
+    if command.transaction_type is None:
+        return "กรุณาระบุว่าเป็นรายรับหรือรายจ่าย"
+    return "ไม่รู้จักคำสั่ง"
+
+
+def parse_batch(
+    text: str,
+    now: datetime | date | None = None,
+) -> BatchCommand | BatchError | None:
+    """Parse a multi-line message into an atomic batch, or return ``None`` for legacy handling."""
+
+    raw_lines = re.split(r"\r\n|\r|\n", text)
+    non_blank: list[tuple[int, str]] = [
+        (idx, stripped)
+        for idx, line in enumerate(raw_lines, start=1)
+        if (stripped := line.strip())
+    ]
+    if len(non_blank) < 2:
+        return None
+
+    first_line_num, first_line_text = non_blank[0]
+    if _starts_with_legacy_prefix(first_line_text):
+        return None
+
+    today = _local_date(now)
+    is_header, header_date, header_error = _try_parse_date_header(first_line_text, today)
+    body_lines = non_blank[1:] if is_header else non_blank
+    if len(body_lines) < 2:
+        return None
+
+    amount_line_count = 0
+    any_item_plus_amount = False
+    for _, body_text in body_lines:
+        has_amt, has_both = _line_batch_evidence(body_text, today)
+        if has_amt:
+            amount_line_count += 1
+        if has_both:
+            any_item_plus_amount = True
+
+    if not (amount_line_count >= 2 or any_item_plus_amount):
+        return None
+
+    if is_header and header_error is not None:
+        return BatchError(first_line_num, first_line_text, header_error)
+
+    if len(body_lines) > _MAX_BATCH_ITEMS:
+        over_num, over_text = body_lines[_MAX_BATCH_ITEMS]
+        return BatchError(over_num, over_text, "ไม่รู้จักคำสั่ง")
+
+    items: list[TransactionCommand] = []
+    for line_num, line_text in body_lines:
+        if is_header:
+            normalized_line = _expand_numeric_item_aliases(_normalize(line_text))
+            if _has_explicit_date(normalized_line):
+                return BatchError(line_num, line_text, "พบวันที่มากกว่าหนึ่งค่า")
+
+        parsed = parse_command(line_text, now=now)
+        if isinstance(parsed, TransactionCommand):
+            if len(parsed.description) > 500:
+                return BatchError(line_num, line_text, "ชื่อรายการยาวเกิน 500 ตัวอักษร")
+            if is_header:
+                assert header_date is not None
+                parsed = TransactionCommand(
+                    parsed.kind,
+                    parsed.amount,
+                    parsed.category,
+                    header_date,
+                    parsed.description,
+                    parsed.inference_rule,
+                )
+            items.append(parsed)
+            continue
+
+        if isinstance(parsed, UnresolvedCommand):
+            return BatchError(line_num, line_text, parsed.reason)
+        if isinstance(parsed, IncompleteCommand):
+            return BatchError(line_num, line_text, _batch_incomplete_reason(parsed))
+        return BatchError(line_num, line_text, "ไม่รู้จักคำสั่ง")
+
+    return BatchCommand(tuple(items))
+
+
 __all__ = [
+    "BatchCommand",
+    "BatchError",
     "CommandKind",
     "EDIT_INCOMPLETE_REASON",
     "EDIT_MISSING_DETAILS_REASON",
@@ -882,12 +1093,14 @@ __all__ = [
     "InvalidFeedbackCommand",
     "InvalidOnboardingCommand",
     "ParsedCommand",
+    "PartialEditLatestCommand",
     "SavingsGoalCommand",
     "SavingsProgressCommand",
     "SimpleCommand",
     "TransactionCommand",
     "UnresolvedCommand",
     "UnresolvedEditCommand",
+    "parse_batch",
     "parse_command",
     "parse_followup",
     "parse_onboarding",
