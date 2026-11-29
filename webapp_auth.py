@@ -12,6 +12,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Request
@@ -33,6 +34,33 @@ ERROR_MESSAGES = {
     "INVALID_FIELD": "ข้อมูลไม่ถูกต้อง",
     "CONFLICT": "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง",
 }
+
+
+def export_base_url() -> str | None:
+    """Validate the configured HTTPS base; there is no development fallback."""
+
+    value = os.getenv("RENDER_EXTERNAL_URL", "")
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value)
+        valid = (
+            value.startswith("https://")
+            and bool(parts.hostname)
+            and parts.username is None
+            and parts.password is None
+            and "?" not in value
+            and "#" not in value
+            and not any(character.isspace() or ord(character) < 32 for character in value)
+            and "\\" not in value
+        )
+        # Accessing port also validates malformed/out-of-range ports.
+        parts.port
+    except ValueError:
+        valid = False
+    if not valid:
+        raise RuntimeError("RENDER_EXTERNAL_URL must be a valid https:// URL")
+    return value.rstrip("/")
 
 
 class WebAppError(Exception):

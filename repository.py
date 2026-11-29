@@ -41,6 +41,7 @@ PENDING_TRANSACTION_TTL = timedelta(hours=1)
 PENDING_ACTION_TTL = timedelta(minutes=10)
 CONFIRM_DELETE_TTL = timedelta(minutes=10)
 CONFIRM_DELETE_ALL_TTL = timedelta(minutes=10)
+WEB_CONFIRM_DELETE_ALL_TTL = timedelta(minutes=2)
 UNDO_DELETE_TTL = timedelta(minutes=10)
 EXPORT_TOKEN_TTL = timedelta(minutes=10)
 PROCESSED_WEBHOOK_TTL_DAYS = 14
@@ -998,6 +999,7 @@ def create_pending_action(
     *,
     action_type: str,
     target_transaction_id: int,
+    ttl: timedelta | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
@@ -1007,15 +1009,18 @@ def create_pending_action(
     if action_type == "confirm_delete":
         if target_transaction_id < 1:
             raise ValueError("target_transaction_id must be positive")
-        ttl = PENDING_ACTION_TTL
+        default_ttl = PENDING_ACTION_TTL
     elif action_type == "confirm_delete_all":
         if target_transaction_id != DELETE_ALL_TARGET_SENTINEL:
             raise ValueError("confirm_delete_all requires the delete-all sentinel")
-        ttl = CONFIRM_DELETE_ALL_TTL
+        default_ttl = CONFIRM_DELETE_ALL_TTL
     else:
         raise ValueError(
             "action_type must be 'confirm_delete' or 'confirm_delete_all'"
         )
+    effective_ttl = default_ttl if ttl is None else ttl
+    if effective_ttl <= timedelta(0):
+        raise ValueError("ttl must be positive")
     current_time = now or datetime.now(timezone.utc)
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=timezone.utc)
@@ -1026,7 +1031,7 @@ def create_pending_action(
         "action_type": action_type,
         "target_transaction_id": target_transaction_id,
         "created_at": current_time,
-        "expires_at": current_time + ttl,
+        "expires_at": current_time + effective_ttl,
     }
     with _session_context(session) as db:
         try:
@@ -1043,6 +1048,7 @@ def delete_pending_action(
     expected_version: int,
     *,
     expected_action_id: str,
+    expected_action_type: str | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
@@ -1052,15 +1058,18 @@ def delete_pending_action(
     current_time = now or datetime.now(timezone.utc)
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=timezone.utc)
+    conditions = [
+        PendingAction.line_user_id == user_id,
+        PendingAction.action_id == expected_action_id,
+        PendingAction.version == expected_version,
+        PendingAction.expires_at > current_time,
+    ]
+    if expected_action_type is not None:
+        conditions.append(PendingAction.action_type == expected_action_type)
     with _session_context(session) as db:
         result = db.execute(
             delete(PendingAction)
-            .where(
-                PendingAction.line_user_id == user_id,
-                PendingAction.action_id == expected_action_id,
-                PendingAction.version == expected_version,
-                PendingAction.expires_at > current_time,
-            )
+            .where(*conditions)
             .execution_options(synchronize_session=False)
         )
         db.flush()
@@ -1263,6 +1272,7 @@ def replace_pending_action_with_delete_all(
     *,
     expected_action_id: str,
     expected_action_type: str,
+    ttl: timedelta | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
@@ -1274,6 +1284,9 @@ def replace_pending_action_with_delete_all(
     """
 
     user_id = _validate_user_id(line_user_id)
+    effective_ttl = CONFIRM_DELETE_ALL_TTL if ttl is None else ttl
+    if effective_ttl <= timedelta(0):
+        raise ValueError("ttl must be positive")
     current_time = now or datetime.now(timezone.utc)
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=timezone.utc)
@@ -1301,7 +1314,7 @@ def replace_pending_action_with_delete_all(
                 snapshot_occurred_on=None,
                 snapshot_created_at=None,
                 created_at=current_time,
-                expires_at=current_time + CONFIRM_DELETE_ALL_TTL,
+                expires_at=current_time + effective_ttl,
             )
         )
         db.flush()

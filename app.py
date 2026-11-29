@@ -15,7 +15,6 @@ from decimal import Decimal
 from hashlib import sha256
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -161,6 +160,7 @@ from webapp_auth import (
     VERIFY_TIMEOUT_SECONDS,
     WebAccessLogFilter,
     WebAppConfig,
+    export_base_url,
     new_verify_cache,
 )
 from webapp_routes import register_webapp
@@ -183,28 +183,7 @@ LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "")
 def _export_base_url() -> str | None:
     """Validate the configured HTTPS base; there is no development fallback."""
 
-    value = os.getenv("RENDER_EXTERNAL_URL", "")
-    if not value:
-        return None
-    try:
-        parts = urlsplit(value)
-        valid = (
-            value.startswith("https://")
-            and bool(parts.hostname)
-            and parts.username is None
-            and parts.password is None
-            and "?" not in value
-            and "#" not in value
-            and not any(character.isspace() or ord(character) < 32 for character in value)
-            and "\\" not in value
-        )
-        # Accessing port also validates malformed/out-of-range ports.
-        parts.port
-    except ValueError:
-        valid = False
-    if not valid:
-        raise RuntimeError("RENDER_EXTERNAL_URL must be a valid https:// URL")
-    return value.rstrip("/")
+    return export_base_url()
 
 
 def run_retention_purge() -> None:

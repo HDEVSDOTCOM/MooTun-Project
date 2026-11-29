@@ -22,15 +22,23 @@ from sqlalchemy.orm.exc import StaleDataError
 import database
 import media
 from repository import (
+    DELETE_ALL_TARGET_SENTINEL,
     DeleteOutcome,
     PendingActionConflictError,
+    WEB_CONFIRM_DELETE_ALL_TTL,
     add_savings_progress,
     add_transaction,
+    add_user_feedback,
     category_totals,
+    create_export_token,
+    create_pending_action,
+    delete_pending_action,
     delete_transaction_with_undo,
+    execute_delete_all,
     get_pending_action,
     get_savings_goal,
     get_transaction,
+    get_user_data_summary,
     get_webhook_event,
     invalidate_pending_action,
     list_month_transactions,
@@ -38,17 +46,23 @@ from repository import (
     mark_webhook_processed,
     monthly_summary,
     monthly_totals_series,
+    replace_pending_action_with_delete_all,
     set_savings_goal,
     update_transaction,
 )
 from taxonomy import categories
 from webapp_edit import (
     AddTransactionFields,
+    DeleteAllActionFields,
+    FeedbackFields,
     MAX_BODY_BYTES,
     SavingsGoalFields,
     SavingsProgressFields,
     parse_add_transaction_body,
+    parse_delete_all_action_body,
     parse_edit_body,
+    parse_empty_body,
+    parse_feedback_body,
     parse_savings_goal_body,
     parse_savings_progress_body,
 )
@@ -57,6 +71,7 @@ from webapp_auth import (
     OwnerQuery,
     QueryRule,
     WebAppError,
+    export_base_url,
     is_web_path,
     owner_with_query,
     require_webapp,
@@ -580,6 +595,161 @@ def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
         raise WebAppError(503, "DATA_UNAVAILABLE") from None
 
 
+def _apply_feedback(owner: str, fields: FeedbackFields) -> None:
+    key = _web_request_key(owner, "POST /api/me/feedback", fields.request_id)
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            if not mark_webhook_processed(key, session=session):
+                return
+
+            action = get_pending_action(owner, now=now, session=session).action
+            pending_delete_all = (
+                action
+                if action is not None and action.action_type == "confirm_delete_all"
+                else None
+            )
+            feedback = add_user_feedback(
+                owner,
+                fields.rating,
+                comment=fields.comment,
+                expected_action_id=(
+                    pending_delete_all.action_id if pending_delete_all is not None else None
+                ),
+                expected_version=(
+                    pending_delete_all.version if pending_delete_all is not None else None
+                ),
+                now=now,
+                session=session,
+            )
+            claim = get_webhook_event(key, session=session)
+            if claim is None:
+                raise WebAppError(503, "DATA_UNAVAILABLE")
+            claim.reply_sent = True
+            claim.response_text = str(feedback.id)
+            claim.response_messages = None
+            session.flush()
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_export(owner: str) -> dict:
+    try:
+        base_url = export_base_url()
+    except RuntimeError:
+        base_url = None
+    if base_url is None:
+        raise WebAppError(503, "DATA_UNAVAILABLE")
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            token = create_export_token(owner, now=now, session=session)
+            if token is None:
+                raise WebAppError(404, "NOT_FOUND")
+            return {"url": f"{base_url}/export/{token}"}
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_delete_all_start(owner: str) -> dict:
+    now = utc_now()
+    payload: dict | None = None
+    try:
+        with database.session_scope() as session:
+            action = get_pending_action(owner, now=now, session=session).action
+            summary = get_user_data_summary(owner, now=now, session=session)
+            if not summary.has_any_data:
+                # Commit any lazy expired-action cleanup before returning 404, mirroring chat DELETE_ALL.
+                payload = None
+            else:
+                if action is not None:
+                    if not replace_pending_action_with_delete_all(
+                        owner,
+                        action.version,
+                        expected_action_id=action.action_id,
+                        expected_action_type=action.action_type,
+                        ttl=WEB_CONFIRM_DELETE_ALL_TTL,
+                        now=now,
+                        session=session,
+                    ):
+                        raise WebAppError(409, "CONFLICT")
+                    session.expire(action)
+                elif not create_pending_action(
+                    owner,
+                    action_type="confirm_delete_all",
+                    target_transaction_id=DELETE_ALL_TARGET_SENTINEL,
+                    ttl=WEB_CONFIRM_DELETE_ALL_TTL,
+                    now=now,
+                    session=session,
+                ):
+                    raise WebAppError(409, "CONFLICT")
+                current = get_pending_action(owner, now=now, session=session).action
+                if current is None or current.action_type != "confirm_delete_all":
+                    raise WebAppError(409, "CONFLICT")
+                expires_at = current.expires_at
+                if expires_at.tzinfo is None:
+                    expires_at = expires_at.replace(tzinfo=timezone.utc)
+                payload = {
+                    "action_id": current.action_id,
+                    "version": current.version,
+                    "transaction_count": summary.transaction_count,
+                    "expires_at": expires_at.astimezone(timezone.utc).isoformat(),
+                }
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+    if payload is None:
+        raise WebAppError(404, "NOT_FOUND")
+    return payload
+
+
+def _apply_delete_all_confirm(owner: str, fields: DeleteAllActionFields) -> None:
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            execute_delete_all(
+                owner,
+                fields.version,
+                expected_action_id=fields.action_id,
+                now=now,
+                session=session,
+            )
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_delete_all_cancel(owner: str, fields: DeleteAllActionFields) -> None:
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            if not delete_pending_action(
+                owner,
+                fields.version,
+                expected_action_id=fields.action_id,
+                expected_action_type="confirm_delete_all",
+                now=now,
+                session=session,
+            ):
+                raise WebAppError(409, "CONFLICT")
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
 @router.post("/api/me/transactions")
 async def create_transaction(owner: Owner, request: Request):
     raw = await _read_body(request)
@@ -601,6 +771,44 @@ async def post_savings_progress(owner: Owner, request: Request):
     raw = await _read_body(request)
     fields = parse_savings_progress_body(raw)
     return await run_in_threadpool(_apply_savings_progress, owner, fields)
+
+
+@router.post("/api/me/feedback", status_code=204)
+async def post_feedback(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    fields = parse_feedback_body(raw)
+    await run_in_threadpool(_apply_feedback, owner, fields)
+    return Response(status_code=204)
+
+
+@router.post("/api/me/export")
+async def post_export(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    parse_empty_body(raw)
+    return await run_in_threadpool(_apply_export, owner)
+
+
+@router.post("/api/me/delete-all")
+async def post_delete_all(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    parse_empty_body(raw)
+    return await run_in_threadpool(_apply_delete_all_start, owner)
+
+
+@router.post("/api/me/delete-all/confirm", status_code=204)
+async def post_delete_all_confirm(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    fields = parse_delete_all_action_body(raw)
+    await run_in_threadpool(_apply_delete_all_confirm, owner, fields)
+    return Response(status_code=204)
+
+
+@router.post("/api/me/delete-all/cancel", status_code=204)
+async def post_delete_all_cancel(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    fields = parse_delete_all_action_body(raw)
+    await run_in_threadpool(_apply_delete_all_cancel, owner, fields)
+    return Response(status_code=204)
 
 
 @router.patch("/api/me/transactions/{tx_id:int}")

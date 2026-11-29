@@ -14,12 +14,17 @@ from webapp_auth import WebAppError
 MAX_BODY_BYTES = 4096
 MAX_DESCRIPTION = 500
 MAX_SAVINGS_TITLE = 200
+MAX_FEEDBACK_COMMENT = 1000
 MAX_INTEGER_DIGITS = 9
+MAX_ACTION_VERSION = 2_147_483_647
 EARLIEST = date(2000, 1, 1)
+EMPTY_FIELDS: frozenset[str] = frozenset()
 FIELDS = frozenset({"transaction_type", "amount_baht", "category", "description", "occurred_on"})
 ADD_TRANSACTION_FIELDS = frozenset({"request_id", *FIELDS})
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
 SAVINGS_PROGRESS_FIELDS = frozenset({"request_id", "amount_baht"})
+FEEDBACK_FIELDS = frozenset({"request_id", "rating", "comment"})
+DELETE_ALL_ACTION_FIELDS = frozenset({"action_id", "version"})
 THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 # A JSON string only: numbers would pass through float before we ever see them.
 # ASCII [0-9] only (never \d, which matches non-ASCII digits after our ๐-๙ pass).
@@ -27,7 +32,8 @@ PLAIN_AMOUNT = re.compile(r"[0-9]+(?:\.[0-9]{1,2})?")
 GROUPED_AMOUNT = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?")
 TOO_MANY_DECIMALS = re.compile(r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{3,}")
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-REQUEST_ID = re.compile(r"[0-9a-f]{32}")
+HEX32 = re.compile(r"[0-9a-f]{32}")
+REQUEST_ID = HEX32
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,19 @@ class SavingsGoalFields:
 class SavingsProgressFields:
     request_id: str
     amount_baht: str
+
+
+@dataclass(frozen=True)
+class FeedbackFields:
+    request_id: str
+    rating: int
+    comment: str | None
+
+
+@dataclass(frozen=True)
+class DeleteAllActionFields:
+    action_id: str
+    version: int
 
 
 def _invalid(field: str, message: str) -> WebAppError:
@@ -240,3 +259,50 @@ def parse_savings_progress_body(raw: bytes) -> SavingsProgressFields:
     amount_baht = normalize_amount_baht(body["amount_baht"])
 
     return SavingsProgressFields(request_id, amount_baht)
+
+
+def parse_empty_body(raw: bytes) -> None:
+    """Require an exact empty JSON object ``{}``."""
+
+    _parse_json_object(raw, EMPTY_FIELDS)
+
+
+def parse_feedback_body(raw: bytes) -> FeedbackFields:
+    """Strictly validate a user feedback submission body."""
+
+    body = _parse_json_object(raw, FEEDBACK_FIELDS)
+    request_id = parse_request_id(body["request_id"])
+
+    rating = body["rating"]
+    if type(rating) is not int or not 1 <= rating <= 5:
+        raise _invalid("rating", "กรุณาเลือกคะแนนระหว่าง 1 ถึง 5 ดาว")
+
+    comment_raw = body["comment"]
+    if comment_raw is None:
+        comment = None
+    elif isinstance(comment_raw, str):
+        stripped = comment_raw.strip()
+        if len(stripped) > MAX_FEEDBACK_COMMENT:
+            raise _invalid("comment", f"ข้อเสนอแนะต้องไม่เกิน {MAX_FEEDBACK_COMMENT} ตัวอักษร")
+        comment = stripped or None
+    else:
+        raise _invalid("comment", "ข้อเสนอแนะต้องเป็นข้อความ")
+
+    return FeedbackFields(request_id, rating, comment)
+
+
+def parse_delete_all_action_body(raw: bytes) -> DeleteAllActionFields:
+    """Strictly validate a delete-all confirm/cancel body."""
+
+    body = _parse_json_object(raw, DELETE_ALL_ACTION_FIELDS)
+
+    action_id = body["action_id"]
+    if not isinstance(action_id, str) or HEX32.fullmatch(action_id) is None:
+        raise _invalid("action_id", "รหัสยืนยันการลบไม่ถูกต้อง")
+
+    version = body["version"]
+    if type(version) is not int or not 1 <= version <= MAX_ACTION_VERSION:
+        raise _invalid("version", "เวอร์ชันคำสั่งยืนยันไม่ถูกต้อง")
+
+    return DeleteAllActionFields(action_id, version)
+
