@@ -283,14 +283,23 @@ class TransactionParsingTests(unittest.TestCase):
             category="งานพิเศษ",
             description="สอนพิเศษ",
         )
+        # An unknown "ค่า<สิ่งของ>" is a cost by structure; it must not match the
+        # exact health keyword ค่ายา.
+        self.assert_transaction(
+            "ค่ายางรถ 500",
+            kind=CommandKind.EXPENSE,
+            amount="500",
+            category="อื่นๆ",
+            description="ค่ายางรถ",
+        )
         # No verb and no taxonomy hit means no direction, but the item and the
         # amount are safe to keep: they become a draft so the user is asked once
-        # instead of losing what they typed.
+        # instead of losing what they typed.  A tutoring fee may be earned or
+        # paid, so the "ค่า..." rule must not decide it.
         for text, amount, description in (
             ("ค่าสอนพิเศษ 500", "500", "ค่าสอนพิเศษ"),
             ("วิชา 50", "50", "วิชา"),
             ("ภาษีเงินเดือน 500", "500", "ภาษีเงินเดือน"),
-            ("ค่ายางรถ 500", "500", "ค่ายางรถ"),
         ):
             with self.subTest(text=text):
                 draft = parse_command(text, now=TODAY)

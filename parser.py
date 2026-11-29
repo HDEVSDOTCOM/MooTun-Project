@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from taxonomy import (
     SEMANTIC_ACTION_PHRASES,
     TransactionType,
+    classify_fee_expense,
     classify_item,
     fallback_category,
     has_supported_item_prefix,
@@ -704,6 +705,13 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     description = _strip_transaction_words(display_without_amount, leading_word)
 
     semantic = classify_item(description, explicit_type=explicit_type)
+    if (
+        explicit_type is None
+        and semantic is None
+        and not _is_unsafe_draft_description(description)
+    ):
+        # Only with an amount: "ค่า..." chatter alone never opens a draft.
+        semantic = classify_fee_expense(description)
     if explicit_type is None and semantic is None:
         # Neither a verb nor the taxonomy gives a direction: keep what was typed
         # in a draft and ask, never guess.

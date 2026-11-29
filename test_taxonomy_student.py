@@ -209,6 +209,106 @@ def test_new_vocabulary_keeps_the_existing_safety_guards(text, reason):
     assert reason in command.reason
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ค่าส่วนกลาง 200",
+        "ค่าตัดผม 150",
+        "ค่ายางรถ 500",
+        "ค่าคอมพิวเตอร์ 900",
+        "ค่าบัตรคอนโด 100",
+        "150 ค่าตัดผม",
+        "วันนี้ ค่าตัดผม 150 บาท",
+    ],
+)
+def test_unknown_fee_phrase_is_an_uncategorized_expense(text):
+    amount = "".join(character for character in text if character.isdigit())
+    command = assert_expense(text, amount, "อื่นๆ")
+    assert command.inference_rule == "expense.fee_prefix"
+    assert command.description.startswith("ค่า")
+
+
+@pytest.mark.parametrize(
+    ("text", "category"),
+    [
+        ("ค่าข้าว 50", "อาหาร"),
+        ("ค่าชานม 40", "อาหาร"),
+        ("ค่าวิน 20", "เดินทาง"),
+        ("ค่าแท็กซี่ 90", "เดินทาง"),
+        ("ค่าหอ 3000", "ที่พัก"),
+        ("ค่ายา 80", "สุขภาพ"),
+        ("ค่าเรียนพิเศษ 500", "การศึกษา"),
+        ("ค่าข้าวเมื่อคืน 60", "อาหาร"),
+    ],
+)
+def test_fee_phrase_keeps_the_category_of_a_known_item(text, category):
+    command = assert_expense(text, text.rsplit(" ", 1)[1], category)
+    assert command.inference_rule != "expense.fee_prefix"
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        # Not money spent.
+        "ค่าเฉลี่ย",
+        "ค่าเงิน",
+        "ค่านิยม",
+        "ค่าความดัน",
+        "ค่าน้ำตาล",
+        "ค่าฝุ่น",
+        # May just as well have been received.
+        "ค่าจ้าง",
+        "ค่าแรง",
+        "ค่าคอมมิชชั่น",
+        "ค่าตอบแทน",
+        "ค่าสอน",
+        "ค่าสอนพิเศษ",
+        "ค่าทิป",
+        "ค่าขายของ",
+        "ค่าขนมจากแม่",
+        "ค่าขนมแม่ให้",
+        "ค่าขนมพ่อโอนให้",
+        "ค่าข้าวเพื่อนคืน",
+        "ค่ามัดจำได้คืน",
+        # Doubtful wording or not the word ค่า at all.
+        "ค่าตัดผมยังค้าง",
+        "ค่าตัดผมเท่าไหร่",
+        "ค่ายอาสา",
+        "ค่าาา",
+        "ค่า",
+    ],
+)
+def test_doubtful_fee_phrase_is_asked_instead_of_guessed(description):
+    command = parse_command(f"{description} 50", now=TODAY)
+    assert command == IncompleteCommand(
+        None, Decimal("50"), None, TODAY, description, None
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("ไม่ได้จ่ายค่าตัดผม 150", "ปฏิเสธ"),
+        ("จะจ่ายค่าส่วนกลาง 200", "ยังไม่เกิดขึ้น"),
+        ("ค่าตัดผมพรุ่งนี้ 150", "ยังไม่เกิดขึ้น"),
+        ("ค่าตัดผม 150 200", "มากกว่าหนึ่งค่า"),
+        ("ค่าตัดผม -150", "มากกว่า 0"),
+    ],
+)
+def test_fee_rule_keeps_the_existing_safety_guards(text, reason):
+    command = parse_command(text, now=TODAY)
+    assert isinstance(command, UnresolvedCommand), (text, command)
+    assert reason in command.reason
+
+
+def test_fee_phrase_without_an_amount_does_not_open_a_draft():
+    assert isinstance(parse_command("ค่าตัดผม", now=TODAY), UnresolvedCommand)
+
+
+def test_explicit_income_wins_over_the_fee_rule():
+    assert_income("รับค่าตัดผม 150", "150", "รายรับอื่นๆ")
+
+
 def test_new_vocabulary_does_not_add_categories():
     from taxonomy import categories
 

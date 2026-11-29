@@ -318,6 +318,99 @@ def _is_leading_expense_context(text: str, keyword: str) -> bool:
         re.match(rf"^ค่า\s*{re.escape(keyword)}", text)
     )
 
+# "ค่า..." phrases that must never imply a direction on their own.  They are
+# either not money spent (statistics and readings) or a fee that is just as
+# likely to have been received (wages, tips, tutoring fees, compensation).
+_UNDIRECTED_FEE_PATTERN = re.compile(
+    r"^ค่า\s*(?:"
+    # Statistics, readings and abstract values.
+    r"เฉลี่ย|เงิน|นิยม|ความ|สูงสุด|ต่ำสุด|กลาง|มาตรฐาน|คงที่|ดัชนี|ประมาณ"
+    r"|เท่า|น้ำตาล|ฝุ่น|อุณหภูมิ|bmi|ph(?![a-z])"
+    # Fees a student may equally earn.
+    r"|จ้าง|แรง|ตอบแทน|ตัว|นายหน้า|คอม(?!พิว)|สอน|ติว|ทิป|โอที|ล่วงเวลา"
+    r"|เบี้ยเลี้ยง|เลี้ยงดู|ชดเชย|เสียหาย|ลิขสิทธิ์|รางวัล|ขาย"
+    r")"
+)
+
+# Wording that says the money came in (from a person, or paid back).
+_INCOMING_MONEY_PATTERN = re.compile(
+    r"จาก\s*(?:คุณ)?(?:แม่|พ่อ|ผู้ปกครอง|ยาย|ย่า|ปู่|ป้า|ลุง|น้า|พี่|เพื่อน"
+    r"|ลูกค้า|นักเรียน|ลูกศิษย์|นายจ้าง)"
+    r"|(?:แม่|พ่อ|ผู้ปกครอง|ยาย|ย่า|ปู่|ตา|ป้า|ลุง|น้า|พี่|เพื่อน|ลูกค้า)\s*(?:โอน|ให้)"
+    r"|โอน\s*(?:ให้|มา|เข้า)"
+    r"|ได้\s*(?:ค่า|เงิน|รับ)"
+    # Paid back, but not the night meanings (เมื่อคืน / กลางคืน / คืนนี้).
+    r"|(?<!เมื่อ)(?<!กลาง)คืน(?!นี้|ก่อน|ละ|เดียว)"
+)
+
+# Extra doubt that only blocks the catch-all fee rule, where no category word
+# vouches that the phrase is a purchase: plans, denials, questions and income.
+_FEE_FALLBACK_BLOCKERS = (
+    "ไม่",
+    "จะ",
+    "อยาก",
+    "ค้าง",
+    "ยกเลิก",
+    "เท่าไร",
+    "เท่าไหร่",
+    "ไหม",
+    "?",
+    "ได้",
+    "ขาย",
+    "รายรับ",
+    "เงินเข้า",
+    "เข้าบัญชี",
+    "โบนัส",
+    "เงินเดือน",
+    "สอนพิเศษ",
+    "งานพิเศษ",
+    "ฟรีแลนซ์",
+    "ทุนการศึกษา",
+    "เงินรางวัล",
+)
+
+def _is_undirected_fee(normalized: str) -> bool:
+    return normalized.startswith("ค่า") and bool(
+        _UNDIRECTED_FEE_PATTERN.match(normalized)
+        or _INCOMING_MONEY_PATTERN.search(normalized)
+    )
+
+def classify_fee_expense(text: str) -> Classification | None:
+    """Classify an otherwise unknown ``ค่า<สิ่งของ>`` phrase as an expense.
+
+    This is the last resort for a message that already has an amount and no
+    explicit direction, after :func:`classify_item` found nothing.  A known
+    word right after ``ค่า`` keeps its category; anything else is ``อื่นๆ``.
+    Any doubt returns ``None`` so the user is asked instead.
+    """
+
+    normalized = re.sub(r"\s+", " ", text.strip().lower())
+    # The word must be attached to ค่า: a lone or stretched ค่า (ค่าาา) is a
+    # polite particle, and ค่าย (camp) is a different word from ค่ายา.
+    if not re.match(r"ค่า(?!า)[ก-ฮเ-ไa-z]", normalized):
+        return None
+    if re.match(r"ค่าย(?!า)", normalized) or _is_undirected_fee(normalized):
+        return None
+    if any(word in normalized for word in _FEE_FALLBACK_BLOCKERS):
+        return None
+    # An income or tied match is a conflict, not an unknown item.
+    if any(
+        _contains_keyword(
+            normalized,
+            word,
+            prefix_only=rule.prefix_only,
+            exact_only=word in rule.exact_keywords,
+        )
+        for rule in CATEGORY_RULES
+        for word in rule.keywords
+    ):
+        return None
+
+    item = classify_item(normalized.removeprefix("ค่า"), explicit_type="expense")
+    if item is not None:
+        return item
+    return Classification("expense", fallback_category("expense"), "expense.fee_prefix")
+
 def classify_item(
     text: str,
     *,
@@ -332,6 +425,8 @@ def classify_item(
 
     normalized = re.sub(r"\s+", " ", text.strip().lower())
     if not normalized:
+        return None
+    if explicit_type is None and _is_undirected_fee(normalized):
         return None
 
     candidates: list[tuple[int, int, CategoryRule]] = []
@@ -400,6 +495,7 @@ __all__ = [
     "SEMANTIC_ACTION_PHRASES",
     "TransactionType",
     "categories",
+    "classify_fee_expense",
     "classify_item",
     "fallback_category",
     "has_supported_item_prefix",
