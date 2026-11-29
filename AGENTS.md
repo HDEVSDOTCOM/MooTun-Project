@@ -47,6 +47,13 @@ ids give the same 404. Write endpoints:
 - `POST /api/me/delete-all` (`200 {action_id, version, transaction_count, expires_at}` with
   2-min `WEB_CONFIRM_DELETE_ALL_TTL`, `404` if no user data), `POST /api/me/delete-all/confirm` (`204`),
   and `POST /api/me/delete-all/cancel` (`204`); stale/mismatched/expired actions return `409 CONFLICT`.
+
+Delete-all is channel-bound: chat stores `confirm_delete_all`, the Mini App stores
+`web_delete_all`. Chat `ยืนยัน` must never execute `web_delete_all`, and the web
+confirm/cancel routes must never consume a chat-created action. Chat writes and Mini App
+add/delete/savings/feedback writes discard both types
+(`repository.DELETE_ALL_ACTION_TYPES`).
+
 Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
 `POST /api/me/feedback`) take a client-generated 32-hex `request_id` and claim
 `web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same

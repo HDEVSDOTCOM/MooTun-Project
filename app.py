@@ -113,6 +113,7 @@ from parser import (
 from postback import ComposePrompt, DeleteTx, HelpTopic, PostbackCommand, Undo, parse_postback
 from replies import Reply, as_reply
 from repository import (
+    DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
     DeleteOutcome,
     PendingActionConflictError,
@@ -432,15 +433,17 @@ def handle_text_message(
     action_type = (
         action.action_type if action is not None else action_result.action_type
     )
+    # Includes the Mini App's delete-all: chat writes discard it, but only the
+    # chat-created types below can be confirmed by a chat "ยืนยัน".
     pending_delete_confirmation = (
         action
         if action is not None
-        and action.action_type in {"confirm_delete", "confirm_delete_all"}
+        and action.action_type in {"confirm_delete", *DELETE_ALL_ACTION_TYPES}
         else None
     )
     pending_delete_all = (
         action
-        if action is not None and action.action_type == "confirm_delete_all"
+        if action is not None and action.action_type in DELETE_ALL_ACTION_TYPES
         else None
     )
 

@@ -758,7 +758,7 @@ def test_delete_all_start_replaces_undo_delete_snapshot_and_only_expired_action_
     assert _user_counts(engine, EMPTY)["actions"] == 0
 
     # 2. User EMPTY has ONLY an active undo_delete snapshot (0 live transactions) -> has_any_data is True,
-    #    delete-all replaces undo_delete with confirm_delete_all and clears snapshot columns!
+    #    delete-all replaces undo_delete with web_delete_all and clears snapshot columns!
     with Session(engine) as session:
         tx = repository.add_transaction(EMPTY, "expense", "80", "อาหาร", session=session)
         repository.delete_transaction_with_undo(EMPTY, tx.id, now=NOW, session=session)
@@ -772,7 +772,7 @@ def test_delete_all_start_replaces_undo_delete_snapshot_and_only_expired_action_
     with Session(engine) as session:
         row = session.get(PendingAction, EMPTY)
         assert row is not None
-        assert row.action_type == "confirm_delete_all"
+        assert row.action_type == "web_delete_all"
         assert row.snapshot_transaction_id is None
         assert row.snapshot_amount_satang is None
 

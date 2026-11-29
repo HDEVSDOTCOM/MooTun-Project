@@ -53,6 +53,13 @@ MAX_BIGINT = 9_223_372_036_854_775_807
 # permanently safe and avoiding an ``ALTER COLUMN`` rebuild.
 DELETE_ALL_TARGET_SENTINEL = 0
 
+# Delete-all is confirmable only on the channel that asked for it: a chat
+# "ยืนยัน" must never execute a wipe the user started (and was prompted for) in
+# the Mini App.  Both types are discarded by the same unrelated mutations.
+CHAT_DELETE_ALL_ACTION = "confirm_delete_all"
+WEB_DELETE_ALL_ACTION = "web_delete_all"
+DELETE_ALL_ACTION_TYPES = frozenset({CHAT_DELETE_ALL_ACTION, WEB_DELETE_ALL_ACTION})
+
 
 class PendingTransactionConflictError(RuntimeError):
     """A pending draft changed while the current operation was in progress."""
@@ -230,7 +237,7 @@ def add_user_feedback(
                     PendingAction.line_user_id == user_id,
                     PendingAction.action_id == expected_action_id,
                     PendingAction.version == expected_version,
-                    PendingAction.action_type == "confirm_delete_all",
+                    PendingAction.action_type.in_(DELETE_ALL_ACTION_TYPES),
                     PendingAction.expires_at > current_time,
                 )
                 .execution_options(synchronize_session=False)
@@ -1010,13 +1017,18 @@ def create_pending_action(
         if target_transaction_id < 1:
             raise ValueError("target_transaction_id must be positive")
         default_ttl = PENDING_ACTION_TTL
-    elif action_type == "confirm_delete_all":
+    elif action_type in DELETE_ALL_ACTION_TYPES:
         if target_transaction_id != DELETE_ALL_TARGET_SENTINEL:
-            raise ValueError("confirm_delete_all requires the delete-all sentinel")
-        default_ttl = CONFIRM_DELETE_ALL_TTL
+            raise ValueError(f"{action_type} requires the delete-all sentinel")
+        default_ttl = (
+            WEB_CONFIRM_DELETE_ALL_TTL
+            if action_type == WEB_DELETE_ALL_ACTION
+            else CONFIRM_DELETE_ALL_TTL
+        )
     else:
         raise ValueError(
-            "action_type must be 'confirm_delete' or 'confirm_delete_all'"
+            "action_type must be 'confirm_delete', 'confirm_delete_all' "
+            "or 'web_delete_all'"
         )
     effective_ttl = default_ttl if ttl is None else ttl
     if effective_ttl <= timedelta(0):
@@ -1086,7 +1098,7 @@ def invalidate_pending_action(
 ) -> bool:
     """Discard an unrelated deletion confirmation action.
 
-    Both ``confirm_delete`` and ``confirm_delete_all`` are dropped by unrelated
+    ``confirm_delete`` and both delete-all types are dropped by unrelated
     state mutations.  An active ``undo_delete`` snapshot is intentionally
     preserved: unrelated transactions, edits, draft completions, and stateless
     commands must not consume the user's pending undo opportunity.
@@ -1104,7 +1116,7 @@ def invalidate_pending_action(
                 PendingAction.action_id == expected_action_id,
                 PendingAction.version == expected_version,
                 PendingAction.action_type.in_(
-                    ["confirm_delete", "confirm_delete_all"]
+                    ["confirm_delete", *DELETE_ALL_ACTION_TYPES]
                 ),
                 PendingAction.expires_at > current_time,
             )
@@ -1272,18 +1284,22 @@ def replace_pending_action_with_delete_all(
     *,
     expected_action_id: str,
     expected_action_type: str,
+    new_action_type: str = CHAT_DELETE_ALL_ACTION,
     ttl: timedelta | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
-    """OCC-safely replace the current action with a fresh ``confirm_delete_all``.
+    """OCC-safely replace the current action with a fresh delete-all confirmation.
 
-    Used when ``ลบข้อมูลทั้งหมด`` arrives while any other action (a single-delete
-    confirmation, an undo snapshot, or a previous delete-all) is active: the
-    stale action is intentionally discarded because a total wipe abandons it.
+    Used when delete-all is requested (chat or Mini App) while any other action
+    (a single-delete confirmation, an undo snapshot, or a previous delete-all)
+    is active: the stale action is intentionally discarded because a total wipe
+    abandons it.  ``new_action_type`` records which channel may confirm it.
     """
 
     user_id = _validate_user_id(line_user_id)
+    if new_action_type not in DELETE_ALL_ACTION_TYPES:
+        raise ValueError("new_action_type must be a delete-all action type")
     effective_ttl = CONFIRM_DELETE_ALL_TTL if ttl is None else ttl
     if effective_ttl <= timedelta(0):
         raise ValueError("ttl must be positive")
@@ -1304,7 +1320,7 @@ def replace_pending_action_with_delete_all(
             .values(
                 action_id=uuid4().hex,
                 version=expected_version + 1,
-                action_type="confirm_delete_all",
+                action_type=new_action_type,
                 target_transaction_id=DELETE_ALL_TARGET_SENTINEL,
                 snapshot_transaction_id=None,
                 snapshot_transaction_type=None,
@@ -1326,19 +1342,24 @@ def execute_delete_all(
     expected_version: int,
     *,
     expected_action_id: str,
+    action_type: str = CHAT_DELETE_ALL_ACTION,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> None:
-    """Atomically consume an exact ``confirm_delete_all`` and wipe user data.
+    """Atomically consume an exact delete-all confirmation and wipe user data.
 
-    The confirmation row is deleted with identity/version/type/expiry OCC
-    guards.  Only when that succeeds are the user's transactions, savings goal,
-    pending draft, export capabilities, and feedback removed, all in the same
-    transaction and every statement scoped by ``line_user_id``.  Global
-    webhook-idempotency records are deliberately never touched.
+    ``action_type`` is the confirming channel's own type, so one channel can
+    never consume the other's confirmation.  The confirmation row is deleted
+    with identity/version/type/expiry OCC guards.  Only when that succeeds are
+    the user's transactions, savings goal, pending draft, export capabilities,
+    and feedback removed, all in the same transaction and every statement scoped
+    by ``line_user_id``.  Global webhook-idempotency records are deliberately
+    never touched.
     """
 
     user_id = _validate_user_id(line_user_id)
+    if action_type not in DELETE_ALL_ACTION_TYPES:
+        raise ValueError("action_type must be a delete-all action type")
     current_time = now or datetime.now(timezone.utc)
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=timezone.utc)
@@ -1349,7 +1370,7 @@ def execute_delete_all(
                 PendingAction.line_user_id == user_id,
                 PendingAction.action_id == expected_action_id,
                 PendingAction.version == expected_version,
-                PendingAction.action_type == "confirm_delete_all",
+                PendingAction.action_type == action_type,
                 PendingAction.expires_at > current_time,
             )
             .execution_options(synchronize_session=False)

@@ -22,10 +22,12 @@ from sqlalchemy.orm.exc import StaleDataError
 import database
 import media
 from repository import (
+    DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
     DeleteOutcome,
     PendingActionConflictError,
     WEB_CONFIRM_DELETE_ALL_TTL,
+    WEB_DELETE_ALL_ACTION,
     add_savings_progress,
     add_transaction,
     add_user_feedback,
@@ -476,8 +478,7 @@ async def _read_body(request: Request) -> bytes:
     return bytes(raw)
 
 
-CONFIRM_DELETE_TYPES = frozenset({"confirm_delete", "confirm_delete_all"})
-CONFIRM_DELETE_ALL_ONLY = frozenset({"confirm_delete_all"})
+CONFIRM_DELETE_TYPES = frozenset({"confirm_delete"}) | DELETE_ALL_ACTION_TYPES
 
 
 def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[int, dict]:
@@ -532,7 +533,7 @@ def _apply_savings_goal(owner: str, fields: SavingsGoalFields) -> dict:
     try:
         with database.session_scope() as session:
             _invalidate_pending_confirmations(
-                owner, types=CONFIRM_DELETE_ALL_ONLY, now=now, session=session
+                owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session
             )
             goal = set_savings_goal(
                 owner,
@@ -564,7 +565,7 @@ def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
                 return _savings_payload(goal, now)
 
             _invalidate_pending_confirmations(
-                owner, types=CONFIRM_DELETE_ALL_ONLY, now=now, session=session
+                owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session
             )
             try:
                 goal = add_savings_progress(
@@ -606,7 +607,7 @@ def _apply_feedback(owner: str, fields: FeedbackFields) -> None:
             action = get_pending_action(owner, now=now, session=session).action
             pending_delete_all = (
                 action
-                if action is not None and action.action_type == "confirm_delete_all"
+                if action is not None and action.action_type in DELETE_ALL_ACTION_TYPES
                 else None
             )
             feedback = add_user_feedback(
@@ -672,6 +673,7 @@ def _apply_delete_all_start(owner: str) -> dict:
                         action.version,
                         expected_action_id=action.action_id,
                         expected_action_type=action.action_type,
+                        new_action_type=WEB_DELETE_ALL_ACTION,
                         ttl=WEB_CONFIRM_DELETE_ALL_TTL,
                         now=now,
                         session=session,
@@ -680,7 +682,7 @@ def _apply_delete_all_start(owner: str) -> dict:
                     session.expire(action)
                 elif not create_pending_action(
                     owner,
-                    action_type="confirm_delete_all",
+                    action_type=WEB_DELETE_ALL_ACTION,
                     target_transaction_id=DELETE_ALL_TARGET_SENTINEL,
                     ttl=WEB_CONFIRM_DELETE_ALL_TTL,
                     now=now,
@@ -688,7 +690,7 @@ def _apply_delete_all_start(owner: str) -> dict:
                 ):
                     raise WebAppError(409, "CONFLICT")
                 current = get_pending_action(owner, now=now, session=session).action
-                if current is None or current.action_type != "confirm_delete_all":
+                if current is None or current.action_type != WEB_DELETE_ALL_ACTION:
                     raise WebAppError(409, "CONFLICT")
                 expires_at = current.expires_at
                 if expires_at.tzinfo is None:
@@ -718,6 +720,7 @@ def _apply_delete_all_confirm(owner: str, fields: DeleteAllActionFields) -> None
                 owner,
                 fields.version,
                 expected_action_id=fields.action_id,
+                action_type=WEB_DELETE_ALL_ACTION,
                 now=now,
                 session=session,
             )
@@ -737,7 +740,7 @@ def _apply_delete_all_cancel(owner: str, fields: DeleteAllActionFields) -> None:
                 owner,
                 fields.version,
                 expected_action_id=fields.action_id,
-                expected_action_type="confirm_delete_all",
+                expected_action_type=WEB_DELETE_ALL_ACTION,
                 now=now,
                 session=session,
             ):
