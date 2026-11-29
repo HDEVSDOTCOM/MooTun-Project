@@ -220,4 +220,6 @@ Still different from the ref on purpose: no share button, no points card, no "�
 
 Owner decisions on Batch 1 (2026-11-26):
 - "ปัญหาอื่นๆ" keeps "เสนอแนะ" in place of the ref's support link and "Add LINE friend" card until MooTun has a support LINE account.
-- The real-phone check of the cards happens after merge and deploy; until then the local side-by-side render is the visual evidence.
+- The real-phone check of the cards happens after merge and deploy.
+
+LINE Flex Simulator check (2026-11-29, owner's login): the record, edit, delete and "จดเลย" cards render in LINE's own renderer in the ref's order and colours. As a single bubble (how the bot sends them) the subtitle and the item row fit on one line, like the ref; the two-line wrapping seen earlier came from the local approximation and from carousel width. The pig art was not shown there (it needs the deployed HTTPS media URL).
