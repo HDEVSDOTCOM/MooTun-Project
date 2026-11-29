@@ -32,7 +32,7 @@ DANGER: Final = "#E5484D"
 
 _HEADINGS: Final = {
     "record": ("จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"),
-    "edit": ("แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้วครับ ตรวจสอบอีกทีนะครับ"),
+    "edit": ("แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"),
     "restore": ("เอาคืนสำเร็จ ↩️", "หมูตุ๋นเอารายการกลับมาให้แล้วครับ"),
     "delete": ("ลบสำเร็จ ❌", "รายการถูกลบเรียบร้อยแล้วครับ"),
 }
@@ -200,7 +200,7 @@ def _bubble(variant, tx, total, image_url, *, buttons: list[dict], replaced: lis
         "spacing": "sm",
         "contents": [
             {"type": "text", "text": title, "weight": "bold", "size": "xl", "color": INK},
-            {"type": "text", "text": subtitle, "size": "xs", "color": INK, "wrap": True},
+            {"type": "text", "text": subtitle, "size": "xxs", "color": INK, "wrap": True},
         ],
     }]
     if image_url:
