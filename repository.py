@@ -44,6 +44,7 @@ CONFIRM_DELETE_ALL_TTL = timedelta(minutes=10)
 UNDO_DELETE_TTL = timedelta(minutes=10)
 EXPORT_TOKEN_TTL = timedelta(minutes=10)
 PROCESSED_WEBHOOK_TTL_DAYS = 14
+MAX_BIGINT = 9_223_372_036_854_775_807
 
 # ``PendingAction.target_transaction_id`` is a non-nullable INTEGER with no
 # positive-only constraint.  Delete-all has no single target, so it uses this
@@ -687,6 +688,8 @@ def set_savings_goal(
     if not title_value:
         raise ValueError("title is required")
     target_satang = baht_to_satang(target_amount)
+    if target_satang > MAX_BIGINT:
+        raise ValueError("target_amount exceeds maximum supported balance")
 
     with _session_context(session) as db:
         goal = db.scalar(
@@ -722,18 +725,48 @@ def add_savings_progress(
     line_user_id: str,
     amount: MoneyInput,
     *,
+    now: datetime | None = None,
     session: Session | None = None,
 ) -> SavingsGoal:
     user_id = _validate_user_id(line_user_id)
     amount_satang = baht_to_satang(amount)
+    if amount_satang > MAX_BIGINT:
+        raise ValueError("savings progress exceeds maximum supported balance")
+    current_time = now or datetime.now(timezone.utc)
+    current_time = (
+        current_time.replace(tzinfo=timezone.utc)
+        if current_time.tzinfo is None
+        else current_time.astimezone(timezone.utc)
+    )
+    max_existing_saved = MAX_BIGINT - amount_satang
     with _session_context(session) as db:
+        result = db.execute(
+            update(SavingsGoal)
+            .where(
+                SavingsGoal.line_user_id == user_id,
+                SavingsGoal.saved_satang <= max_existing_saved,
+            )
+            .values(
+                saved_satang=SavingsGoal.saved_satang + amount_satang,
+                updated_at=current_time,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount == 0:
+            exists = db.scalar(
+                select(SavingsGoal.id).where(SavingsGoal.line_user_id == user_id)
+            )
+            if exists is None:
+                raise LookupError("savings goal not found")
+            raise ValueError("savings progress exceeds maximum supported balance")
+        db.flush()
         goal = db.scalar(
-            select(SavingsGoal).where(SavingsGoal.line_user_id == user_id)
+            select(SavingsGoal)
+            .where(SavingsGoal.line_user_id == user_id)
+            .execution_options(populate_existing=True)
         )
         if goal is None:
             raise LookupError("savings goal not found")
-        goal.saved_satang += amount_satang
-        db.flush()
         return goal
 
 
@@ -1793,6 +1826,7 @@ def purge_expired_records(
         update(ProcessedWebhookEvent)
         .where(
             ProcessedWebhookEvent.reply_sent.is_(True),
+            ~ProcessedWebhookEvent.webhook_event_id.startswith("web:"),
             or_(
                 ProcessedWebhookEvent.response_text.is_not(None),
                 ProcessedWebhookEvent.response_messages.is_not(None),

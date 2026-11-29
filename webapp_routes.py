@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import event
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
@@ -23,18 +24,34 @@ import media
 from repository import (
     DeleteOutcome,
     PendingActionConflictError,
+    add_savings_progress,
+    add_transaction,
     category_totals,
     delete_transaction_with_undo,
-    get_transaction,
+    get_pending_action,
     get_savings_goal,
+    get_transaction,
+    get_webhook_event,
+    invalidate_pending_action,
     list_month_transactions,
     list_recent_transactions,
+    mark_webhook_processed,
     monthly_summary,
     monthly_totals_series,
+    set_savings_goal,
     update_transaction,
 )
 from taxonomy import categories
-from webapp_edit import MAX_BODY_BYTES, parse_edit_body
+from webapp_edit import (
+    AddTransactionFields,
+    MAX_BODY_BYTES,
+    SavingsGoalFields,
+    SavingsProgressFields,
+    parse_add_transaction_body,
+    parse_edit_body,
+    parse_savings_goal_body,
+    parse_savings_progress_body,
+)
 from webapp_auth import (
     ERROR_MESSAGES,
     OwnerQuery,
@@ -323,13 +340,10 @@ def analytics_categories(query: MonthQuery, session: MonthSession):
     }
 
 
-@router.get("/api/me/savings")
-def savings(owner: Owner, session: ReadSession):
-    now = utc_now()
-    goal = get_savings_goal(owner, session=session)
+def _savings_payload(goal, now: datetime) -> dict:
     result = None
     if goal is not None:
-        progress = (Decimal(goal.saved_satang) * 100 / Decimal(goal.target_satang))
+        progress = Decimal(goal.saved_satang) * 100 / Decimal(goal.target_satang)
         result = {
             "title": goal.title,
             "target_baht": money(goal.target_amount),
@@ -339,6 +353,37 @@ def savings(owner: Owner, session: ReadSession):
             "deadline": goal.deadline.isoformat() if goal.deadline else None,
         }
     return {"goal": result, "as_of": now.isoformat()}
+
+
+def _web_request_key(owner: str, route: str, request_id: str) -> str:
+    digest = hashlib.sha256(f"{owner}|{route}|{request_id}".encode("utf-8")).hexdigest()
+    return f"web:{digest}"
+
+
+def _invalidate_pending_confirmations(
+    owner: str,
+    *,
+    types: frozenset[str],
+    now: datetime,
+    session: Session,
+) -> None:
+    action = get_pending_action(owner, now=now, session=session).action
+    if action is not None and action.action_type in types:
+        if not invalidate_pending_action(
+            owner,
+            action.version,
+            expected_action_id=action.action_id,
+            now=now,
+            session=session,
+        ):
+            raise PendingActionConflictError("pending action changed during web write")
+
+
+@router.get("/api/me/savings")
+def savings(owner: Owner, session: ReadSession):
+    now = utc_now()
+    goal = get_savings_goal(owner, session=session)
+    return _savings_payload(goal, now)
 
 
 # The :int path convertor keeps "recent" and other words off these routes (405, not 404).
@@ -414,6 +459,148 @@ async def _read_body(request: Request) -> bytes:
         if len(raw) > MAX_BODY_BYTES:
             raise WebAppError(422, "INVALID_FIELD", "body", "ข้อมูลที่ส่งมามีขนาดใหญ่เกินไป")
     return bytes(raw)
+
+
+CONFIRM_DELETE_TYPES = frozenset({"confirm_delete", "confirm_delete_all"})
+CONFIRM_DELETE_ALL_ONLY = frozenset({"confirm_delete_all"})
+
+
+def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[int, dict]:
+    key = _web_request_key(owner, "POST /api/me/transactions", fields.request_id)
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            if not mark_webhook_processed(key, session=session):
+                existing = get_webhook_event(key, session=session)
+                tx_id = (
+                    int(existing.response_text)
+                    if existing is not None
+                    and existing.response_text is not None
+                    and existing.response_text.isdigit()
+                    else 0
+                )
+                item = get_transaction(owner, tx_id, session=session) if tx_id > 0 else None
+                if item is None:
+                    raise WebAppError(404, "NOT_FOUND")
+                return 200, _transaction_item(item)
+
+            _invalidate_pending_confirmations(
+                owner, types=CONFIRM_DELETE_TYPES, now=now, session=session
+            )
+            item = add_transaction(
+                owner,
+                fields.transaction_type,
+                fields.amount_baht,
+                fields.category,
+                description=fields.description,
+                occurred_on=fields.occurred_on,
+                session=session,
+            )
+            claim = get_webhook_event(key, session=session)
+            if claim is None:
+                raise WebAppError(503, "DATA_UNAVAILABLE")
+            claim.reply_sent = True
+            claim.response_text = str(item.id)
+            claim.response_messages = None
+            session.flush()
+            return 201, _transaction_item(item)
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_savings_goal(owner: str, fields: SavingsGoalFields) -> dict:
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            _invalidate_pending_confirmations(
+                owner, types=CONFIRM_DELETE_ALL_ONLY, now=now, session=session
+            )
+            goal = set_savings_goal(
+                owner,
+                fields.title,
+                fields.target_baht,
+                deadline=fields.deadline,
+                session=session,
+            )
+            return _savings_payload(goal, now)
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except IntegrityError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
+    key = _web_request_key(owner, "POST /api/me/savings/progress", fields.request_id)
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            if not mark_webhook_processed(key, session=session):
+                goal = get_savings_goal(owner, session=session)
+                if goal is None:
+                    raise WebAppError(404, "NOT_FOUND")
+                return _savings_payload(goal, now)
+
+            _invalidate_pending_confirmations(
+                owner, types=CONFIRM_DELETE_ALL_ONLY, now=now, session=session
+            )
+            try:
+                goal = add_savings_progress(
+                    owner, fields.amount_baht, now=now, session=session
+                )
+            except LookupError:
+                raise WebAppError(404, "NOT_FOUND") from None
+            except ValueError:
+                raise WebAppError(
+                    422,
+                    "INVALID_FIELD",
+                    "amount_baht",
+                    "ยอดเงินออมรวมเกินขนาดที่ระบบรองรับ",
+                ) from None
+            claim = get_webhook_event(key, session=session)
+            if claim is None:
+                raise WebAppError(503, "DATA_UNAVAILABLE")
+            claim.reply_sent = True
+            claim.response_text = str(goal.id)
+            claim.response_messages = None
+            session.flush()
+            return _savings_payload(goal, now)
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
+    except StaleDataError:
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.post("/api/me/transactions")
+async def create_transaction(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    today = utc_now().astimezone(BANGKOK).date()
+    fields = parse_add_transaction_body(raw, today=today)
+    status_code, payload = await run_in_threadpool(_apply_add_transaction, owner, fields)
+    return JSONResponse(status_code=status_code, content=payload)
+
+
+@router.put("/api/me/savings")
+async def put_savings(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    fields = parse_savings_goal_body(raw)
+    return await run_in_threadpool(_apply_savings_goal, owner, fields)
+
+
+@router.post("/api/me/savings/progress")
+async def post_savings_progress(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    fields = parse_savings_progress_body(raw)
+    return await run_in_threadpool(_apply_savings_progress, owner, fields)
 
 
 @router.patch("/api/me/transactions/{tx_id:int}")

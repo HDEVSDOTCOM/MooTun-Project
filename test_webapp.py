@@ -611,8 +611,15 @@ def test_traversal_and_unintended_files_never_served(web, path):
     assert_secure(response, api=path.startswith("/api/"))
 
 
-@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-@pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize(
+    "method, path",
+    [
+        (method, path)
+        for path in PATHS
+        for method in ("POST", "PUT", "PATCH", "DELETE")
+        if (method, path) != ("PUT", "/api/me/savings")
+    ],
+)
 def test_financial_surface_is_get_only(web, method, path):
     client, _, state = web
     response = client.request(method, path, headers=headers())

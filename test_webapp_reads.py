@@ -169,9 +169,19 @@ def test_authentication_runs_once_and_session_opens_after_it(web, path, monkeypa
     assert opened == [1]
 
 
-@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-@pytest.mark.parametrize("path", ["/api/me/transactions", "/api/me/analytics/monthly",
-                                  "/api/me/analytics/categories"])
+@pytest.mark.parametrize(
+    "method, path",
+    [
+        (method, path)
+        for path in (
+            "/api/me/transactions",
+            "/api/me/analytics/monthly",
+            "/api/me/analytics/categories",
+        )
+        for method in ("POST", "PUT", "PATCH", "DELETE")
+        if (method, path) != ("POST", "/api/me/transactions")
+    ],
+)
 def test_new_reads_are_get_only(web, method, path):
     client, _, state = web
     response = client.request(method, path, headers=headers())
