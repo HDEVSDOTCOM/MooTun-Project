@@ -52,7 +52,8 @@ when `created_at` falls on that Bangkok day). `postback.py` accepts only `a=del&
 [จดเลย] button), is claimed with no reply. Card ✕ calls
 `repository.delete_transaction_with_undo` (supersedes any pending action, keeps the
 draft). Card replies are cached as JSON in `processed_webhook_events.response_messages`
-for redelivery; plain text still replays from `response_text`. At send time
+for redelivery; plain text still replays from `response_text`. Both fields are cleared by
+`mark_webhook_replied` once the send succeeds (the row stays for dedupe). At send time
 `_with_help_chips` adds the Help quick replies to any reply without its own chips (except
 the "จดเลย" card); quick-reply labels must fit LINE's 20 UTF-16 units. A
 reply that started the loading indicator waits until `LOADING_MIN_SECONDS` have passed

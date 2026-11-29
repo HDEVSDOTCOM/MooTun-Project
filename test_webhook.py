@@ -183,7 +183,7 @@ def test_postgresql_claim_does_not_depend_on_insert_rowcount(
         assert item.line_user_id == "U-alice"
         assert item.amount_satang == 123400
         assert event is not None
-        assert event.response_text
+        assert event.response_text is None
         assert event.reply_sent is True
     assert [reply[0] for reply in replies] == ["reply-evt-postgresql"]
 
@@ -608,7 +608,7 @@ def test_edit_latest_redelivery_does_not_edit_intervening_latest(
         ]
         event = session.get(ProcessedWebhookEvent, "evt-edit-idem")
         assert event is not None
-        assert event.response_text == attempted_responses[0]
+        assert event.response_text is None
         assert event.reply_sent is True
         assert session.scalar(select(func.count(ProcessedWebhookEvent.webhook_event_id))) == 3
     assert [reply[0] for reply in replies].count("reply-evt-edit-idem") == 1
@@ -908,7 +908,7 @@ def test_pending_action_invalidation_occ_loser_is_cached(webhook_client, monkeyp
         assert item.amount_satang == 4000
         assert action is not None
         assert event is not None
-        assert event.response_text == loser_reply
+        assert event.response_text is None
         assert event.reply_sent is True
 
 
@@ -1294,7 +1294,7 @@ def test_lazy_expiry_occ_loser_does_not_reinterpret_against_replacement(
         assert replacement.version == 7
         assert session.scalar(select(func.count(Transaction.id))) == 0
         assert event is not None
-        assert event.response_text == retry_reply
+        assert event.response_text is None
         assert event.reply_sent is True
 
 
@@ -1381,7 +1381,7 @@ def test_occ_loser_reply_is_cached_and_not_reinterpreted(
 
     with Session(engine) as session:
         event = session.get(ProcessedWebhookEvent, "evt-loser")
-        assert event.response_text == loser_reply
+        assert event.response_text is None
         assert session.scalar(select(func.count(Transaction.id))) == 0
 
     assert _post_text(client, "evt-loser", "U-alice", "50").status_code == 200
@@ -1745,7 +1745,7 @@ def test_undo_occ_loser_is_cached_and_not_reinterpreted(webhook_client, monkeypa
         assert action is not None
         assert action.action_type == "undo_delete"
         event = session.get(ProcessedWebhookEvent, "evt-undo-occ")
-        assert event.response_text == retry_reply
+        assert event.response_text is None
 
 
 DELETE_ALL_EXPIRED_REPLY = format_delete_all_expired()
@@ -2046,4 +2046,4 @@ def test_delete_all_occ_loser_reply_is_cached(webhook_client, monkeypatch):
         assert action is not None
         assert action.action_type == "confirm_delete_all"
         event = session.get(ProcessedWebhookEvent, "evt-da-occ-confirm")
-        assert event.response_text == retry_reply
+        assert event.response_text is None

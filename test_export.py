@@ -442,7 +442,7 @@ def test_t0_t3_delete_all_revocation_and_exact_user_isolation(export_client):
         for model in (Transaction, SavingsGoal, PendingTransaction, PendingAction, ExportToken):
             assert session.scalar(select(func.count()).select_from(model).where(model.line_user_id == USER)) == 0
         assert session.scalar(select(func.count(ExportToken.id))) == 1
-        assert session.get(ProcessedWebhookEvent, "export").response_text.endswith(old_url)
+        assert session.get(ProcessedWebhookEvent, "export").response_text is None
     assert _post_text(client, "after-delete", USER, "ข้าว 500").status_code == 200  # T2
     old_hash = sha256(old_url.rsplit("/", 1)[1].encode()).hexdigest()
     with Session(engine) as session:
@@ -572,7 +572,7 @@ def test_duplicate_events_skip_sent_reply_and_distinct_events_issue_distinct_tok
     assert client.get(first).status_code == client.get(second).status_code == 200
     with Session(engine) as session:
         assert session.scalar(select(func.count(ExportToken.id))) == 2
-        assert session.get(ProcessedWebhookEvent, "export").response_text.endswith(first)
+        assert session.get(ProcessedWebhookEvent, "export").response_text is None
 
 
 @pytest.mark.parametrize("invalidate", ["expire", "revoke"])

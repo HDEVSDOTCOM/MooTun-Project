@@ -1656,5 +1656,10 @@ def mark_webhook_replied(
         if event is None:
             raise LookupError("webhook event not found")
         event.reply_sent = True
+        # The cache exists only to retry an unsent reply. Once sent, drop it so
+        # transaction text, cards and export links do not linger; the row itself
+        # stays as the dedupe record.
+        event.response_text = None
+        event.response_messages = None
         db.flush()
         return event

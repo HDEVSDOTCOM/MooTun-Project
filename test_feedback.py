@@ -578,7 +578,7 @@ def test_feedback_app_occ_loser_is_cached_and_never_reinterpreted(feedback_clien
     assert len(calls) == 1 and calls[0][0] is not None
     with Session(engine) as session:
         assert _count(session) == 0
-        assert session.get(ProcessedWebhookEvent, "stale-feedback").response_text == app_module.PENDING_ACTION_RETRY_REPLY
+        assert session.get(ProcessedWebhookEvent, "stale-feedback").response_text is None
         if race == "replacement":
             action = session.get(PendingAction, USER)
             assert action.action_id == "e" * 32 and action.action_type == "confirm_delete"
@@ -598,7 +598,7 @@ def test_feedback_dedup_sent_reply_and_distinct_events(feedback_client):
     with Session(engine) as session:
         assert _count(session) == 2
         cached = session.get(ProcessedWebhookEvent, "feedback")
-        assert cached.reply_sent is True and cached.response_text == _success(5)
+        assert cached.reply_sent is True and cached.response_text is None and replies[0][1] == _success(5)
 
 
 def test_unsent_cached_feedback_reply_retries_without_inserting_again(feedback_client, monkeypatch):

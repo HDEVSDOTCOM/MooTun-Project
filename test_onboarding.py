@@ -270,7 +270,7 @@ def test_signed_follow_bypasses_text_handler_parser_and_business_queries(onboard
     assert not any(model.__tablename__ in sql for model in BUSINESS_MODELS for sql in statements)
     with Session(engine) as session:
         cached = session.get(ProcessedWebhookEvent, "follow")
-        assert cached.response_text == WELCOME and cached.reply_sent is True
+        assert cached.response_text is None and cached.reply_sent is True
 
 
 def test_bad_signature_follow_performs_no_processing_or_reply(onboarding_client, monkeypatch):
@@ -327,7 +327,7 @@ def test_sent_duplicate_is_skipped_and_distinct_events_are_repeatable(onboarding
     ]
     with Session(engine) as session:
         assert session.get(ProcessedWebhookEvent, "first").reply_sent is True
-        assert session.get(ProcessedWebhookEvent, "first").response_text == expected
+        assert session.get(ProcessedWebhookEvent, "first").response_text is None
         assert session.scalar(select(func.count()).select_from(ProcessedWebhookEvent)) == 2
     assert not any(_business_state(engine).values())
 
