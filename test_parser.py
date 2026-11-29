@@ -968,8 +968,10 @@ def test_shabu_is_food_so_the_help_example_records_directly():
     assert isinstance(result, TransactionCommand)
     assert result.kind is CommandKind.EXPENSE and result.category == "อาหาร" and result.amount == Decimal("300")
     assert parse_command("รับ ชาบู 300").kind is CommandKind.INCOME  # explicit direction still wins
-    unknown = parse_command("ชาเขียว 40")  # "ชา" stays exact-only
-    assert isinstance(unknown, IncompleteCommand) and unknown.transaction_type is None
+    # "ชา" is a food word at a word start, so its compounds are food too.
+    tea = parse_command("ชาเขียว 40")
+    assert isinstance(tea, TransactionCommand)
+    assert tea.kind is CommandKind.EXPENSE and tea.category == "อาหาร"
 
 
 @pytest.mark.parametrize(

@@ -11,9 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-
 TransactionType = Literal["expense", "income"]
-
 
 @dataclass(frozen=True)
 class CategoryRule:
@@ -25,13 +23,11 @@ class CategoryRule:
     prefix_only: bool = False
     exact_keywords: tuple[str, ...] = ()
 
-
 @dataclass(frozen=True)
 class Classification:
     transaction_type: TransactionType
     category: str
     rule_id: str
-
 
 SEMANTIC_ACTION_PHRASES: dict[TransactionType, tuple[str, ...]] = {
     "expense": (
@@ -44,20 +40,24 @@ SEMANTIC_ACTION_PHRASES: dict[TransactionType, tuple[str, ...]] = {
     ),
     "income": (
         "เงินเดือนเข้า",
+        "ผู้ปกครองโอนให้",
         "ผู้ปกครองให้",
         "สอนพิเศษ",
         "งานพิเศษ",
         "ฟรีแลนซ์",
+        "แม่โอนให้",
+        "พ่อโอนให้",
         "แม่ให้",
         "พ่อให้",
         "ได้เงิน",
         "ได้ค่าขนม",
+        "ทุนการศึกษา",
+        "เงินรางวัล",
         "เงินเดือน",
         "โบนัส",
         "ขาย",
     ),
 }
-
 
 CATEGORY_RULES: tuple[CategoryRule, ...] = (
     CategoryRule(
@@ -87,7 +87,19 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
         "income.received",
         "income",
         "เงินได้รับ",
-        ("แม่ให้", "พ่อให้", "ผู้ปกครองให้", "ได้เงิน", "ได้ค่าขนม", "โบนัส"),
+        (
+            "แม่ให้",
+            "พ่อให้",
+            "ผู้ปกครองให้",
+            "ได้เงิน",
+            "ได้ค่าขนม",
+            "โบนัส",
+            "แม่โอนให้",
+            "พ่อโอนให้",
+            "ผู้ปกครองโอนให้",
+            "ทุนการศึกษา",
+            "เงินรางวัล",
+        ),
         90,
     ),
     CategoryRule(
@@ -104,8 +116,27 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
             "น้ำดื่ม",
             "หมูกระทะ",
             "ชาบู",
+            "กะเพรา",
+            "กระเพรา",
+            "ส้มตำ",
+            "ไก่ทอด",
+            "หมูปิ้ง",
+            "ลูกชิ้น",
+            "มาม่า",
+            "บะหมี่",
+            "โจ๊ก",
+            "ข้าวเหนียว",
+            "ขนมปัง",
+            "เค้ก",
+            "ไอศกรีม",
+            "ไอติม",
+            "บิงซู",
+            "น้ำปั่น",
+            "โกโก้",
+            "มัทฉะ",
+            "อาหารตามสั่ง",
+            "ข้าวกล่อง",
         ),
-        exact_keywords=("ชา",),
     ),
     CategoryRule(
         "expense.transport",
@@ -119,10 +150,20 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
             "รถไฟ",
             "แท็กซี่",
             "วินมอเตอร์ไซค์",
+            "นั่งวิน",
             "เติมน้ำมัน",
             "ค่าน้ำมัน",
             "ทางด่วน",
+            "แกร็บ",
+            "grab",
+            "bolt",
+            "วิน",
+            "รถตู้",
+            "รถสองแถว",
+            "เรือ",
+            "ค่าเดินทาง",
         ),
+        exact_keywords=("วิน",),
     ),
     CategoryRule(
         "expense.housing",
@@ -143,13 +184,33 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
             "ค่าโทรศัพท์",
             "subscription",
             "ค่าสมาชิก",
+            "ค่าส่ง",
+            "ค่าธรรมเนียม",
+            "เน็ตมือถือ",
+            "เติมเงินมือถือ",
         ),
     ),
     CategoryRule(
         "expense.education",
         "expense",
         "การศึกษา",
-        ("การศึกษา", "ค่าเทอม", "หนังสือเรียน", "หนังสือ", "อุปกรณ์การเรียน", "เรียนพิเศษ"),
+        (
+            "การศึกษา",
+            "ค่าเทอม",
+            "หนังสือเรียน",
+            "หนังสือ",
+            "อุปกรณ์การเรียน",
+            "เรียนพิเศษ",
+            "ค่าชีท",
+            "ชีทเรียน",
+            "ปริ้นงาน",
+            "ปริ้นเอกสาร",
+            "ถ่ายเอกสาร",
+            "เครื่องเขียน",
+            "ปากกา",
+            "สมุด",
+            "คอร์สเรียน",
+        ),
     ),
     CategoryRule(
         "expense.health",
@@ -162,7 +223,21 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
         "expense.shopping",
         "expense",
         "ชอปปิง",
-        ("ชอปปิง", "shopee", "lazada", "เสื้อผ้า", "รองเท้า", "ซื้อของ"),
+        (
+            "ชอปปิง",
+            "shopee",
+            "lazada",
+            "เสื้อผ้า",
+            "รองเท้า",
+            "ซื้อของ",
+            "เซเว่น",
+            "7-11",
+            "ของใช้ส่วนตัว",
+            "สบู่",
+            "ยาสีฟัน",
+            "ซักผ้า",
+            "ค่าซักผ้า",
+        ),
     ),
     CategoryRule(
         "expense.entertainment",
@@ -172,6 +247,24 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
     ),
 )
 
+# Words that begin like a known item but are not one.  ``ชา`` must match only at
+# the start of a word (so วิชา / ประชา never match) and never as the prefix of
+# ชาติ / ชาวบ้าน, which are ordinary words rather than drinks.
+_PREFIX_BLOCKED_WORDS: dict[str, tuple[str, ...]] = {
+    "ชา": ("ติ", "ว"),
+}
+
+def _contains_blocked_prefix(
+    text: str,
+    keyword: str,
+    blocked_followers: tuple[str, ...],
+) -> bool:
+    """Match ``keyword`` at a word start unless a blocker follows it."""
+
+    for match in re.finditer(rf"(?:^|\s){re.escape(keyword)}", text):
+        if not text.startswith(blocked_followers, match.end()):
+            return True
+    return False
 
 def _contains_keyword(
     text: str,
@@ -186,10 +279,21 @@ def _contains_keyword(
         return bool(re.search(rf"(?:^|\s){re.escape(keyword)}(?=\s|$)", text))
     if prefix_only:
         return text.startswith(keyword)
+    blocked_followers = _PREFIX_BLOCKED_WORDS.get(keyword)
+    if blocked_followers is not None:
+        return _contains_blocked_prefix(text, keyword, blocked_followers)
     if keyword.isascii() and keyword.isalnum():
         return bool(re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", text))
     return keyword in text
 
+def _starts_with_keyword(normalized: str, keyword: str) -> bool:
+    """Whether an item starts with ``keyword``, honouring blocked prefixes."""
+
+    blocked_followers = _PREFIX_BLOCKED_WORDS.get(keyword)
+    if blocked_followers is None:
+        return normalized.startswith(keyword)
+    pattern = rf"^{re.escape(keyword)}(?!{'|'.join(map(re.escape, blocked_followers))})"
+    return re.match(pattern, normalized) is not None
 
 def has_supported_item_prefix(text: str) -> bool:
     """Return whether an attached short command has a known item boundary."""
@@ -205,16 +309,14 @@ def has_supported_item_prefix(text: str) -> bool:
             elif keyword.isascii() and keyword.isalnum():
                 if re.match(rf"^{re.escape(keyword)}(?![a-z0-9])", normalized):
                     return True
-            elif normalized.startswith(keyword):
+            elif _starts_with_keyword(normalized, keyword):
                 return True
     return False
-
 
 def _is_leading_expense_context(text: str, keyword: str) -> bool:
     return text.startswith(keyword) or bool(
         re.match(rf"^ค่า\s*{re.escape(keyword)}", text)
     )
-
 
 def classify_item(
     text: str,
@@ -279,10 +381,8 @@ def classify_item(
         best_rule.rule_id,
     )
 
-
 def fallback_category(transaction_type: TransactionType) -> str:
     return "รายรับอื่นๆ" if transaction_type == "income" else "อื่นๆ"
-
 
 def categories(transaction_type: TransactionType) -> tuple[str, ...]:
     """Every category the rules can produce for one type, fallback last."""
@@ -292,7 +392,6 @@ def categories(transaction_type: TransactionType) -> tuple[str, ...]:
     )
     names.pop(fallback_category(transaction_type), None)
     return (*names, fallback_category(transaction_type))
-
 
 __all__ = [
     "CATEGORY_RULES",

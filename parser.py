@@ -336,6 +336,17 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
 
+def _expand_numeric_item_aliases(text: str) -> str:
+    """Rewrite numeric store names before amount detection.
+
+    ``7-11 50`` contains three digit groups, so without this alias the amount
+    guard would reject it as "multiple amounts" instead of recording a 50 baht
+    purchase at the shop.  The alias is lexical only: no amount is inferred.
+    """
+
+    return re.sub(r"(?<!\d)7\s*[-/]\s*11(?!\d)", "เซเว่น", text)
+
+
 def _display_text(text: str) -> str:
     """Collapse whitespace while preserving the user's item capitalization."""
 
@@ -561,8 +572,8 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     if original.startswith("เสนอแนะ"):
         return _parse_feedback(original)
 
-    normalized = _normalize(text)
-    display_text = _display_text(text)
+    normalized = _expand_numeric_item_aliases(_normalize(text))
+    display_text = _expand_numeric_item_aliases(_display_text(text))
     if not normalized:
         return _unresolved("ไม่มีข้อความให้ประมวลผล", ambiguous=False)
 
