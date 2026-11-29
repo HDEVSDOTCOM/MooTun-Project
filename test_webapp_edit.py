@@ -216,7 +216,7 @@ def test_row_deleted_mid_write_is_404(web, monkeypatch, method):
     def stale(*args, **kwargs):
         raise StaleDataError("row vanished")
 
-    monkeypatch.setattr(routes, "update_transaction" if method == "patch" else "delete_transaction_by_id", stale)
+    monkeypatch.setattr(routes, "update_transaction" if method == "patch" else "delete_transaction_with_undo", stale)
     response = (_patch(client, tx_id, BODY) if method == "patch"
                 else client.delete(f"/api/me/transactions/{tx_id}", headers=headers()))
     assert response.status_code == 404 and response.json()["code"] == "NOT_FOUND"

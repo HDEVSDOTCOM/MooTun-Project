@@ -605,6 +605,10 @@ def format_already_deleted() -> str:
     return "รายการนี้ลบไปแล้วครับ"
 
 
+def format_not_deleted() -> str:
+    return "รายการนี้ยังไม่ได้ถูกลบครับ"
+
+
 def format_undo_button_expired() -> str:
     return "เลย 10 นาทีแล้ว หรือมีคำสั่งใหม่มาแทน เลยเอาคืนไม่ได้ครับ"
 

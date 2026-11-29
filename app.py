@@ -11,7 +11,9 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from hashlib import sha256
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -48,6 +50,7 @@ from messages import (
     format_batch_confirmation,
     format_batch_error,
     format_compose_prompt,
+    format_not_deleted,
     format_undo_button_expired,
     format_buddhist_month,
     format_delete_all_cancelled,
@@ -140,6 +143,7 @@ from repository import (
     list_recent_transactions,
     mark_webhook_processed,
     mark_webhook_replied,
+    peek_undo_delete_action,
     purge_expired_records,
     monthly_summary,
     recent_edit_before,
@@ -359,9 +363,10 @@ def _thai_month_label(moment: datetime) -> str:
     return format_buddhist_month(local)
 
 
-# Sent by the Mini App (as the user) after an edit opened from a chat card, so the
-# chat gets a fresh card. Nine digits at most keeps the id inside a 32-bit integer.
+# Sent by the Mini App (as the user) after an edit or delete opened from a chat card, so
+# the chat gets a fresh card. Nine digits at most keeps the id inside a 32-bit integer.
 EDIT_RECEIPT = re.compile(r"แก้รายการ #([1-9][0-9]{0,8}) แล้ว")
+DELETE_RECEIPT = re.compile(r"ลบรายการ #([1-9][0-9]{0,8}) แล้ว")
 
 
 def _edit_receipt_reply(line_user_id: str, transaction_id: int, session: Session) -> str | Reply:
@@ -369,6 +374,30 @@ def _edit_receipt_reply(line_user_id: str, transaction_id: int, session: Session
     if item is None:
         return format_already_deleted()
     return _edited_reply(line_user_id, item, session)
+
+
+def _delete_receipt_reply(
+    line_user_id: str,
+    transaction_id: int,
+    now: datetime,
+    session: Session,
+) -> str | Reply:
+    action = peek_undo_delete_action(line_user_id, transaction_id, now=now, session=session)
+    if action is not None:
+        assert action.snapshot_amount_satang is not None
+        snapshot = SimpleNamespace(
+            id=action.snapshot_transaction_id,
+            transaction_type=action.snapshot_transaction_type,
+            amount=Decimal(action.snapshot_amount_satang) / Decimal(100),
+            category=action.snapshot_category,
+            description=action.snapshot_description,
+            occurred_on=action.snapshot_occurred_on,
+            created_at=action.snapshot_created_at,
+        )
+        return _deleted_reply(line_user_id, snapshot, action.action_id, session)
+    if get_transaction(line_user_id, transaction_id, session=session) is not None:
+        return format_not_deleted()
+    return format_already_deleted()
 
 
 def handle_text_message(
@@ -386,6 +415,11 @@ def handle_text_message(
     receipt = EDIT_RECEIPT.fullmatch(text.strip())
     if receipt is not None:
         return _edit_receipt_reply(line_user_id, int(receipt.group(1)), session)
+    delete_receipt = DELETE_RECEIPT.fullmatch(text.strip())
+    if delete_receipt is not None:
+        return _delete_receipt_reply(
+            line_user_id, int(delete_receipt.group(1)), processing_time, session
+        )
 
     # Export must not touch draft/action reads that can perform expiry cleanup.
     if normalized_text == "ส่งออกข้อมูล":

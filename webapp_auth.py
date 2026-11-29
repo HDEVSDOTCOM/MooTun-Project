@@ -31,15 +31,23 @@ ERROR_MESSAGES = {
     "INVALID_REQUEST": "คำขอไม่ถูกต้อง",
     "NOT_FOUND": "ไม่พบหน้าที่ต้องการ",
     "INVALID_FIELD": "ข้อมูลไม่ถูกต้อง",
+    "CONFLICT": "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง",
 }
 
 
 class WebAppError(Exception):
-    def __init__(self, status_code: int, code: str, field: str | None = None):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        field: str | None = None,
+        message: str | None = None,
+    ):
         self.status_code = status_code
         self.code = code
         # Names the offending input on 422 so the edit form can place its message.
         self.field = field
+        self.message = message
         super().__init__(code)
 
 

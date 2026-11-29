@@ -924,6 +924,42 @@ def get_pending_action(
         )
 
 
+def peek_undo_delete_action(
+    line_user_id: str,
+    transaction_id: int,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> PendingAction | None:
+    """Strictly read-only lookup of a live ``undo_delete`` snapshot for ``transaction_id``."""
+
+    user_id = _validate_user_id(line_user_id)
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+
+    with _session_context(session) as db:
+        action = db.scalar(
+            select(PendingAction).where(
+                PendingAction.line_user_id == user_id,
+                PendingAction.action_type == "undo_delete",
+                PendingAction.snapshot_transaction_id == transaction_id,
+                PendingAction.expires_at > current_time,
+            )
+        )
+        if (
+            action is None
+            or action.snapshot_transaction_id is None
+            or action.snapshot_transaction_type is None
+            or action.snapshot_amount_satang is None
+            or action.snapshot_category is None
+            or action.snapshot_occurred_on is None
+            or action.snapshot_created_at is None
+        ):
+            return None
+        return action
+
+
 def create_pending_action(
     line_user_id: str,
     *,

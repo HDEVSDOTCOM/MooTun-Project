@@ -21,8 +21,10 @@ from sqlalchemy.orm.exc import StaleDataError
 import database
 import media
 from repository import (
+    DeleteOutcome,
+    PendingActionConflictError,
     category_totals,
-    delete_transaction_by_id,
+    delete_transaction_with_undo,
     get_transaction,
     get_savings_goal,
     list_month_transactions,
@@ -388,8 +390,13 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
 def _apply_delete(owner: str, tx_id: int) -> None:
     try:
         with database.session_scope() as session:
-            if not delete_transaction_by_id(owner, tx_id, session=session):
+            result = delete_transaction_with_undo(
+                owner, tx_id, now=utc_now(), session=session
+            )
+            if result.outcome is DeleteOutcome.NOT_FOUND:
                 raise WebAppError(404, "NOT_FOUND")
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
     except StaleDataError:
         raise WebAppError(404, "NOT_FOUND") from None
     except SQLAlchemyError:
@@ -400,12 +407,12 @@ async def _read_body(request: Request) -> bytes:
     # Count while streaming: a chunked request has no Content-Length to check up front.
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
-        raise WebAppError(422, "INVALID_FIELD", "body")
+        raise WebAppError(422, "INVALID_FIELD", "body", "ข้อมูลที่ส่งมามีขนาดใหญ่เกินไป")
     raw = bytearray()
     async for chunk in request.stream():
         raw += chunk
         if len(raw) > MAX_BODY_BYTES:
-            raise WebAppError(422, "INVALID_FIELD", "body")
+            raise WebAppError(422, "INVALID_FIELD", "body", "ข้อมูลที่ส่งมามีขนาดใหญ่เกินไป")
     return bytes(raw)
 
 
@@ -428,15 +435,20 @@ def category_list(owner: Owner):
 
 
 def register_webapp(app: FastAPI) -> None:
-    def error_response(status_code: int, code: str, field: str | None = None) -> JSONResponse:
-        content = {"code": code, "message": ERROR_MESSAGES[code]}
+    def error_response(
+        status_code: int,
+        code: str,
+        field: str | None = None,
+        message: str | None = None,
+    ) -> JSONResponse:
+        content = {"code": code, "message": message if message is not None else ERROR_MESSAGES[code]}
         if field is not None:
             content["field"] = field
         return JSONResponse(status_code=status_code, content=content)
 
     @app.exception_handler(WebAppError)
     async def web_error(request: Request, exc: WebAppError):
-        return error_response(exc.status_code, exc.code, exc.field)
+        return error_response(exc.status_code, exc.code, exc.field, exc.message)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
