@@ -19,6 +19,7 @@ from messages import (
     format_delete_all_expired,
     format_delete_all_no_data,
     format_delete_not_confirmed_yet,
+    format_invalid_followup,
     format_pending_conflict,
     format_pending_transaction_prompt,
     format_undo_expired,
@@ -82,6 +83,18 @@ def _post_text(
 
 def _row_state(item):
     return tuple(getattr(item, column.name) for column in item.__table__.columns)
+
+
+def _capture_payloads(monkeypatch, payloads: list[list[dict]]) -> None:
+    """Record full LINE payloads (including quickReply) while keeping the reply log."""
+
+    original = app_module.reply_messages
+
+    async def send(reply_token: str, payload: list[dict], token: str) -> None:
+        payloads.append(payload)
+        await original(reply_token, payload, token)
+
+    monkeypatch.setattr(app_module, "reply_messages", send)
 
 
 @pytest.fixture()
@@ -321,6 +334,108 @@ def test_amount_then_direction_uses_fallback_transaction_data(webhook_client):
         assert item.amount_satang == 50000
         assert item.category == "อื่นๆ"
         assert item.description == "ไม่ระบุรายการ"
+
+
+def test_unknown_item_with_amount_asks_direction_and_saves_nothing(
+    webhook_client, monkeypatch
+):
+    client, engine, replies = webhook_client
+    payloads: list[list[dict]] = []
+    _capture_payloads(monkeypatch, payloads)
+
+    assert (
+        _post_text(client, "evt-gift-prompt", "U-alice", "ของขวัญเพื่อน 200").status_code
+        == 200
+    )
+
+    expected = format_pending_transaction_prompt(
+        amount=200, description="ของขวัญเพื่อน"
+    )
+    assert replies[-1][1] == expected
+    assert "ของขวัญเพื่อน" in expected
+    assert "200" in expected
+    quick = payloads[-1][-1]["quickReply"]["items"]
+    assert [item["action"]["text"] for item in quick] == ["รายจ่าย", "รายรับ"]
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count(Transaction.id))) == 0
+        pending = session.get(PendingTransaction, "U-alice")
+        assert pending is not None
+        assert pending.transaction_type is None
+        assert pending.amount_satang == 20000
+        assert pending.description == "ของขวัญเพื่อน"
+        assert pending.occurred_on == date(2026, 9, 14)
+
+
+def test_gift_pending_then_expense_reply_saves_full_transaction(webhook_client):
+    client, engine, replies = webhook_client
+    assert (
+        _post_text(client, "evt-gift-ask", "U-alice", "ของขวัญเพื่อน 200").status_code
+        == 200
+    )
+
+    assert (
+        _post_text(client, "evt-gift-expense", "U-alice", "รายจ่าย").status_code == 200
+    )
+
+    with Session(engine) as session:
+        items = list(session.scalars(select(Transaction)))
+        assert [
+            (
+                item.transaction_type,
+                item.amount_satang,
+                item.category,
+                item.description,
+            )
+            for item in items
+        ] == [("expense", 20000, "อื่นๆ", "ของขวัญเพื่อน")]
+        assert session.get(PendingTransaction, "U-alice") is None
+    assert "จดแล้ว! รายจ่าย 200 บาท" in replies[-1][1]
+    assert "ของขวัญเพื่อน" in replies[-1][1]
+
+
+def test_gift_pending_then_income_reply_saves_full_transaction(webhook_client):
+    client, engine, replies = webhook_client
+    assert (
+        _post_text(client, "evt-gift-ask-in", "U-alice", "ของขวัญเพื่อน 200").status_code
+        == 200
+    )
+
+    assert _post_text(client, "evt-gift-income", "U-alice", "รายรับ").status_code == 200
+
+    with Session(engine) as session:
+        items = list(session.scalars(select(Transaction)))
+        assert [
+            (
+                item.transaction_type,
+                item.amount_satang,
+                item.category,
+                item.description,
+            )
+            for item in items
+        ] == [("income", 20000, "รายรับอื่นๆ", "ของขวัญเพื่อน")]
+        assert session.get(PendingTransaction, "U-alice") is None
+    assert "จดแล้ว! รายรับ 200 บาท" in replies[-1][1]
+    assert "ของขวัญเพื่อน" in replies[-1][1]
+
+
+def test_unclear_direction_reply_keeps_gift_pending_without_saving(webhook_client):
+    client, engine, replies = webhook_client
+    assert (
+        _post_text(client, "evt-gift-open", "U-alice", "ของขวัญเพื่อน 200").status_code
+        == 200
+    )
+
+    assert _post_text(client, "evt-gift-unclear", "U-alice", "อะไรนะ").status_code == 200
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count(Transaction.id))) == 0
+        pending = session.get(PendingTransaction, "U-alice")
+        assert pending is not None
+        assert pending.transaction_type is None
+        assert pending.amount_satang == 20000
+        assert pending.description == "ของขวัญเพื่อน"
+    assert replies[-1][1] == format_invalid_followup()
 
 
 def test_edit_latest_replaces_only_saved_transaction(webhook_client):
