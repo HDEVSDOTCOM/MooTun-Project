@@ -34,7 +34,8 @@ vi.mock("../liff", () => ({
   sendToChat: (text: string) => state.chat(text),
 }));
 
-const { EditSheet, bangkokToday, rememberedEdit } = await import("../components/EditSheet");
+const { EditSheet, bangkokToday, deleteReceipt, rememberedEdit } = await import("../components/EditSheet");
+const { AddSheet } = await import("../components/AddSheet");
 
 function hidden(value: boolean) {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
@@ -45,6 +46,13 @@ function renderSheet(fromChat = false) {
   const onChanged = vi.fn();
   render(<EditSheet id={7} fromChat={fromChat} onClose={onClose} onChanged={onChanged} />);
   return { onClose, onChanged };
+}
+
+function renderAddSheet() {
+  const onClose = vi.fn();
+  const onSaved = vi.fn();
+  render(<AddSheet onClose={onClose} onSaved={onSaved} />);
+  return { onClose, onSaved };
 }
 
 function options(): string[] {
@@ -87,16 +95,16 @@ describe("EditSheet", () => {
     expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("อาหารเก่า");
   });
 
-  it("saves the exact body and returns to the chat when opened from a card", async () => {
+  it("normalizes grouped and Thai-digit amounts before sending and returns to chat", async () => {
     vi.useFakeTimers();
     const { onClose, onChanged } = renderSheet(true);
-    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: " 75.5 " } });
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: " ๑,๒๐๐.๕๐ " } });
     fireEvent.change(screen.getByLabelText("รายละเอียด"), { target: { value: "  " } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
     expect(state.send).toHaveBeenCalledWith("PATCH", "/api/me/transactions/7", "tok", {
-      transaction_type: "expense", amount_baht: "75.5", category: "อาหารเก่า", description: null,
+      transaction_type: "expense", amount_baht: "1200.50", category: "อาหารเก่า", description: null,
       occurred_on: "2026-01-03",
     });
     expect(screen.getByRole("status").textContent).toContain("บันทึกแล้ว");
@@ -106,6 +114,18 @@ describe("EditSheet", () => {
     expect(state.close).toHaveBeenCalledOnce();
     expect(onChanged).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("blocks invalid amounts on the client with a specific Thai message without calling the API", async () => {
+    renderSheet();
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "12,34" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    expect(state.send).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("คั่นหลักพันด้วยลูกน้ำไม่ถูกต้อง เช่น 1,200.50");
+    expect(screen.getByLabelText("จำนวนเงิน").getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("12,34");
   });
 
   it("still returns to the chat when the chat message cannot be sent", async () => {
@@ -119,17 +139,41 @@ describe("EditSheet", () => {
     expect(state.close).toHaveBeenCalledOnce();
   });
 
-  it("sends nothing to the chat after a delete", async () => {
+  it("sends the delete receipt to chat before closing when opened from a card", async () => {
     vi.useFakeTimers();
-    renderSheet(true);
+    const { onClose, onChanged } = renderSheet(true);
     fireEvent.click(screen.getByRole("button", { name: "ลบรายการนี้" }));
     act(() => vi.advanceTimersByTime(500));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
     });
+    expect(screen.getByRole("status").textContent).toContain("ลบแล้ว");
+    expect(screen.getByRole("status").textContent).not.toContain("เลิกทำ");
     await act(async () => vi.advanceTimersByTime(800));
-    expect(state.chat).not.toHaveBeenCalled();
+    expect(state.chat).toHaveBeenCalledWith(deleteReceipt(7));
+    expect(state.chat).toHaveBeenCalledWith("ลบรายการ #7 แล้ว");
+    expect(state.chat.mock.invocationCallOrder[0]).toBeLessThan(state.close.mock.invocationCallOrder[0]);
     expect(state.close).toHaveBeenCalledOnce();
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("shows a short undo-via-chat notice when deleting from the Mini App list", async () => {
+    vi.useFakeTimers();
+    const { onClose, onChanged } = renderSheet(false);
+    fireEvent.click(screen.getByRole("button", { name: "ลบรายการนี้" }));
+    act(() => vi.advanceTimersByTime(500));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
+    });
+    expect(screen.getByRole("status").textContent).toContain("ลบแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("เลิกทำ");
+    expect(screen.getByRole("status").textContent).toContain("10 นาที");
+    await act(async () => vi.advanceTimersByTime(1600));
+    expect(state.chat).not.toHaveBeenCalled();
+    expect(state.close).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("shows the date in Thai while keeping the native picker", () => {
@@ -195,16 +239,29 @@ describe("EditSheet", () => {
     expect(screen.getByText("รายการนี้ถูกลบไปแล้ว")).toBeTruthy();
   });
 
-  it("points at the field a 422 names and keeps the input", async () => {
-    state.send = vi.fn(async () => { throw new ApiError(422, "INVALID_FIELD", "amount_baht"); });
+  it("shows the server message under the rejected field and keeps the input", async () => {
+    state.send = vi.fn(async () => {
+      throw new ApiError(422, "INVALID_FIELD", "occurred_on", "เลือกวันที่ในอนาคตไม่ได้");
+    });
     renderSheet();
-    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("วันที่"), { target: { value: "2026-01-04" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    expect(screen.getByRole("alert").textContent).toBe("ตรวจช่องนี้อีกครั้ง");
-    expect(screen.getByLabelText("จำนวนเงิน").getAttribute("aria-invalid")).toBe("true");
-    expect((screen.getByLabelText("จำนวนเงิน") as HTMLInputElement).value).toBe("0");
+    expect(screen.getByRole("alert").textContent).toBe("เลือกวันที่ในอนาคตไม่ได้");
+    expect(screen.getByLabelText("วันที่").getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByLabelText("วันที่") as HTMLInputElement).value).toBe("2026-01-04");
+  });
+
+  it("shows a retry message on 409 CONFLICT", async () => {
+    state.send = vi.fn(async () => {
+      throw new ApiError(409, "CONFLICT", undefined, "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง");
+    });
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    expect(screen.getByRole("alert").textContent).toContain("มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง");
   });
 
   it("sends a 401 to the login flow", async () => {
@@ -222,13 +279,15 @@ describe("EditSheet", () => {
 });
 
 describe("EditSheet review follow-ups", () => {
-  it("names a rejected type", async () => {
-    state.send = vi.fn(async () => { throw new ApiError(422, "INVALID_FIELD", "transaction_type"); });
+  it("names a rejected type with the server message", async () => {
+    state.send = vi.fn(async () => {
+      throw new ApiError(422, "INVALID_FIELD", "transaction_type", "กรุณาเลือกประเภทรายการเป็นรายจ่ายหรือรายรับ");
+    });
     renderSheet();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    expect(screen.getByRole("alert").textContent).toBe("ตรวจช่องนี้อีกครั้ง");
+    expect(screen.getByRole("alert").textContent).toBe("กรุณาเลือกประเภทรายการเป็นรายจ่ายหรือรายรับ");
   });
 
   it("keeps focus inside the sheet and gives it back on close", () => {
@@ -315,5 +374,124 @@ describe("EditSheet review follow-ups", () => {
     renderSheet();
     expect(options()).toEqual(["อาหาร", "เดินทาง", "อื่นๆ"]);
     expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("อื่นๆ");
+  });
+});
+
+describe("AddSheet", () => {
+  it("defaults to expense, first category, and Bangkok today, and submits normalized values", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-03T18:30:00Z")); // 2026-01-04 in Asia/Bangkok
+    const created: TransactionItem = {
+      id: 99, transaction_type: "expense", amount_baht: "1200.50", category: "อาหาร",
+      description: "ข้าว", occurred_on: "2026-01-04", created_at: "2026-01-04T01:30:00+07:00",
+    };
+    state.send = vi.fn(async () => created);
+    const { onClose, onSaved } = renderAddSheet();
+
+    expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "รายจ่าย" }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("อาหาร");
+    expect((screen.getByLabelText("วันที่") as HTMLInputElement).value).toBe("2026-01-04");
+
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "1,200.50" } });
+    fireEvent.change(screen.getByLabelText("รายละเอียด"), { target: { value: " ข้าว " } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+
+    expect(state.send).toHaveBeenCalledOnce();
+    const [method, path, token, body] = state.send.mock.calls[0];
+    expect(method).toBe("POST");
+    expect(path).toBe("/api/me/transactions");
+    expect(token).toBe("tok");
+    expect(body).toMatchObject({
+      transaction_type: "expense",
+      amount_baht: "1200.50",
+      category: "อาหาร",
+      description: "ข้าว",
+      occurred_on: "2026-01-04",
+    });
+    expect((body as { request_id: string }).request_id).toMatch(/^[0-9a-f]{32}$/);
+
+    expect(screen.getByRole("status").textContent).toContain("บันทึกแล้ว");
+    await act(async () => vi.advanceTimersByTime(800));
+    expect(onSaved).toHaveBeenCalledWith(created);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("reuses request_id when retrying identical values and generates a new one after editing", async () => {
+    state.send = vi.fn()
+      .mockRejectedValueOnce(new ApiError(503, "DATA_UNAVAILABLE"))
+      .mockRejectedValueOnce(new ApiError(409, "CONFLICT"))
+      .mockResolvedValueOnce(ITEM);
+    renderAddSheet();
+
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "50" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    const firstId = (state.send.mock.calls[0][3] as { request_id: string }).request_id;
+
+    // Retry with identical values -> same request_id
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    const retryId = (state.send.mock.calls[1][3] as { request_id: string }).request_id;
+    expect(retryId).toBe(firstId);
+    expect(screen.getByRole("alert").textContent).toContain("มีคำสั่งอื่นทำงานพร้อมกัน");
+
+    // Change a value -> new request_id
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "60" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    const changedId = (state.send.mock.calls[2][3] as { request_id: string }).request_id;
+    expect(changedId).toMatch(/^[0-9a-f]{32}$/);
+    expect(changedId).not.toBe(firstId);
+  });
+
+  it("prevents double submit while a POST is in flight", async () => {
+    let release!: (value: TransactionItem) => void;
+    state.send = vi.fn(() => new Promise<TransactionItem>((resolve) => { release = resolve; }));
+    renderAddSheet();
+
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "50" } });
+    const form = screen.getByRole("button", { name: "บันทึก" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(state.send).toHaveBeenCalledOnce();
+    expect((screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => {
+      release(ITEM);
+    });
+  });
+
+  it("blocks invalid amount on client and supports switching to income categories", async () => {
+    renderAddSheet();
+    fireEvent.click(screen.getByRole("radio", { name: "รายรับ" }));
+    expect(options()).toEqual(["เงินเดือน", "รายรับอื่นๆ"]);
+    expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("เงินเดือน");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    expect(state.send).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("กรุณากรอกจำนวนเงิน");
+  });
+
+  it("keeps focus trapped inside the dialog and returns focus on close", () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const view = render(<AddSheet onClose={() => {}} onSaved={() => {}} />);
+    const dialog = screen.getByRole("dialog");
+    expect(document.activeElement?.tagName).toBe("H2");
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input, select"));
+    expect(document.activeElement).toBe(focusable[focusable.length - 1]);
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 });

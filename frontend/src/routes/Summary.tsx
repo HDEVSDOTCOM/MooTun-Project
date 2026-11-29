@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import type { CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import { Card, CardTitle, Empty, InlineError, Skeleton } from "../components/ui";
@@ -6,7 +7,16 @@ import { baht, isNegative, monthLabel, monthParam, percentWidth } from "../money
 import { useMe, useSession } from "../session";
 
 export function Summary() {
-  const { summary, summaryError, reload } = useSession();
+  const { summary, summaryError, reload, refreshSummary } = useSession();
+  const refreshed = useRef(false);
+
+  // Keep totals fresh when returning from tabs that may have written transactions.
+  useEffect(() => {
+    if (refreshed.current) return;
+    refreshed.current = true;
+    refreshSummary?.();
+  }, [refreshSummary]);
+
   return (
     <div className="space-y-4">
       {summary ? <Totals data={summary} /> : summaryError && <InlineError onRetry={reload} />}

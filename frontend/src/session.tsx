@@ -17,6 +17,7 @@ export interface SessionState {
 
 interface Session extends SessionState {
   reload: () => void;
+  refreshSummary: () => void;
   login: () => void;
   requireAuth: () => void;
 }
@@ -92,6 +93,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [invalidate, requireAuth]);
 
+  const refreshSummary = useCallback(() => {
+    const active = controller.current;
+    if (!active || active.signal.aborted) return;
+    const token = state.token;
+    if (!token) return;
+    getMe<Summary>("/api/me/summary", token, active.signal).then(
+      (summary) => {
+        if (controller.current !== active || active.signal.aborted) return;
+        setState((current) => (current.phase === "ready" ? { ...current, summary, summaryError: null } : current));
+      },
+      (error: unknown) => {
+        if (controller.current !== active || active.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) {
+          requireAuth();
+          return;
+        }
+        const summaryError = error instanceof ApiError ? error : new ApiError(0, "DATA_UNAVAILABLE");
+        setState((current) => (current.phase === "ready" ? { ...current, summaryError } : current));
+      },
+    );
+  }, [state.token, requireAuth]);
+
   const login = useCallback(() => {
     invalidate("auth", MESSAGES.auth, true);
     try {
@@ -120,7 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [load, invalidate]);
 
   return (
-    <SessionContext.Provider value={{ ...state, reload: () => void load(), login, requireAuth }}>
+    <SessionContext.Provider value={{ ...state, reload: () => void load(), refreshSummary, login, requireAuth }}>
       {children}
     </SessionContext.Provider>
   );

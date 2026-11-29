@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +7,34 @@ import type { TransactionItem } from "../api";
 const state = vi.hoisted(() => ({
   resource: { data: null as unknown, error: null as unknown, loading: false, retry: () => {} },
   paths: [] as (string | null)[],
+  refreshSummary: vi.fn(),
+  categories: null as unknown,
+  send: vi.fn(),
 }));
 
 vi.mock("../session", () => ({
-  useSession: () => ({ summary: { year_ce: 2026, year_be: 2569, month: 1 }, token: "tok", requireAuth: () => {} }),
+  useSession: () => ({
+    summary: {
+      year_ce: 2026,
+      year_be: 2569,
+      month: 1,
+      income_baht: "1000.00",
+      expense_baht: "50.00",
+      balance_baht: "950.00",
+      transaction_count: 2,
+      as_of: "2026-01-03T12:00:00+07:00",
+    },
+    summaryError: null,
+    reload: () => {},
+    refreshSummary: state.refreshSummary,
+    token: "tok",
+    requireAuth: () => {},
+  }),
   useMe: (path: string | null) => {
     state.paths.push(path);
+    if (path === "/api/me/categories" && state.categories) {
+      return { data: state.categories, error: null, loading: false, retry: () => {} };
+    }
     // The edit sheet's own reads stay loading here; edit.test.tsx covers the sheet.
     if (path && /^\/api\/me\/(categories|transactions\/[0-9]+)$/.test(path)) {
       return { data: null, error: null, loading: true, retry: () => {} };
@@ -21,7 +43,13 @@ vi.mock("../session", () => ({
   },
 }));
 
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
+  sendMe: (...args: unknown[]) => state.send(...args),
+}));
+
 const { Transactions, groupByDay } = await import("../routes/Transactions");
+const { Summary } = await import("../routes/Summary");
 const { Savings } = await import("../routes/Savings");
 const { Settings } = await import("../routes/Settings");
 const { rememberedEdit } = await import("../components/EditSheet");
@@ -39,7 +67,11 @@ function renderAt(ui: ReactNode, path = "/transactions") {
 afterEach(() => {
   cleanup();
   rememberedEdit.forget();
+  vi.useRealTimers();
   state.paths = [];
+  state.categories = null;
+  state.refreshSummary.mockReset();
+  state.send.mockReset();
   state.resource = { data: null, error: null, loading: false, retry: () => {} };
 });
 
@@ -120,6 +152,38 @@ describe("Transactions edit entry", () => {
     renderAt(<Transactions />);
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(state.paths).toContain(`/api/me/transactions/${row.id}`);
+  });
+
+  it("opens AddSheet from '+ เพิ่มรายการ', refreshes list and summary after save, and shows updated empty hint", async () => {
+    vi.useFakeTimers();
+    const retry = vi.fn();
+    state.resource = { data: { items: [], truncated: false, limit: 500 }, error: null, loading: false, retry };
+    state.categories = { expense: ["อาหาร", "อื่นๆ"], income: ["เงินเดือน"] };
+    state.send = vi.fn(async () => item("2026-01-03", "80.00"));
+    renderAt(<Transactions />);
+
+    expect(screen.getByText(/กด “\+ เพิ่มรายการ” ด้านบน/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ เพิ่มรายการ" }));
+    expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "80" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    });
+    await act(async () => vi.advanceTimersByTime(800));
+
+    expect(retry).toHaveBeenCalledOnce();
+    expect(state.refreshSummary).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Summary", () => {
+  it("refreshes summary totals when mounted so totals are never stale after writes", () => {
+    state.resource.data = { items: [] };
+    renderAt(<Summary />, "/summary");
+    expect(state.refreshSummary).toHaveBeenCalledOnce();
+    expect(screen.getByText("฿950.00")).toBeTruthy();
   });
 });
 

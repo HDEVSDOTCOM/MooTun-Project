@@ -5,10 +5,16 @@ export type ErrorCode =
   | "WEBAPP_UNAVAILABLE"
   | "INVALID_REQUEST"
   | "NOT_FOUND"
-  | "INVALID_FIELD";
+  | "INVALID_FIELD"
+  | "CONFLICT";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: ErrorCode, readonly field?: string) {
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode,
+    readonly field?: string,
+    readonly detail?: string,
+  ) {
     super(code);
   }
 }
@@ -94,7 +100,7 @@ export interface CategoryTotals {
 
 const KNOWN: ReadonlySet<string> = new Set([
   "UNAUTHORIZED", "AUTH_UNAVAILABLE", "DATA_UNAVAILABLE", "WEBAPP_UNAVAILABLE", "INVALID_REQUEST",
-  "NOT_FOUND", "INVALID_FIELD",
+  "NOT_FOUND", "INVALID_FIELD", "CONFLICT",
 ]);
 
 export interface Categories {
@@ -110,6 +116,67 @@ export interface EditBody {
   occurred_on: string;
 }
 
+export interface AddTransactionBody extends EditBody {
+  request_id: string;
+}
+
+export interface SavingsGoalBody {
+  title: string;
+  target_baht: string;
+  deadline: string | null;
+}
+
+export interface SavingsProgressBody {
+  request_id: string;
+  amount_baht: string;
+}
+
+export interface FeedbackBody {
+  request_id: string;
+  rating: number;
+  comment: string | null;
+}
+
+export interface EmptyBody {}
+
+export interface ExportResponse {
+  url: string;
+}
+
+export interface DeleteAllStartResponse {
+  action_id: string;
+  version: number;
+  transaction_count: number;
+  expires_at: string;
+}
+
+export interface DeleteAllActionBody {
+  action_id: string;
+  version: number;
+}
+
+export type WriteBody =
+  | EditBody
+  | AddTransactionBody
+  | SavingsGoalBody
+  | SavingsProgressBody
+  | FeedbackBody
+  | EmptyBody
+  | DeleteAllActionBody;
+
+export type WriteMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
+// 32 lowercase hex chars from Web Crypto for idempotent POST retries.
+export function createRequestId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
 async function readBody(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -119,12 +186,14 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 function toError(response: Response, body: unknown): ApiError {
-  const { code, field } = (body ?? {}) as { code?: unknown; field?: unknown };
+  const { code, field, message } = (body ?? {}) as { code?: unknown; field?: unknown; message?: unknown };
   const known = typeof code === "string" && KNOWN.has(code) ? (code as ErrorCode) : null;
+  const detail = typeof message === "string" && message.trim() ? message : undefined;
   return new ApiError(
     response.status,
     known ?? (response.status === 401 ? "UNAUTHORIZED" : "DATA_UNAVAILABLE"),
     typeof field === "string" ? field : undefined,
+    detail,
   );
 }
 
@@ -142,19 +211,20 @@ export async function getMe<T>(path: string, token: string, signal: AbortSignal)
   return body as T;
 }
 
-// The edit form's only writes. Same bearer-only transport as reads; 204 resolves to null.
-export async function sendMe(
-  method: "PATCH" | "DELETE",
+// Bearer-only JSON writes matching getMe transport guarantees; 204 resolves to null.
+export async function sendMe<T = TransactionItem>(
+  method: WriteMethod,
   path: string,
   token: string,
-  body?: EditBody,
-): Promise<TransactionItem | null> {
+  body?: WriteBody,
+): Promise<T | null> {
+  const hasBody = body !== undefined;
   const response = await fetch(path, {
     method,
-    headers: body
+    headers: hasBody
       ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
       : { Authorization: `Bearer ${token}` },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(hasBody ? { body: JSON.stringify(body) } : {}),
     cache: "no-store",
     credentials: "omit",
   });
@@ -162,5 +232,5 @@ export async function sendMe(
   const parsed = await readBody(response);
   if (!response.ok) throw toError(response, parsed);
   if (parsed === null) throw new ApiError(response.status, "DATA_UNAVAILABLE");
-  return parsed as TransactionItem;
+  return parsed as T;
 }

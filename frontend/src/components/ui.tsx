@@ -21,10 +21,10 @@ export function Skeleton({ className = "" }: { className?: string }) {
   return <div aria-hidden="true" className={`animate-pulse rounded-xl bg-brand-soft/70 ${className}`} />;
 }
 
-export function InlineError({ onRetry }: { onRetry?: () => void }) {
+export function InlineError({ onRetry, message }: { onRetry?: () => void; message?: string }) {
   return (
     <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-expense-soft/60 p-3 text-sm">
-      <span>ข้อมูลไม่พร้อมใช้งานชั่วคราว กรุณาลองอีกครั้ง</span>
+      <span>{message ?? "ข้อมูลไม่พร้อมใช้งานชั่วคราว กรุณาลองอีกครั้ง"}</span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="min-h-11 shrink-0 rounded-xl px-3 font-medium text-brand">
           ลองอีกครั้ง
