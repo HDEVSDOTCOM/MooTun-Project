@@ -29,11 +29,15 @@ from models import (
     ExportToken,
     PendingAction,
     PendingTransaction,
+    ProblemReport,
     ProcessedWebhookEvent,
     SavingsGoal,
     Transaction,
     UserFeedback,
 )
+
+PROBLEM_REPORT_MAX_CHARS = 1000
+PROBLEM_REPORT_LIST_LIMIT = 100
 
 
 MoneyInput = Decimal | int | str
@@ -122,6 +126,7 @@ class UserDataSummary:
     has_pending_action: bool
     has_live_export_token: bool
     has_feedback: bool
+    has_problem_reports: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -132,6 +137,7 @@ class UserDataSummary:
             or self.has_pending_action
             or self.has_live_export_token
             or self.has_feedback
+            or self.has_problem_reports
         )
 
 
@@ -255,6 +261,91 @@ def add_user_feedback(
         db.add(feedback)
         db.flush()
         return feedback
+
+
+def add_problem_report(
+    line_user_id: str,
+    body: str,
+    *,
+    expected_action_id: str | None = None,
+    expected_version: int | None = None,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> ProblemReport:
+    """Append a problem report, atomically invalidating an observed delete-all.
+
+    Mirrors ``add_user_feedback``: the body is validated (stripped, 1-1000
+    code points, never truncated) before any action mutation; an observed
+    ACTIVE delete-all confirmation must carry its exact identity and version
+    and is consumed with OCC guards; a zero-row result raises
+    ``PendingActionConflictError`` and nothing is inserted.  Pending drafts and
+    other actions are never read or touched.  The caller's outer transaction
+    owns both the invalidation and the insertion.
+    """
+
+    user_id = _validate_user_id(line_user_id)
+    if not isinstance(body, str):
+        raise ValueError("body must be a string")
+    body_value = body.strip()
+    if not body_value:
+        raise ValueError("body is required")
+    if len(body_value) > PROBLEM_REPORT_MAX_CHARS:
+        raise ValueError("body cannot exceed 1000 characters")
+    if (expected_action_id is None) != (expected_version is None):
+        raise ValueError("expected_action_id and expected_version must be supplied together")
+    current_time = now or datetime.now(timezone.utc)
+    current_time = (
+        current_time.replace(tzinfo=timezone.utc)
+        if current_time.tzinfo is None
+        else current_time.astimezone(timezone.utc)
+    )
+    with _session_context(session) as db:
+        if expected_action_id is not None:
+            consumed = db.execute(
+                delete(PendingAction)
+                .where(
+                    PendingAction.line_user_id == user_id,
+                    PendingAction.action_id == expected_action_id,
+                    PendingAction.version == expected_version,
+                    PendingAction.action_type.in_(DELETE_ALL_ACTION_TYPES),
+                    PendingAction.expires_at > current_time,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if consumed.rowcount == 0:
+                raise PendingActionConflictError(
+                    "pending action changed during problem report insertion"
+                )
+        report = ProblemReport(
+            line_user_id=user_id,
+            body=body_value,
+            created_at=current_time,
+        )
+        db.add(report)
+        db.flush()
+        return report
+
+
+def list_problem_reports(
+    line_user_id: str,
+    *,
+    limit: int = PROBLEM_REPORT_LIST_LIMIT,
+    session: Session | None = None,
+) -> list[ProblemReport]:
+    """Developer inspection: one exact user's reports, newest first, bounded."""
+
+    user_id = _validate_user_id(line_user_id)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be an integer from 1 to 1000")
+    with _session_context(session) as db:
+        return list(
+            db.scalars(
+                select(ProblemReport)
+                .where(ProblemReport.line_user_id == user_id)
+                .order_by(ProblemReport.created_at.desc(), ProblemReport.id.desc())
+                .limit(limit)
+            )
+        )
 
 
 def create_export_token(
@@ -1380,7 +1471,14 @@ def execute_delete_all(
             raise PendingActionConflictError(
                 "pending action changed during delete-all"
             )
-        for model in (PendingTransaction, SavingsGoal, Transaction, ExportToken, UserFeedback):
+        for model in (
+            PendingTransaction,
+            SavingsGoal,
+            Transaction,
+            ExportToken,
+            UserFeedback,
+            ProblemReport,
+        ):
             db.execute(
                 delete(model)
                 .where(model.line_user_id == user_id)
@@ -1430,6 +1528,11 @@ def get_user_data_summary(
         has_feedback = db.scalar(
             select(UserFeedback.id).where(UserFeedback.line_user_id == user_id).limit(1)
         ) is not None
+        has_problem_reports = db.scalar(
+            select(ProblemReport.id)
+            .where(ProblemReport.line_user_id == user_id)
+            .limit(1)
+        ) is not None
     return UserDataSummary(
         transaction_count=transaction_count,
         has_savings_goal=has_goal,
@@ -1437,6 +1540,7 @@ def get_user_data_summary(
         has_pending_action=has_action,
         has_live_export_token=has_live_export_token,
         has_feedback=has_feedback,
+        has_problem_reports=has_problem_reports,
     )
 
 

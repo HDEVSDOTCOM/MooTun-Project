@@ -39,6 +39,7 @@ class CommandKind(str, Enum):
     DELETE_ALL = "delete_all"
     EXPORT = "export"
     FEEDBACK = "feedback"
+    PROBLEM_REPORT = "problem_report"
     ONBOARDING = "onboarding"
     EDIT_LATEST = "edit_latest"
     SET_SAVINGS_GOAL = "set_savings_goal"
@@ -132,6 +133,24 @@ class InvalidFeedbackCommand:
 
 
 @dataclass(frozen=True)
+class ProblemReportCommand:
+    kind: CommandKind
+    body: str
+
+
+class ProblemReportError(str, Enum):
+    INSTRUCTION = "instruction"
+    TOO_LONG = "too_long"
+
+
+@dataclass(frozen=True)
+class InvalidProblemReportCommand:
+    """Recognized problem-report intent, never evidence for a financial follow-up."""
+
+    error: ProblemReportError
+
+
+@dataclass(frozen=True)
 class IncompleteCommand:
     transaction_type: TransactionType | None
     amount: Decimal | None
@@ -164,6 +183,8 @@ ParsedCommand: TypeAlias = (
     | UnresolvedCommand
     | FeedbackCommand
     | InvalidFeedbackCommand
+    | ProblemReportCommand
+    | InvalidProblemReportCommand
     | InvalidOnboardingCommand
 )
 
@@ -234,6 +255,8 @@ _NON_ITEM_PREFIXES = (
 # or "แก้ข้าว 60" are never reinterpreted as edits. "แก้ไข " is matched first.
 _EDIT_PREFIX_PATTERN = re.compile(r"^(แก้ไข|แก้)\s+")
 _FEEDBACK_PATTERN = re.compile(r"เสนอแนะ(?:\s+(\S+))?(?:\s+([\s\S]*))?")
+PROBLEM_REPORT_KEYWORD = "แจ้งปัญหา"
+PROBLEM_REPORT_MAX_CHARS = 1000
 
 
 def _local_date(now: datetime | date | None) -> date:
@@ -628,6 +651,33 @@ def _parse_feedback(text: str) -> FeedbackCommand | InvalidFeedbackCommand:
     return FeedbackCommand(CommandKind.FEEDBACK, int(rating_token), comment or None)
 
 
+def parse_problem_report(
+    text: str,
+) -> ProblemReportCommand | InvalidProblemReportCommand | None:
+    """Recognize ``แจ้งปัญหา <ข้อความ>``; ``None`` when the intent is absent.
+
+    The whole leading prefix is reserved: a missing whitespace separator
+    (``แจ้งปัญหาใหม่``, ``แจ้งปัญหา50``) or an empty body returns the
+    instruction result, never falling through to financial parsing.  The body
+    keeps its internal whitespace and is measured with ``len()`` after the
+    surrounding whitespace is stripped; over-limit bodies are rejected, never
+    truncated.  The keyword in the middle of a message is not a trigger.
+    """
+
+    original = text.strip()
+    if not original.startswith(PROBLEM_REPORT_KEYWORD):
+        return None
+    remainder = original[len(PROBLEM_REPORT_KEYWORD) :]
+    if not remainder or not remainder[0].isspace():
+        return InvalidProblemReportCommand(ProblemReportError.INSTRUCTION)
+    body = remainder.strip()
+    if not body:
+        return InvalidProblemReportCommand(ProblemReportError.INSTRUCTION)
+    if len(body) > PROBLEM_REPORT_MAX_CHARS:
+        return InvalidProblemReportCommand(ProblemReportError.TOO_LONG)
+    return ProblemReportCommand(CommandKind.PROBLEM_REPORT, body)
+
+
 def _parse_command_core(text: str, now: datetime | date | None = None) -> ParsedCommand:
     """Parse one Thai chat message into a typed command.
 
@@ -644,6 +694,9 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     # Even malformed syntax under this exact intent must not become a transaction.
     if original.startswith("เสนอแนะ"):
         return _parse_feedback(original)
+    report = parse_problem_report(original)
+    if report is not None:
+        return report
 
     normalized = _expand_numeric_item_aliases(_normalize(text))
     display_text = _expand_numeric_item_aliases(_display_text(text))
@@ -860,6 +913,7 @@ def parse_followup(
         (
             SimpleCommand, SavingsGoalCommand, SavingsProgressCommand, EditLatestCommand,
             PartialEditLatestCommand, FeedbackCommand, InvalidFeedbackCommand,
+            ProblemReportCommand, InvalidProblemReportCommand,
             InvalidOnboardingCommand,
         ),
     ):
@@ -960,6 +1014,8 @@ def _starts_with_legacy_prefix(text: str) -> bool:
     if _EDIT_PREFIX_PATTERN.match(text) is not None or text in ("แก้", "แก้ไข"):
         return True
     if text.startswith("เสนอแนะ"):
+        return True
+    if parse_problem_report(text) is not None:
         return True
     return parse_onboarding(text) is not None
 
@@ -1103,8 +1159,12 @@ __all__ = [
     "IncompleteCommand",
     "InvalidFeedbackCommand",
     "InvalidOnboardingCommand",
+    "InvalidProblemReportCommand",
+    "PROBLEM_REPORT_MAX_CHARS",
     "ParsedCommand",
     "PartialEditLatestCommand",
+    "ProblemReportCommand",
+    "ProblemReportError",
     "SavingsGoalCommand",
     "SavingsProgressCommand",
     "SimpleCommand",
@@ -1115,4 +1175,5 @@ __all__ = [
     "parse_command",
     "parse_followup",
     "parse_onboarding",
+    "parse_problem_report",
 ]

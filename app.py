@@ -71,6 +71,9 @@ from messages import (
     format_help_message,
     format_monthly_summary,
     format_no_savings_goal,
+    format_problem_report_instruction,
+    format_problem_report_success,
+    format_problem_report_too_long,
     format_savings_added,
     format_savings_goal_created,
     format_onboarding_usage,
@@ -98,7 +101,9 @@ from parser import (
     IncompleteCommand,
     InvalidFeedbackCommand,
     InvalidOnboardingCommand,
+    InvalidProblemReportCommand,
     PartialEditLatestCommand,
+    ProblemReportError,
     SavingsGoalCommand,
     SavingsProgressCommand,
     SimpleCommand,
@@ -109,6 +114,7 @@ from parser import (
     parse_command,
     parse_followup,
     parse_onboarding,
+    parse_problem_report,
 )
 from postback import ComposePrompt, DeleteTx, HelpTopic, PostbackCommand, Undo, parse_postback
 from replies import Reply, as_reply
@@ -121,6 +127,7 @@ from repository import (
     PendingTransactionConflictError,
     RestoreOutcome,
     add_savings_progress,
+    add_problem_report,
     add_transaction,
     add_user_feedback,
     category_month_total,
@@ -419,6 +426,47 @@ def handle_text_message(
         return format_onboarding_usage()
     if onboarding is not None:
         return format_onboarding_welcome()
+
+    # Problem reports never become financial evidence.  Invalid forms return
+    # before any pending-state read (so no lazy expiry cleanup); valid ones
+    # read only the pending action, never the transaction draft.
+    report = parse_problem_report(text)
+    if isinstance(report, InvalidProblemReportCommand):
+        if report.error == ProblemReportError.TOO_LONG:
+            return format_problem_report_too_long()
+        return format_problem_report_instruction()
+    if report is not None:
+        try:
+            report_action = get_pending_action(
+                line_user_id,
+                now=processing_time,
+                session=session,
+            ).action
+            observed_delete_all = (
+                report_action
+                if report_action is not None
+                and report_action.action_type in DELETE_ALL_ACTION_TYPES
+                else None
+            )
+            saved_report = add_problem_report(
+                line_user_id,
+                report.body,
+                expected_action_id=(
+                    observed_delete_all.action_id
+                    if observed_delete_all is not None
+                    else None
+                ),
+                expected_version=(
+                    observed_delete_all.version
+                    if observed_delete_all is not None
+                    else None
+                ),
+                now=_utc_now(),
+                session=session,
+            )
+        except PendingActionConflictError:
+            return PENDING_ACTION_RETRY_REPLY
+        return format_problem_report_success(saved_report.id)
 
     try:
         action_result = get_pending_action(

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from uuid import uuid4
 
 from sqlalchemy import (
     BigInteger,
@@ -192,6 +193,36 @@ class UserFeedback(Base):
     line_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     rating: Mapped[int] = mapped_column(Integer, nullable=False)
     comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+
+def _new_problem_report_id() -> str:
+    return uuid4().hex
+
+
+class ProblemReport(Base):
+    """User-owned, append-only problem report (Phase 1J).
+
+    Stores only the body the user volunteered, its owner and the UTC receipt
+    time.  The public reference ``PR-<id>`` is the opaque uuid4 hex id and
+    encodes no user identity.  Excluded from CSV export; removed by Delete All.
+    """
+
+    __tablename__ = "problem_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "length(body) >= 1 AND length(body) <= 1000",
+            name="ck_problem_reports_body_length",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(32), primary_key=True, default=_new_problem_report_id
+    )
+    line_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    body: Mapped[str] = mapped_column(String(1000), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
