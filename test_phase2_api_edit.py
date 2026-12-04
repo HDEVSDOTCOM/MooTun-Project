@@ -452,3 +452,100 @@ def test_delete_receipt_lookalikes_are_not_treated_as_receipts(web, monkeypatch,
     assert "ลบสำเร็จ ❌" not in dumped
     assert format_already_deleted() not in dumped
     assert format_not_deleted() not in dumped
+
+
+# --- 2026-12-04 audit P2-10: text PostgreSQL cannot store, and PATCH vs pending delete-all ---
+
+
+def _raw_json(body: dict) -> bytes:
+    # ensure_ascii keeps a lone surrogate as the JSON escape "\ud800" (it has no UTF-8 encoding)
+    return json.dumps(body).encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["\x00", "ข้าว\x00มันไก่", "\ud800", "a\udfffb", "\udc00\ud800"],
+)
+def test_patch_rejects_nul_and_lone_surrogates_with_thai_422(web, description: str):
+    client, engine, _ = web
+    seed(engine)
+    tx_id = _ids(engine, A)[1]
+    with Session(engine) as session:
+        before = session.get(Transaction, tx_id)
+        before = (before.amount_satang, before.description, before.edited_at)
+
+    response = _patch(client, tx_id, raw=_raw_json({**BASE_EDIT, "description": description}))
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["code"] == "INVALID_FIELD"
+    assert payload["field"] == "description"
+    assert "อักขระพิเศษ" in payload["message"]
+    with Session(engine) as session:
+        row = session.get(Transaction, tx_id)
+        assert (row.amount_satang, row.description, row.edited_at) == before
+
+
+def test_patch_still_accepts_emoji_written_as_a_valid_surrogate_pair(web):
+    client, engine, _ = web
+    seed(engine)
+    tx_id = _ids(engine, A)[1]
+
+    # "🍜" in JSON is one real character (🍜), not a lone surrogate
+    response = _patch(client, tx_id, raw=_raw_json({**BASE_EDIT, "description": "ราเมง \U0001f35c"}))
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "ราเมง \U0001f35c"
+
+
+def test_post_transaction_rejects_nul_description(web):
+    client, engine, _ = web
+    seed(engine)
+    before = _ids(engine, A)
+    body = {**BASE_EDIT, "request_id": "e" * 32, "description": "x\x00y"}
+    response = client.post(
+        "/api/me/transactions",
+        content=_raw_json(body),
+        headers={**headers(), "content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["field"] == "description"
+    assert _ids(engine, A) == before
+
+
+@pytest.mark.parametrize(
+    "parse, raw, field",
+    [
+        ("parse_savings_goal_body", {"title": "เที่ยว\x00", "target_baht": "100", "deadline": None}, "title"),
+        ("parse_savings_goal_body", {"title": "\ud834", "target_baht": "100", "deadline": None}, "title"),
+        ("parse_feedback_body", {"request_id": "a" * 32, "rating": 5, "comment": "ดี\x00มาก"}, "comment"),
+        ("parse_feedback_body", {"request_id": "a" * 32, "rating": 5, "comment": "\udfff"}, "comment"),
+    ],
+)
+def test_title_and_comment_reject_unsafe_text(parse: str, raw: dict, field: str):
+    import webapp_edit
+
+    with pytest.raises(auth.WebAppError) as caught:
+        getattr(webapp_edit, parse)(_raw_json(raw))
+    error = caught.value
+    assert error.status_code == 422
+    assert error.field == field
+    assert "อักขระพิเศษ" in error.message
+
+
+def test_patch_returns_409_when_the_pending_delete_all_changes_under_it(web, monkeypatch):
+    client, engine, _ = web
+    seed(engine)
+    tx_id = _ids(engine, A)[1]
+    started = client.post(
+        "/api/me/delete-all", content=b"{}", headers={**headers(), "content-type": "application/json"}
+    )
+    assert started.status_code == 200
+    monkeypatch.setattr(routes, "invalidate_pending_action", lambda *args, **kwargs: False)
+
+    response = _patch(client, tx_id, BASE_EDIT)
+
+    assert response.status_code == 409
+    assert response.json() == {"code": "CONFLICT", "message": auth.ERROR_MESSAGES["CONFLICT"]}
+    with Session(engine) as session:
+        assert session.get(Transaction, tx_id).amount_satang == 2050  # rolled back

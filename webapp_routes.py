@@ -424,7 +424,8 @@ def transaction_item(tx_id: int, owner: Owner, session: ReadSession, request: Re
 
 
 def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
-    today = utc_now().astimezone(BANGKOK).date()
+    now = utc_now()
+    today = now.astimezone(BANGKOK).date()
     try:
         with database.session_scope() as session:
             current = get_transaction(owner, tx_id, session=session)
@@ -433,15 +434,22 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
             fields = parse_edit_body(
                 raw, today=today, current_type=current.transaction_type, current_category=current.category,
             )
+            # Like add/delete/savings/feedback: a Mini App edit discards a pending delete-all of
+            # either channel (OCC; a concurrent change of that action is a 409, not a silent keep).
+            _invalidate_pending_confirmations(
+                owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session
+            )
             item = update_transaction(
                 owner, tx_id,
                 transaction_type=fields.transaction_type, amount=fields.amount_baht,
                 category=fields.category, description=fields.description,
-                occurred_on=fields.occurred_on, session=session, now=utc_now(),
+                occurred_on=fields.occurred_on, session=session, now=now,
             )
             if item is None:
                 raise WebAppError(404, "NOT_FOUND")
             return _transaction_item(item)
+    except PendingActionConflictError:
+        raise WebAppError(409, "CONFLICT") from None
     except StaleDataError:
         # Deleted by another request between our read and our write.
         raise WebAppError(404, "NOT_FOUND") from None

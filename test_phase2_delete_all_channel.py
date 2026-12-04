@@ -197,3 +197,63 @@ def test_miniapp_writes_discard_miniapp_delete_all(channels, method, path, body)
     assert _action(engine) is None
     assert _web_step(client, "confirm", ids) == 409
     assert _count(engine) > 0
+
+
+# 2026-12-04 audit P2-10: the Mini App PATCH edit was the one web write that left a pending
+# delete-all (of either channel) alive.
+
+_EDIT_BODY = {
+    "transaction_type": "income",
+    "amount_baht": "100",
+    "category": "รายรับ A",
+    "description": "แก้จาก Mini App",
+    "occurred_on": "2026-10-05",
+}
+
+
+def _first_tx(engine) -> int:
+    with Session(engine) as session:
+        return session.scalar(
+            select(func.min(Transaction.id)).where(Transaction.line_user_id == A)
+        )
+
+
+@pytest.mark.parametrize("origin", ["web", "chat"])
+def test_miniapp_edit_discards_both_delete_all_types(channels, origin):
+    client, engine, chat = channels
+    if origin == "web":
+        ids = _web_start(client)
+        assert _action(engine)[0] == "web_delete_all"
+    else:
+        chat("ลบข้อมูลทั้งหมด")
+        assert _action(engine)[0] == "confirm_delete_all"
+    before = _count(engine)
+
+    response = _json_req(client, "PATCH", f"/api/me/transactions/{_first_tx(engine)}", _EDIT_BODY)
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "แก้จาก Mini App"
+    assert _action(engine) is None
+    if origin == "web":
+        assert _web_step(client, "confirm", ids) == 409
+    else:
+        chat("ยืนยัน")
+    assert _count(engine) == before > 0
+
+
+def test_invalid_miniapp_edit_keeps_the_pending_delete_all(channels):
+    client, engine, _ = channels
+    ids = _web_start(client)
+
+    bad = _json_req(client, "PATCH", f"/api/me/transactions/{_first_tx(engine)}", {**_EDIT_BODY, "amount_baht": "-1"})
+
+    assert bad.status_code == 422
+    assert _action(engine) == ("web_delete_all", ids["action_id"], ids["version"])
+
+
+def test_miniapp_edit_of_a_missing_row_keeps_the_pending_delete_all(channels):
+    client, engine, _ = channels
+    ids = _web_start(client)
+
+    assert _json_req(client, "PATCH", "/api/me/transactions/999999", _EDIT_BODY).status_code == 404
+    assert _action(engine) == ("web_delete_all", ids["action_id"], ids["version"])

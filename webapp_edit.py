@@ -34,6 +34,9 @@ TOO_MANY_DECIMALS = re.compile(r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{3,}"
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 HEX32 = re.compile(r"[0-9a-f]{32}")
 REQUEST_ID = HEX32
+# PostgreSQL text cannot hold NUL, and a lone UTF-16 surrogate (JSON "\ud800") cannot be encoded
+# as UTF-8: both pass SQLite tests but make the production driver raise -> HTTP 500. Refuse them here.
+UNSAFE_TEXT = re.compile(r"[\x00\ud800-\udfff]")
 
 
 @dataclass(frozen=True)
@@ -146,11 +149,19 @@ def parse_request_id(raw: object, *, field: str = "request_id") -> str:
     return raw
 
 
+def reject_unsafe_text(value: str, *, field: str, label: str) -> None:
+    """422 for text PostgreSQL cannot store (NUL, lone surrogates) instead of a 500 from the driver."""
+
+    if UNSAFE_TEXT.search(value) is not None:
+        raise _invalid(field, f"{label}มีอักขระพิเศษที่ระบบบันทึกไม่ได้ กรุณาลบอักขระนั้นแล้วลองใหม่")
+
+
 def _parse_description(raw: object) -> str | None:
     if raw is None:
         return None
     if not isinstance(raw, str):
         raise _invalid("description", "รายละเอียดต้องเป็นข้อความ")
+    reject_unsafe_text(raw, field="description", label="รายละเอียด")
     description = raw.strip()
     if len(description) > MAX_DESCRIPTION:
         raise _invalid("description", f"รายละเอียดต้องไม่เกิน {MAX_DESCRIPTION} ตัวอักษร")
@@ -239,6 +250,7 @@ def parse_savings_goal_body(raw: bytes) -> SavingsGoalFields:
     title = body["title"]
     if not isinstance(title, str):
         raise _invalid("title", "ชื่อเป้าหมายต้องเป็นข้อความ")
+    reject_unsafe_text(title, field="title", label="ชื่อเป้าหมาย")
     title = title.strip()
     if not title:
         raise _invalid("title", "กรุณากรอกชื่อเป้าหมายการออม")
@@ -281,6 +293,7 @@ def parse_feedback_body(raw: bytes) -> FeedbackFields:
     if comment_raw is None:
         comment = None
     elif isinstance(comment_raw, str):
+        reject_unsafe_text(comment_raw, field="comment", label="ข้อเสนอแนะ")
         stripped = comment_raw.strip()
         if len(stripped) > MAX_FEEDBACK_COMMENT:
             raise _invalid("comment", f"ข้อเสนอแนะต้องไม่เกิน {MAX_FEEDBACK_COMMENT} ตัวอักษร")

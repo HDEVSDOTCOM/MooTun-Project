@@ -51,8 +51,11 @@ ids give the same 404. Write endpoints:
 Delete-all is channel-bound: chat stores `confirm_delete_all`, the Mini App stores
 `web_delete_all`. Chat `ยืนยัน` must never execute `web_delete_all`, and the web
 confirm/cancel routes must never consume a chat-created action. Chat writes and Mini App
-add/delete/savings/feedback writes discard both types
-(`repository.DELETE_ALL_ACTION_TYPES`).
+add/edit (PATCH)/delete/savings/feedback writes discard both types
+(`repository.DELETE_ALL_ACTION_TYPES`); an invalid (422) or missing-row (404) edit keeps it.
+Free-text fields (`description`, savings `title`, feedback `comment`) refuse NUL and lone
+UTF-16 surrogates with a Thai `422 INVALID_FIELD` (`webapp_edit.reject_unsafe_text`):
+PostgreSQL cannot store them, and SQLite tests would never show the production 500.
 
 Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
 `POST /api/me/feedback`) take a client-generated 32-hex `request_id` and claim
