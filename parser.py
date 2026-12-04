@@ -784,6 +784,17 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     ):
         # Only with an amount: "ค่า..." chatter alone never opens a draft.
         semantic = classify_fee_expense(description)
+    if (
+        explicit_type is None
+        and semantic is not None
+        and (
+            _is_unsafe_draft_description(description)
+            or any(word in description for word in ("เท่าไหร่", "เท่าไร"))
+        )
+    ):
+        # A known item alone never outweighs a command-like opening, a denial
+        # or a question (e.g. "ลบ ข้าว 50", "ค่าขนมเท่าไหร่ 50"): ask, never guess.
+        return _unresolved("กรุณาระบุว่าเป็นรายรับหรือรายจ่าย")
     if explicit_type is None and semantic is None:
         # Neither a verb nor the taxonomy gives a direction: keep what was typed
         # in a draft and ask, never guess.
