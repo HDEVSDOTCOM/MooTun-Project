@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from dotenv import load_dotenv
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from models import Base
 
 
 DEFAULT_DATABASE_URL = "sqlite:///./mootoon.db"
+# Stable 64-bit PostgreSQL advisory lock key serializing concurrent serverless cold-start DDL.
+_INIT_DB_LOCK_KEY = 61007001
 
 load_dotenv()
 
@@ -57,10 +59,28 @@ def configure_database(database_url: str) -> Engine:
     return engine
 
 
+def _ddl_connection(bind: Engine | Connection):
+    return nullcontext(bind) if isinstance(bind, Connection) else bind.begin()
+
+
 def init_db(db_engine: Engine | None = None) -> None:
     """Create all application tables if they do not exist."""
 
     active_engine = db_engine or engine
+    if active_engine.dialect.name == "postgresql":
+        # Two serverless instances cold-starting together can race on PostgreSQL's
+        # pg_type catalog during CREATE TABLE IF NOT EXISTS; serialize DDL per DB.
+        with active_engine.begin() as connection:
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(:key)"),
+                {"key": _INIT_DB_LOCK_KEY},
+            )
+            Base.metadata.create_all(bind=connection)
+            _upgrade_webhook_event_table(connection)
+            _upgrade_pending_transaction_table(connection)
+            _upgrade_pending_action_table(connection)
+            _upgrade_transaction_table(connection)
+        return
     Base.metadata.create_all(bind=active_engine)
     _upgrade_webhook_event_table(active_engine)
     _upgrade_pending_transaction_table(active_engine)
@@ -68,7 +88,7 @@ def init_db(db_engine: Engine | None = None) -> None:
     _upgrade_transaction_table(active_engine)
 
 
-def _upgrade_transaction_table(db_engine: Engine) -> None:
+def _upgrade_transaction_table(db_engine: Engine | Connection) -> None:
     """Add the edit snapshot columns behind the struck-through "แก้แล้ว" card."""
 
     table_name = "transactions"
@@ -85,12 +105,12 @@ def _upgrade_transaction_table(db_engine: Engine) -> None:
         if name not in columns
     ]
     if statements:
-        with db_engine.begin() as connection:
+        with _ddl_connection(db_engine) as connection:
             for statement in statements:
                 connection.execute(text(statement))
 
 
-def _upgrade_webhook_event_table(db_engine: Engine) -> None:
+def _upgrade_webhook_event_table(db_engine: Engine | Connection) -> None:
     """Apply the small pre-Alembic v0.1 webhook-state schema upgrade."""
 
     table_name = "processed_webhook_events"
@@ -107,18 +127,18 @@ def _upgrade_webhook_event_table(db_engine: Engine) -> None:
     if "response_messages" not in columns:
         statements.append(f"ALTER TABLE {table_name} ADD COLUMN response_messages TEXT")
     if statements:
-        with db_engine.begin() as connection:
+        with _ddl_connection(db_engine) as connection:
             for statement in statements:
                 connection.execute(text(statement))
 
 
-def _upgrade_pending_transaction_table(db_engine: Engine) -> None:
+def _upgrade_pending_transaction_table(db_engine: Engine | Connection) -> None:
     """Add pending-state fields introduced before schema migrations exist."""
 
     table_name = "pending_transactions"
     columns = {column["name"] for column in inspect(db_engine).get_columns(table_name)}
     if "inference_rule" not in columns:
-        with db_engine.begin() as connection:
+        with _ddl_connection(db_engine) as connection:
             connection.execute(
                 text(
                     f"ALTER TABLE {table_name} "
@@ -127,7 +147,7 @@ def _upgrade_pending_transaction_table(db_engine: Engine) -> None:
             )
 
 
-def _upgrade_pending_action_table(db_engine: Engine) -> None:
+def _upgrade_pending_action_table(db_engine: Engine | Connection) -> None:
     """Add the Phase 1E undo snapshot columns to an existing action table."""
 
     table_name = "pending_actions"
@@ -152,7 +172,7 @@ def _upgrade_pending_action_table(db_engine: Engine) -> None:
         if name not in columns
     ]
     if statements:
-        with db_engine.begin() as connection:
+        with _ddl_connection(db_engine) as connection:
             for statement in statements:
                 connection.execute(text(statement))
 

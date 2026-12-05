@@ -140,3 +140,49 @@ def test_purge_route_failure_returns_503_without_details(
     assert response.status_code == 503
     assert "secret@host" not in response.text
     assert "secret@host" not in caplog.text
+
+
+def test_init_db_acquires_advisory_lock_on_postgresql(monkeypatch):
+    import contextlib
+    import types
+
+    import database
+
+    events: list[str] = []
+
+    class FakeConn:
+        dialect = types.SimpleNamespace(name="postgresql")
+
+        def execute(self, stmt, params=None):
+            events.append(f"exec:{stmt}:{params}")
+
+    fake_conn = FakeConn()
+
+    class FakeEngine:
+        dialect = types.SimpleNamespace(name="postgresql")
+
+        @contextlib.contextmanager
+        def begin(self):
+            events.append("begin")
+            yield fake_conn
+            events.append("commit")
+
+    monkeypatch.setattr(
+        database.Base.metadata,
+        "create_all",
+        lambda bind: events.append(f"create_all:{bind is fake_conn}"),
+    )
+    for name in (
+        "_upgrade_webhook_event_table",
+        "_upgrade_pending_transaction_table",
+        "_upgrade_pending_action_table",
+        "_upgrade_transaction_table",
+    ):
+        monkeypatch.setattr(database, name, lambda bind, n=name: events.append(f"{n}:{bind is fake_conn}"))
+
+    database.init_db(FakeEngine())
+
+    assert events[0] == "begin"
+    assert events[1] == f"exec:SELECT pg_advisory_xact_lock(:key):{{'key': {database._INIT_DB_LOCK_KEY}}}"
+    assert events[2] == "create_all:True"
+    assert events[-1] == "commit"
