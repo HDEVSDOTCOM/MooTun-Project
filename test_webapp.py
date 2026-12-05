@@ -487,7 +487,8 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
     assert all(statement.lstrip().upper().startswith("SELECT") for statement in state["sql"])
     assert snapshot(engine) == before
     assert set(before) == {"transactions", "savings_goals", "pending_transactions", "pending_actions",
-                           "export_tokens", "user_feedback", "processed_webhook_events"}
+                           "export_tokens", "user_feedback", "problem_reports", "pilot_events",
+                           "processed_webhook_events"}
 
 
 @pytest.mark.parametrize("operation", ["flush", "commit", "update", "insert", "delete", "text"])
