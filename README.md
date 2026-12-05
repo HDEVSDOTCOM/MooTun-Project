@@ -103,6 +103,7 @@ ENVIRONMENT=development
 LINE_CHANNEL_SECRET=ค่าจาก LINE Developers Console
 LINE_CHANNEL_ACCESS_TOKEN=ค่าจาก LINE Developers Console
 DATABASE_URL=sqlite:///./mootoon.db
+PUBLIC_BASE_URL=
 RENDER_EXTERNAL_URL=
 
 # LINE Mini App (Developing environment)
@@ -176,15 +177,27 @@ GitHub Actions (`.github/workflows/ci.yml`) จะรันทั้ง `pytest 
 
 เมนู 2 หน้าใต้แชต ตั้งค่าใน `richmenu_config.py` (อ่าน LIFF ID จาก environment variable `MINIAPP_DEVELOPING_LIFF_ID` เพื่อให้ตรงกับแอปหลักและ Flex cards โดยมีค่าเริ่มต้นเฉพาะตอนไม่ได้ตั้งค่า) รูปอยู่ที่ `richmenu/page1.jpg`, `richmenu/page2.jpg`
 
-deploy แยกจาก Render:
+deploy แยกจากเว็บเซอร์วิส:
 
-1. เพิ่ม GitHub secret `LINE_CHANNEL_ACCESS_TOKEN` (ค่าเดียวกับใน Render)
+1. เพิ่ม GitHub secret `LINE_CHANNEL_ACCESS_TOKEN` (ค่าเดียวกับบนโฮสต์)
 2. แท็บ Actions → **Deploy rich menu** → Run workflow (ค่าเริ่มต้นเป็น dry run; ติ๊กออกเพื่อ deploy จริง)
 
 ทดสอบในเครื่องโดยไม่เรียก LINE: `python richmenu_deploy.py --dry-run`
 สร้างรูปใหม่: `python richmenu/build_images.py <รูปต้นฉบับ.png>` (ต้องมี Pillow และ `npm ci --prefix frontend` เพื่อใช้ฟอนต์ Prompt)
 
-## Deploy บน Render
+## Deploy บน Vercel (ปัจจุบัน)
+
+`vercel.json` ตั้งไว้ครบแล้ว: build frontend, รัน FastAPI จาก `app.py` เป็น Vercel Function ที่ region `sin1` (สิงคโปร์ ใกล้ Neon) และมี cron ล้างข้อมูลหมดอายุวันละครั้งตอนราว 02:00 น. เวลาไทยผ่าน `/internal/purge`
+
+1. Vercel → **Add New > Project** → import repository นี้ (Framework Preset ปล่อยตามที่ตรวจเจอ)
+2. ตั้ง Environment Variables ของ Production: `ENVIRONMENT=production`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `DATABASE_URL` (Neon), `PUBLIC_BASE_URL` (เช่น `https://<project>.vercel.app`), `CRON_SECRET` (สุ่มยาวๆ), `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` และ `PILOT_SALT` ถ้าใช้
+3. Deploy แล้วเปิด `https://<project>.vercel.app/ready` ต้องได้ `{"status":"ready"}`
+4. LINE Developers Console: เปลี่ยน Webhook URL เป็น `https://<project>.vercel.app/webhook` แล้วกด **Verify** และเปลี่ยน Endpoint URL ของ LIFF เป็น `https://<project>.vercel.app/app/`
+5. ลองจดรายการในแชต เปิด Mini App และกด export ให้ผ่านครบ แล้วค่อยปิดเซอร์วิสบน Render
+
+บน Vercel แอปไม่ล้างข้อมูลตอนเริ่มหรือหลัง webhook (instance อาจถูกแช่แข็งหลังตอบ) ให้ cron เป็นคนล้างแทน
+
+## Deploy บน Render (เดิม)
 
 1. สร้าง GitHub repository และ push ไฟล์ทั้งหมด ยกเว้น `.env`
 2. ใน Render เลือก **New > Blueprint** และเชื่อม repository (`render.yaml` จะติดตั้ง Python dependencies และ build frontend อัตโนมัติ)
@@ -200,7 +213,7 @@ https://your-render-service.onrender.com/webhook
 ```
 
 SQLite เหมาะกับการรันในเครื่อง ส่วนเซิร์ฟเวอร์ที่อาจ restart หรือ deploy ใหม่ควรใช้ PostgreSQL เพื่อไม่ให้ข้อมูลหาย
-ระบบมี schema migration ใน `init_db()` และเรียก retention cleanup อัตโนมัติตอนเริ่มต้นและหลัง webhook (สูงสุดชั่วโมงละครั้งต่อ process)
+ระบบมี schema migration ใน `init_db()` และเรียก retention cleanup อัตโนมัติตอนเริ่มต้นและหลัง webhook (สูงสุดชั่วโมงละครั้งต่อ process) ยกเว้นบน Vercel ที่ใช้ cron แทน
 
 ## การตั้งค่า LINE
 

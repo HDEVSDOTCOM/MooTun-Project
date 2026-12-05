@@ -33,7 +33,14 @@ def create_db_engine(database_url: str | None = None) -> Engine:
         database_url or os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     )
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=connect_args, pool_pre_ping=True)
+    # Each Vercel instance keeps its own pool; keep it small so a burst of
+    # instances stays far below the Neon Free connection limit.
+    pool_args = (
+        {"pool_size": 2, "max_overflow": 3}
+        if os.getenv("VERCEL") and not url.startswith("sqlite")
+        else {}
+    )
+    return create_engine(url, connect_args=connect_args, pool_pre_ping=True, **pool_args)
 
 
 engine = create_db_engine()

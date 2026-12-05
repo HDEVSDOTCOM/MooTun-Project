@@ -20,3 +20,11 @@ def _retention_purge_not_due(monkeypatch):
     """
 
     monkeypatch.setattr(app_module, "_last_purge_at", float("inf"))
+
+
+@pytest.fixture(autouse=True)
+def _no_hosting_env(monkeypatch):
+    """A developer's shell or .env must not switch tests to another host's behaviour."""
+
+    for name in ("PUBLIC_BASE_URL", "VERCEL", "CRON_SECRET"):
+        monkeypatch.delenv(name, raising=False)

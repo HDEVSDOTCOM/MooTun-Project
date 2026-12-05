@@ -43,7 +43,7 @@ ids give the same 404. Write endpoints:
   `404` if since deleted), `PATCH /api/me/transactions/{id:int}`, `DELETE /api/me/transactions/{id:int}` (`204`)
 - `PUT /api/me/savings` (`200` goal payload), `POST /api/me/savings/progress` (`200` goal payload, `404` if no goal)
 - `POST /api/me/feedback` (`204`, integer rating 1–5, optional comment ≤ 1000 chars)
-- `POST /api/me/export` (`200 {url}`, `404` if no transactions, `503` if `RENDER_EXTERNAL_URL` missing/invalid)
+- `POST /api/me/export` (`200 {url}`, `404` if no transactions, `503` if the base URL (`PUBLIC_BASE_URL`, else `RENDER_EXTERNAL_URL`) is missing/invalid)
 - `POST /api/me/delete-all` (`200 {action_id, version, transaction_count, expires_at}` with
   2-min `WEB_CONFIRM_DELETE_ALL_TTL`, `404` if no user data), `POST /api/me/delete-all/confirm` (`204`),
   and `POST /api/me/delete-all/cancel` (`204`); stale/mismatched/expired actions return `409 CONFLICT`.
@@ -119,10 +119,10 @@ reply that started the loading indicator waits until `LOADING_MIN_SECONDS` have 
 (conftest sets it to 0). Artwork: owner PNGs in
 `media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, plus quick-reply icons
 `icon-<lock>.<8 hex>.png` (the privacy Help chip), served at `/media/`,
-URLs built from `RENDER_EXTERNAL_URL`; cards and chips omit the image when missing. Tests use
+URLs built from `webapp_auth.export_base_url()` (`PUBLIC_BASE_URL`, else `RENDER_EXTERNAL_URL`); cards and chips omit the image when missing. Tests use
 `line_fakes.LineRecorder` to capture `reply_text`/`reply_messages`/`start_loading`.
 
-Rich menu (separate from the Render deploy): `richmenu_config.py` is pure data (areas,
+Rich menu (separate from the web deploy): `richmenu_config.py` is pure data (areas,
 actions, aliases `mootoon-page1/2`); `richmenu_deploy.py` publishes it with the
 committed `richmenu/page*.jpg`. Message buttons must stay valid parser commands
 (`test_richmenu.py` enforces it). Page 2 labels are drawn by Pillow without raqm, so
@@ -171,4 +171,7 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 
 - Never commit `.env`, LINE tokens, channel secrets, or `*.db` files (all gitignored).
 - `.env.example` contains placeholders only — keep it that way.
-- Deploy via Render blueprint (`render.yaml`); env vars are set in Render, not in the repo.
+- Deploy on Vercel (`vercel.json`: build command, region `sin1`, `excludeFiles`, daily cron to
+  `GET /internal/purge` with `Authorization: Bearer $CRON_SECRET`; 404 when `CRON_SECRET` is unset).
+  When `VERCEL` is set the app skips the startup and per-webhook purges and uses a small DB pool.
+  `render.yaml` stays as the fallback host until Render is shut down. Env vars live on the host, not in the repo.

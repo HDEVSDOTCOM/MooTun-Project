@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hmac
 import io
 import asyncio
 import json
@@ -166,6 +167,7 @@ from repository import (
     update_pending_transaction,
 )
 from webapp_auth import (
+    BASE_URL_ENV_NAMES,
     VERIFY_TIMEOUT_SECONDS,
     WebAccessLogFilter,
     WebAppConfig,
@@ -195,6 +197,12 @@ def _export_base_url() -> str | None:
     return export_base_url()
 
 
+def _on_serverless() -> bool:
+    """Vercel sets ``VERCEL=1``; there a daily cron purges, not each instance."""
+
+    return bool(os.getenv("VERCEL"))
+
+
 def run_retention_purge() -> None:
     """Best-effort retention cleanup, at most once per interval; never raises."""
 
@@ -217,19 +225,17 @@ async def lifespan(application: FastAPI):
     if os.getenv("ENVIRONMENT") == "production":
         missing = [
             name
-            for name in (
-                "LINE_CHANNEL_SECRET",
-                "LINE_CHANNEL_ACCESS_TOKEN",
-                "DATABASE_URL",
-                "RENDER_EXTERNAL_URL",
-            )
+            for name in ("LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN", "DATABASE_URL")
             if not os.getenv(name)
         ]
+        if not any(os.getenv(name) for name in BASE_URL_ENV_NAMES):
+            missing.append(" or ".join(BASE_URL_ENV_NAMES))
         if missing:
             raise RuntimeError(f"Missing production environment variables: {', '.join(missing)}")
     _export_base_url()
     init_db()
-    run_retention_purge()
+    if not _on_serverless():
+        run_retention_purge()
     application.state.webapp_config = WebAppConfig.from_environment()
     application.state.webapp_verify_cache = new_verify_cache()
     access_logger = logging.getLogger("uvicorn.access")
@@ -1315,5 +1321,29 @@ async def line_webhook(
         raise HTTPException(status_code=502, detail="LINE reply failed") from retryable_reply_error
 
     # Runs after the response is sent, so it adds nothing to reply latency.
-    background_tasks.add_task(run_retention_purge)
+    # A serverless instance may be frozen once the response is out: cron purges there.
+    if not _on_serverless():
+        background_tasks.add_task(run_retention_purge)
     return {"status": "ok"}
+
+
+def _purge_now() -> None:
+    with session_scope() as session:
+        purge_expired_records(session, datetime.now(timezone.utc))
+
+
+@app.get("/internal/purge", include_in_schema=False)
+async def scheduled_purge(authorization: str = Header(default="")) -> Response:
+    """Daily retention purge for the Vercel cron (``Authorization: Bearer $CRON_SECRET``)."""
+
+    secret = os.getenv("CRON_SECRET", "")
+    if not secret:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not hmac.compare_digest(authorization.encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    try:
+        await run_in_threadpool(_purge_now)
+    except Exception as exc:  # noqa: BLE001 - report failure without details
+        logger.warning("Scheduled retention purge failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Purge failed") from exc
+    return Response(status_code=204)

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend",
+  "regions": ["sin1"],
+  "functions": {
+    "app.py": {
+      "maxDuration": 30,
+      "includeFiles": "{webapp/dist/**,media/**}",
+      "excludeFiles": "{frontend/**,ref-video-and-rich-menu-line/**,plan/**,benchmarks/**,richmenu/**,reports/**,test_*.py,conftest.py,line_fakes.py,*.md}"
+    }
+  },
+  "crons": [{ "path": "/internal/purge", "schedule": "0 19 * * *" }]
+}

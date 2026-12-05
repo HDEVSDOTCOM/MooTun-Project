@@ -36,10 +36,20 @@ ERROR_MESSAGES = {
 }
 
 
-def export_base_url() -> str | None:
-    """Validate the configured HTTPS base; there is no development fallback."""
+BASE_URL_ENV_NAMES = ("PUBLIC_BASE_URL", "RENDER_EXTERNAL_URL")
 
-    value = os.getenv("RENDER_EXTERNAL_URL", "")
+
+def export_base_url() -> str | None:
+    """Validate the configured HTTPS base; there is no development fallback.
+
+    ``PUBLIC_BASE_URL`` (any host, e.g. Vercel) wins; ``RENDER_EXTERNAL_URL``,
+    which Render sets by itself, is the fallback.
+    """
+
+    name, value = next(
+        ((name, os.getenv(name, "")) for name in BASE_URL_ENV_NAMES if os.getenv(name)),
+        (BASE_URL_ENV_NAMES[0], ""),
+    )
     if not value:
         return None
     try:
@@ -59,7 +69,7 @@ def export_base_url() -> str | None:
     except ValueError:
         valid = False
     if not valid:
-        raise RuntimeError("RENDER_EXTERNAL_URL must be a valid https:// URL")
+        raise RuntimeError(f"{name} must be a valid https:// URL")
     return value.rstrip("/")
 
 
