@@ -228,6 +228,41 @@ class ProblemReport(Base):
     )
 
 
+PILOT_EVENT_KINDS = (
+    "active",
+    "save",
+    "save_from_draft",
+    "draft",
+    "unresolved",
+    "edit",
+    "delete_latest",
+)
+
+
+class PilotEvent(Base):
+    """Pseudonymous pilot telemetry (goal #3), written only when PILOT_SALT is set.
+
+    Holds a one-way HMAC-SHA256 cohort id, an event kind and a Bangkok-day
+    bucket.  Deliberately has no LINE user ID, name, message text, amount,
+    category or timestamp finer than a day.  Removed by Delete All.
+    """
+
+    __tablename__ = "pilot_events"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('active', 'save', 'save_from_draft', 'draft', "
+            "'unresolved', 'edit', 'delete_latest')",
+            name="ck_pilot_events_valid_kind",
+        ),
+        Index("ix_pilot_events_cohort_day", "cohort_id", "day"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cohort_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+
+
 class ProcessedWebhookEvent(Base):
     """Durable idempotency record for a LINE webhook event."""
 

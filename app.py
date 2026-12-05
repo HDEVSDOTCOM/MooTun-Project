@@ -43,6 +43,7 @@ from line_api import (
     verify_webhook_signature,
 )
 from media import icon_url, media_url
+from pilot_metrics import record_event as record_pilot_event
 from messages import (
     HELP_TOPIC_TEXT,
     format_already_deleted,
@@ -643,6 +644,8 @@ def handle_text_message(
             )
             for entry in batch.items
         ]
+        for _ in saved_items:
+            record_pilot_event(session, line_user_id, "save", at=event_time)
         return format_batch_confirmation([_transaction_data(item) for item in saved_items])
 
     command = parse_command(text, now=event_time)
@@ -695,6 +698,7 @@ def handle_text_message(
         )
         if item is None:
             return "ยังไม่มีรายการให้แก้ครับ"
+        record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
     if isinstance(command, EditLatestCommand):
@@ -724,8 +728,10 @@ def handle_text_message(
         )
         if item is None:
             return "ยังไม่มีรายการให้แก้ครับ"
+        record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
+    from_draft = False
     if pending is not None and isinstance(command, TransactionCommand):
         if pending_delete_confirmation is not None:
             if not invalidate_pending_action(
@@ -779,6 +785,7 @@ def handle_text_message(
             ):
                 return PENDING_ACTION_RETRY_REPLY
             command = followup
+            from_draft = True
         elif isinstance(followup, IncompleteCommand):
             if not update_pending_transaction(
                 line_user_id,
@@ -815,6 +822,7 @@ def handle_text_message(
             session=session,
         ):
             return PENDING_ACTION_RETRY_REPLY
+        record_pilot_event(session, line_user_id, "draft", at=event_time)
         return _pending_prompt(
             amount=command.amount,
             description=command.description,
@@ -837,6 +845,12 @@ def handle_text_message(
             description=command.description,
             occurred_on=command.transaction_date,
             session=session,
+        )
+        record_pilot_event(
+            session,
+            line_user_id,
+            "save_from_draft" if from_draft else "save",
+            at=event_time,
         )
         return _transaction_reply(
             "record", format_transaction_confirmation(_transaction_data(item)), line_user_id, item, session
@@ -880,6 +894,7 @@ def handle_text_message(
 
     if isinstance(command, UnresolvedCommand):
         if command.kind == CommandKind.AMBIGUOUS:
+            record_pilot_event(session, line_user_id, "unresolved", at=event_time)
             return format_unknown_message(command.reason)
         return format_unknown_message()
 
@@ -935,6 +950,7 @@ def handle_text_message(
                 session=session,
             ):
                 return PENDING_ACTION_RETRY_REPLY
+            record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
             return Reply(format_delete_confirmation_prompt(_transaction_data(item)), quick_reply=confirm_quick_reply())
         if pending_delete_confirmation is not None and not invalidate_pending_action(
             line_user_id,
@@ -954,6 +970,7 @@ def handle_text_message(
             session=session,
         ):
             return PENDING_ACTION_RETRY_REPLY
+        record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
         return Reply(format_delete_confirmation_prompt(_transaction_data(item)), quick_reply=confirm_quick_reply())
 
     if command.kind == CommandKind.MONTHLY_SUMMARY:
@@ -1154,6 +1171,8 @@ def _process_webhook_event(
             )
         if not mark_webhook_processed(event_id, session=session):
             return None
+        # Before handling, so a confirmed Delete All also removes this row.
+        record_pilot_event(session, user_id, "active", at=event_time)
         if event_type == "follow":
             result: str | Reply | None = format_onboarding_welcome()
         elif event_type == "postback":

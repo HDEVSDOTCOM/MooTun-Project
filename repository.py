@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import init_db, session_scope
+from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
     ExportToken,
     PendingAction,
@@ -1484,6 +1485,8 @@ def execute_delete_all(
                 .where(model.line_user_id == user_id)
                 .execution_options(synchronize_session=False)
             )
+        # Pseudonymous pilot telemetry (no-op when PILOT_SALT is unset).
+        delete_pilot_events_for_user(db, user_id)
         db.flush()
 
 
