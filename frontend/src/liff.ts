@@ -41,6 +41,33 @@ export async function sendToChat(text: string): Promise<void> {
   }
 }
 
+// True only when the Mini App runs inside LINE and was opened from a chat, which is
+// where liff.sendMessages can post as the user. Never inspects or logs chat content.
+const CHAT_CONTEXTS = new Set(["utou", "room", "group"]);
+
+export function canSendToChat(): boolean {
+  if (!initialized) return false;
+  try {
+    if (!liff.isInClient()) return false;
+    const context = liff.getContext();
+    return context !== null && CHAT_CONTEXTS.has(context.type);
+  } catch {
+    return false;
+  }
+}
+
+// Like sendToChat, but reports whether LINE accepted the message so the caller can tell
+// the user. Returns false outside a chat context or when the SDK refuses (e.g. scope).
+export async function sendChatMessage(text: string): Promise<boolean> {
+  if (!canSendToChat()) return false;
+  try {
+    await liff.sendMessages([{ type: "text", text }]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Opens a validated HTTPS URL outside the LIFF WebView when in LINE, or navigates in a browser.
 export function openExternalUrl(rawUrl: string): boolean {
   let parsed: URL;

@@ -29,6 +29,8 @@ vi.mock("../api", async (original) => ({
 
 vi.mock("../liff", () => ({
   openExternalUrl: (rawUrl: string) => state.openExternalUrl(rawUrl),
+  canSendToChat: () => false,
+  sendChatMessage: async () => false,
 }));
 
 const { Savings } = await import("../routes/Savings");

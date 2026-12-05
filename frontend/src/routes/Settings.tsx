@@ -15,10 +15,13 @@ import {
   type FieldError,
 } from "../components/TransactionSheetFields";
 import { Card, CardTitle, InlineError } from "../components/ui";
-import { openExternalUrl } from "../liff";
+import { canSendToChat, openExternalUrl, sendChatMessage } from "../liff";
 import { useSession } from "../session";
 
 const MAX_FEEDBACK_COMMENT = 1000;
+// Mirrors the bot's limit for "แจ้งปัญหา <ข้อความ>" (1–1000 characters, rejected, never cut).
+const MAX_PROBLEM_REPORT = 1000;
+const PROBLEM_REPORT_COMMAND = "แจ้งปัญหา";
 const RATINGS = [1, 2, 3, 4, 5] as const;
 
 // Mirrors the chat commands in PRODUCT_SPEC.md; common actions also work directly in the Mini App.
@@ -35,6 +38,7 @@ const COMMANDS: [string, string][] = [
   ["ออม 100", "เพิ่มเงินออม"],
   ["ส่งออกข้อมูล", "รับลิงก์ไฟล์ CSV (หมดอายุใน 10 นาที)"],
   ["เสนอแนะ 5 ใช้ง่ายดี", "ให้คะแนนและความเห็น"],
+  ["แจ้งปัญหา กดบันทึกไม่ได้", "แจ้งปัญหาการใช้งาน (ได้รหัสอ้างอิง PR-…)"],
   ["ลบข้อมูลทั้งหมด", "ลบข้อมูลการเงินทั้งหมด (ต้องยืนยัน)"],
 ];
 
@@ -43,6 +47,7 @@ export function Settings() {
     <div className="space-y-4">
       <ExportCard />
       <FeedbackCard />
+      <ProblemReportCard />
       <DeleteAllCard />
       <Card>
         <CardTitle>คำสั่งในแชต</CardTitle>
@@ -279,6 +284,141 @@ function FeedbackCard() {
           {sending ? "กำลังส่ง…" : "ส่งข้อเสนอแนะ"}
         </button>
       </form>
+    </Card>
+  );
+}
+
+// Sends "แจ้งปัญหา <ข้อความ>" into the chat as the user; the bot stores it and answers with PR-<id>.
+// Nothing is sent to /api/me and the text is never logged or kept after sending.
+function ProblemReportCard() {
+  const textId = useId();
+  const counterId = useId();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [fieldMessage, setFieldMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const busy = useRef(false);
+  const available = canSendToChat();
+  const length = text.length;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy.current) return;
+    setErrorMessage(null);
+    setDoneMessage(null);
+    if (!available) return;
+
+    const body = text.trim();
+    if (body.length === 0) {
+      setFieldMessage("กรุณาพิมพ์รายละเอียดปัญหา");
+      return;
+    }
+    if (body.length > MAX_PROBLEM_REPORT) {
+      setFieldMessage(`รายละเอียดปัญหาต้องไม่เกิน ${MAX_PROBLEM_REPORT} ตัวอักษร`);
+      return;
+    }
+
+    busy.current = true;
+    setSending(true);
+    setFieldMessage(null);
+    const sent = await sendChatMessage(`${PROBLEM_REPORT_COMMAND} ${body}`);
+    busy.current = false;
+    setSending(false);
+    if (sent) {
+      setText("");
+      setOpen(false);
+      setDoneMessage("ส่งแจ้งปัญหาในแชตแล้ว น้องหมูตุ๋นจะตอบรหัสอ้างอิง PR- ในแชต");
+    } else {
+      setErrorMessage("ส่งข้อความเข้าแชตไม่สำเร็จ ลองพิมพ์ “แจ้งปัญหา <ข้อความ>” ในแชตกับน้องหมูตุ๋นแทน");
+    }
+  };
+
+  return (
+    <Card>
+      <CardTitle>แจ้งปัญหา</CardTitle>
+      <p className="mb-3 text-sm text-muted">
+        พบปัญหาในการใช้งาน? ส่งรายละเอียดให้ทีมงาน ระบบจะตอบรหัสอ้างอิง PR- ในแชต ไม่กระทบรายการที่จดไว้
+      </p>
+
+      {!available && (
+        <p role="note" className="mb-3 rounded-2xl bg-brand-soft px-3 py-2 text-sm text-brand">
+          ส่งได้เมื่อเปิดหน้านี้จากแชตกับน้องหมูตุ๋นในแอป LINE หรือพิมพ์ “แจ้งปัญหา &lt;ข้อความ&gt;” ในแชตได้เลย
+        </p>
+      )}
+
+      {doneMessage && (
+        <div role="status" className="mb-3 rounded-2xl bg-income-soft/80 px-3 py-2 text-sm font-medium text-income">
+          {doneMessage}
+        </div>
+      )}
+
+      {!open ? (
+        <button
+          type="button"
+          disabled={!available}
+          onClick={() => {
+            setOpen(true);
+            setDoneMessage(null);
+            setErrorMessage(null);
+          }}
+          className="min-h-11 w-full rounded-2xl bg-brand-soft font-display font-medium text-brand disabled:opacity-60"
+        >
+          แจ้งปัญหา
+        </button>
+      ) : (
+        <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
+          <div>
+            <label htmlFor={textId} className="text-sm text-muted">รายละเอียดปัญหา</label>
+            <textarea
+              id={textId}
+              rows={4}
+              maxLength={MAX_PROBLEM_REPORT}
+              disabled={sending}
+              value={text}
+              placeholder="เช่น กดบันทึกแล้วหน้าค้าง"
+              aria-describedby={counterId}
+              aria-invalid={fieldMessage !== null}
+              onChange={(event) => {
+                setText(event.target.value);
+                if (fieldMessage) setFieldMessage(null);
+              }}
+              className={`mt-1 w-full rounded-2xl border bg-canvas p-3 text-base text-ink disabled:opacity-60 ${
+                fieldMessage ? "border-expense" : "border-line"
+              }`}
+            />
+            <p id={counterId} aria-live="polite" className="text-right text-xs text-muted">
+              {length}/{MAX_PROBLEM_REPORT}
+            </p>
+            <FieldHint message={fieldMessage} />
+          </div>
+
+          {errorMessage && <InlineError message={errorMessage} />}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setOpen(false);
+                setFieldMessage(null);
+                setErrorMessage(null);
+              }}
+              className="min-h-11 flex-1 rounded-2xl bg-card font-display font-medium text-ink disabled:opacity-60"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              disabled={sending || !available || text.trim().length === 0}
+              className="min-h-11 flex-1 rounded-2xl bg-brand font-display font-medium text-white disabled:opacity-60"
+            >
+              {sending ? "กำลังส่ง…" : "ส่งแจ้งปัญหา"}
+            </button>
+          </div>
+        </form>
+      )}
     </Card>
   );
 }

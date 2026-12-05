@@ -6,10 +6,12 @@ const sdk = vi.hoisted(() => ({
   isInClient: vi.fn(() => false),
   openWindow: vi.fn(),
   init: vi.fn(async () => {}),
+  getContext: vi.fn((): { type: string } | null => ({ type: "utou" })),
+  sendMessages: vi.fn(async (_messages: unknown[]) => {}),
 }));
 vi.mock("@line/liff", () => ({ default: sdk }));
 
-const { initLiff, login, openExternalUrl } = await import("../liff");
+const { canSendToChat, initLiff, login, openExternalUrl, sendChatMessage } = await import("../liff");
 
 function at(path: string) {
   window.history.replaceState(null, "", path);
@@ -72,5 +74,45 @@ describe("openExternalUrl", () => {
     expect(sdk.openWindow).not.toHaveBeenCalled();
     expect(assign).toHaveBeenCalledWith("https://mootoon.example/export/tok456");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("sendChatMessage", () => {
+  afterEach(() => {
+    sdk.getContext.mockReset();
+    sdk.getContext.mockReturnValue({ type: "utou" });
+    sdk.sendMessages.mockReset();
+    sdk.sendMessages.mockResolvedValue(undefined);
+  });
+
+  it("refuses outside the LINE client without calling the SDK", async () => {
+    sdk.isInClient.mockReturnValue(false);
+    expect(canSendToChat()).toBe(false);
+    expect(await sendChatMessage("แจ้งปัญหา x")).toBe(false);
+    expect(sdk.sendMessages).not.toHaveBeenCalled();
+  });
+
+  it("refuses when not opened from a chat", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ liff_id: "123-abc" }), { status: 200 })));
+    await initLiff();
+    vi.unstubAllGlobals();
+    sdk.isInClient.mockReturnValue(true);
+    for (const context of [null, { type: "external" }, { type: "none" }]) {
+      sdk.getContext.mockReturnValue(context);
+      expect(canSendToChat()).toBe(false);
+    }
+    expect(await sendChatMessage("แจ้งปัญหา x")).toBe(false);
+    expect(sdk.sendMessages).not.toHaveBeenCalled();
+  });
+
+  it("sends one text message from a chat and reports SDK failures", async () => {
+    sdk.isInClient.mockReturnValue(true);
+    sdk.getContext.mockReturnValue({ type: "utou" });
+    expect(canSendToChat()).toBe(true);
+    expect(await sendChatMessage("แจ้งปัญหา แอปค้าง")).toBe(true);
+    expect(sdk.sendMessages).toHaveBeenCalledWith([{ type: "text", text: "แจ้งปัญหา แอปค้าง" }]);
+
+    sdk.sendMessages.mockRejectedValueOnce(new Error("scope"));
+    expect(await sendChatMessage("แจ้งปัญหา แอปค้าง")).toBe(false);
   });
 });
