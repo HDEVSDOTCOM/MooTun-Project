@@ -12,6 +12,7 @@ LINE Chatbot และ LINE Mini App สำหรับให้นักเร�
   - แก้ไขรายการล่าสุดในแชตได้ทั้งแบบเต็ม (`แก้ ข้าว 60`) และ **แก้ไขเฉพาะส่วน** (`แก้ 60`, `แก้ เมื่อวาน`) พร้อมขีดฆ่าค่าเดิมบนการ์ด "แก้ไขสำเร็จ"
   - ใช้งานจบใน **LINE Mini App** ได้โดยตรง: เพิ่มรายการใหม่ (`+ เพิ่มรายการ`), แก้ไข/ลบผ่าน `EditSheet` (รองรับลูกน้ำคั่นหลักพันและเลขไทย `๐-๙` พร้อมสร้าง snapshot กู้คืนและส่งการ์ด "แก้ไขสำเร็จ" / "ลบสำเร็จ" กลับเข้าแชตเมื่อเปิดจากการ์ด), ตั้ง/แก้ไขเป้าหมายออมและเพิ่มเงินออม, ดาวน์โหลด CSV, ส่งคะแนนข้อเสนอแนะ 1–5 ดาว และลบข้อมูลทั้งหมดแบบยืนยัน 2 ขั้นตอน
   - ระบบป้องกันการลบผิดพลาดด้วยการยืนยันและกู้คืน (Undo) รวมถึงคำสั่ง `ลบข้อมูลทั้งหมด`
+  - แจ้งปัญหาด้วย `แจ้งปัญหา <ข้อความ>` (ไม่เกิน 1000 ตัวอักษร) ในแชตหรือจากหน้า Settings ของ Mini App ได้รับรหัสอ้างอิง `PR-<id>` รายงานปัญหาไม่อยู่ใน CSV และถูกลบเมื่อใช้ `ลบข้อมูลทั้งหมด`
 - **ความเป็นส่วนตัว ความถูกต้องของข้อมูล และความทนทาน**:
   - เก็บยอดเงินเป็นจำนวนเต็มหน่วยสตางค์ (`amount_satang`) และแปลงด้วย `Decimal` เท่านั้น (ไม่ผ่าน `float`)
   - ตรวจลายเซ็น HMAC-SHA256 ของ LINE webhook จาก raw request body ก่อนเขียนฐานข้อมูล แยกงานฐานข้อมูลเข้า threadpool เพื่อไม่บล็อก event loop แยกความผิดพลาดการตอบกลับราย event และป้องกันการบันทึกซ้ำทั้งฝั่งแชตและ Mini App (`processed_webhook_events`)
@@ -42,6 +43,7 @@ LINE Chatbot และ LINE Mini App สำหรับให้นักเร�
 เป้าหมาย
 ส่งออกข้อมูล
 เสนอแนะ 5 ใช้ง่ายดี
+แจ้งปัญหา กดบันทึกไม่ได้
 ลบข้อมูลทั้งหมด
 ช่วยเหลือ
 ```
@@ -65,10 +67,14 @@ webapp_routes.py            API อ่าน/เขียนของ Mini App �
 webapp_edit.py              ตรวจสอบข้อมูล JSON body และแปลงจำนวนเงินสำหรับคำขอเขียนจาก Mini App
 richmenu_config.py          โครงสร้าง Rich menu 2 หน้า (อ่าน LIFF ID จาก MINIAPP_DEVELOPING_LIFF_ID)
 richmenu_deploy.py          ตรวจสอบ (--dry-run) และ deploy Rich menu
+pilot_metrics.py            telemetry แบบไม่ระบุตัวตน (HMAC cohort id, เปิดเมื่อมี PILOT_SALT)
+pilot_report.py             CLI สรุปผล pilot แบบรวม (markdown/json, ซ่อนกลุ่ม < 5 คน)
+benchmarks/                 corpus ข้อความนักเรียนไทย และ evaluate_parser.py
 frontend/                   LINE Mini App (Vite + React + TypeScript + Vitest)
 test_*.py                   ชุดทดสอบฝั่ง Python (pytest)
 PRODUCT_SPEC.md             ขอบเขตผลิตภัณฑ์
 PILOT_TEST.md               แผนทดลองกับผู้ใช้
+PORTFOLIO_CASE_STUDY.md     กรณีศึกษาเชิงวิศวกรรม (สถาปัตยกรรม, ผล benchmark, คู่มือ pilot)
 .github/workflows/ci.yml    CI อัตโนมัติ (pytest, rich menu dry-run, frontend test & build)
 ```
 
@@ -142,6 +148,15 @@ npm test --prefix frontend
 npm run build --prefix frontend
 ```
 
+วัดผล parser บน corpus ข้อความนักเรียนไทย 236 ข้อความ (5 กลุ่ม) และดึงรายงาน pilot แบบไม่ระบุตัวตน:
+
+```bash
+python benchmarks/evaluate_parser.py --markdown   # หรือ --json
+python pilot_report.py --format markdown          # หรือ --format json --db <path/URL> --as-of YYYY-MM-DD
+```
+
+`pilot_report.py` อ่านฐานข้อมูลแบบ read-only และซ่อนกลุ่มที่มีผู้ใช้น้อยกว่า 5 คน (`n<5`) ส่วนการเก็บ telemetry จะทำงานเฉพาะเมื่อตั้ง `PILOT_SALT` เท่านั้น
+
 GitHub Actions (`.github/workflows/ci.yml`) จะรันทั้ง `pytest -q`, `python richmenu_deploy.py --dry-run`, `npm ci --prefix frontend`, `npm test --prefix frontend` และ `npm run build --prefix frontend` อัตโนมัติทุกครั้งที่มี `push` และ `pull_request` โดยไม่ต้องตั้ง secret ใดๆ
 
 ## การ์ดในแชตและรูปหมู
@@ -198,3 +213,4 @@ SQLite เหมาะกับการรันในเครื่อง ส
 
 - [Product specification](PRODUCT_SPEC.md)
 - [Pilot test plan](PILOT_TEST.md)
+- [Portfolio case study (สถาปัตยกรรม, ผล benchmark, คู่มือ pilot)](PORTFOLIO_CASE_STUDY.md)
