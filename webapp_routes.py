@@ -228,8 +228,8 @@ def asset(name: str, request: Request):
     return FileResponse(path, media_type=ASSET_TYPES[name.rsplit(".", 1)[1]])
 
 
-# Card artwork for chat Flex messages; LINE fetches these, so no WEBAPP_ENABLED gate.
-@router.get("/media/{name}", include_in_schema=False)
+# Card artwork for chat Flex messages; LINE fetches these (GET/HEAD), so no WEBAPP_ENABLED gate.
+@router.api_route("/media/{name}", methods=["GET", "HEAD"], include_in_schema=False)
 def card_media(name: str):
     path = media.MEDIA_DIR / name
     if media.MEDIA_NAME.fullmatch(name) is None or not path.is_file():

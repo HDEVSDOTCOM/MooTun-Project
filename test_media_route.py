@@ -31,6 +31,9 @@ def test_media_serves_allowlisted_png(client):
     assert response.content == PNG
     assert response.headers["content-type"] == "image/png"
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    head = client.head("/media/pig-record.0123abcd.png")
+    assert head.status_code == 200
+    assert head.headers["content-type"] == "image/png"
 
 
 @pytest.mark.parametrize("name", [
