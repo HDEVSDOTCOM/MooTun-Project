@@ -80,7 +80,7 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
         "income.side_job",
         "income",
         "งานพิเศษ",
-        ("งานพิเศษ", "สอนพิเศษ", "ฟรีแลนซ์"),
+        ("งานพิเศษ", "สอนพิเศษ", "ฟรีแลนซ์", "ค่าจ้าง"),
         90,
     ),
     CategoryRule(
@@ -228,6 +228,7 @@ CATEGORY_RULES: tuple[CategoryRule, ...] = (
             "shopee",
             "lazada",
             "เสื้อผ้า",
+            "เสื้อ",
             "รองเท้า",
             "ซื้อของ",
             "เซเว่น",

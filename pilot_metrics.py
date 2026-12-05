@@ -39,7 +39,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import delete, func, inspect, select
+from sqlalchemy import delete, inspect, select
 from sqlalchemy.orm import Session
 
 from models import PILOT_EVENT_KINDS, PilotEvent, UserFeedback
@@ -184,15 +184,25 @@ def compute_report(session: Session, *, as_of: date | None = None) -> dict[str, 
 
     satisfaction: dict[str, Any] = {"mean_rating": SUPPRESSED, "raters": SUPPRESSED}
     if _has_table(session, UserFeedback.__tablename__):
-        raters, total_rating, responses = session.execute(
+        feedback_rows = session.execute(
             select(
-                func.count(func.distinct(UserFeedback.line_user_id)),
-                func.coalesce(func.sum(UserFeedback.rating), 0),
-                func.count(UserFeedback.id),
+                UserFeedback.line_user_id,
+                UserFeedback.rating,
+                UserFeedback.created_at,
             )
-        ).one()
+        )
+        rater_ids: set[str] = set()
+        total_rating = 0
+        responses = 0
+        for line_user_id, rating, created_at in feedback_rows:
+            if bangkok_day(created_at) > report_day:
+                continue
+            rater_ids.add(line_user_id)
+            total_rating += int(rating)
+            responses += 1
+        raters = len(rater_ids)
         if raters >= MIN_COHORT and responses:
-            mean = (Decimal(int(total_rating)) / Decimal(responses)).quantize(
+            mean = (Decimal(total_rating) / Decimal(responses)).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
             satisfaction = {

@@ -46,8 +46,9 @@ def _message(label: str, text: str) -> dict:
     return {"type": "message", "label": label, "text": text}
 
 
-def _liff(label: str, tab: str, query: str = "") -> dict:
-    uri = f"https://liff.line.me/{LIFF_ID}/{tab}" + (f"?{query}" if query else "")
+def _liff(label: str, tab: str, query: str = "", *, active_liff_id: str | None = None) -> dict:
+    resolved = active_liff_id if active_liff_id is not None else liff_id()
+    uri = f"https://liff.line.me/{resolved}/{tab}" + (f"?{query}" if query else "")
     return {"type": "uri", "label": label, "uri": uri}
 
 
@@ -66,36 +67,42 @@ def _switch(label: str, page: str) -> dict:
     return {"type": "richmenuswitch", "label": label, "richMenuAliasId": ALIASES[page], "data": f"richmenu={page}"}
 
 
+def build_pages(active_liff_id: str | None = None) -> dict[str, dict[str, dict]]:
+    """Build both rich menu pages using the current LIFF ID (or an explicit override)."""
+    resolved = active_liff_id if active_liff_id is not None else liff_id()
+    return {
+        "page1": {
+            # As in the ref: the bot answers with the "จดเลย" card, whose button opens the keyboard.
+            "BIG": _postback("จดรายรับรายจ่าย", COMPOSE_DATA),
+            "WIDE": _switch("เพิ่มเติม", "page2"),
+            "R1A": _liff("สรุป", "summary", active_liff_id=resolved),
+            "R1B": _liff("วิเคราะห์", "analysis", active_liff_id=resolved),
+            # Until budgets exist (Phase 2D), open analysis with the category card first.
+            "R2A": _liff("หมวด/งบ", "analysis", "section=categories", active_liff_id=resolved),
+            "R2B": _liff("รายการ", "transactions", active_liff_id=resolved),
+            "R3A": _liff("ตั้งค่า", "settings", active_liff_id=resolved),
+            "R3B": _message("Help", "ช่วยเหลือ"),
+        },
+        "page2": {
+            "BIG": _liff("เป้าหมายการออม", "savings", active_liff_id=resolved),
+            "WIDE": _switch("กลับหน้าแรก", "page1"),
+            "R1A": _keyboard("สร้างเป้า", "goal", "ตั้งเป้า "),
+            "R1B": _keyboard("ออม", "save", "ออม "),
+            "R2A": _message("ลบล่าสุด", "ลบล่าสุด"),
+            "R2B": _message("ส่งออกข้อมูล", "ส่งออกข้อมูล"),
+            "R3A": _keyboard("เสนอแนะ", "feedback", "เสนอแนะ "),
+            "R3B": _message("สรุปในแชท", "สรุปเดือนนี้"),
+        },
+    }
+
+
 # Keys follow AREAS order. Message texts must stay valid parser commands (test_richmenu.py).
-PAGES = {
-    "page1": {
-        # As in the ref: the bot answers with the "จดเลย" card, whose button opens the keyboard.
-        "BIG": _postback("จดรายรับรายจ่าย", COMPOSE_DATA),
-        "WIDE": _switch("เพิ่มเติม", "page2"),
-        "R1A": _liff("สรุป", "summary"),
-        "R1B": _liff("วิเคราะห์", "analysis"),
-        # Until budgets exist (Phase 2D), open analysis with the category card first.
-        "R2A": _liff("หมวด/งบ", "analysis", "section=categories"),
-        "R2B": _liff("รายการ", "transactions"),
-        "R3A": _liff("ตั้งค่า", "settings"),
-        "R3B": _message("Help", "ช่วยเหลือ"),
-    },
-    "page2": {
-        "BIG": _liff("เป้าหมายการออม", "savings"),
-        "WIDE": _switch("กลับหน้าแรก", "page1"),
-        "R1A": _keyboard("สร้างเป้า", "goal", "ตั้งเป้า "),
-        "R1B": _keyboard("ออม", "save", "ออม "),
-        "R2A": _message("ลบล่าสุด", "ลบล่าสุด"),
-        "R2B": _message("ส่งออกข้อมูล", "ส่งออกข้อมูล"),
-        "R3A": _keyboard("เสนอแนะ", "feedback", "เสนอแนะ "),
-        "R3B": _message("สรุปในแชท", "สรุปเดือนนี้"),
-    },
-}
+PAGES = build_pages(LIFF_ID)
 
 
 def build_richmenu(page: str) -> dict:
     """Return the LINE rich menu object for ``page`` (raises KeyError if unknown)."""
-    areas = PAGES[page]
+    areas = build_pages()[page]
     width, height = CANVAS
     return {
         "size": {"width": width, "height": height},

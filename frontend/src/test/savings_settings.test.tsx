@@ -284,12 +284,14 @@ describe("Settings actions", () => {
       .mockResolvedValueOnce(null);
 
     render(<Settings />);
+    expect(screen.getByText(/ข้อเสนอแนะ และรายงานปัญหาทั้งหมดอย่างถาวร/)).toBeTruthy();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ลบข้อมูลทั้งหมด" }));
     });
     expect(state.send).toHaveBeenCalledWith("POST", "/api/me/delete-all", "tok", {});
     expect(screen.getByRole("alert").textContent).toContain("14 รายการ");
+    expect(screen.getByRole("alert").textContent).toContain("รายงานปัญหา");
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "ยืนยันลบข้อมูลทั้งหมด" }));

@@ -339,7 +339,9 @@ def _parse_written_date(raw: str) -> date | None:
             year, month, day = (int(part) for part in raw.split("-"))
         else:
             day, month, year = (int(part) for part in re.split(r"[/-]", raw))
-            if year < 100:
+            if 43 <= year < 100:  # Thai 2-digit Buddhist Era, e.g. 3/11/69 -> 2569 -> 2026.
+                year += 2500 - 543
+            elif year < 43:
                 year += 2000
             elif year >= 2400:  # Thai Buddhist Era, e.g. 14/09/2569.
                 year -= 543

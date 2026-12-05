@@ -26,6 +26,7 @@ from pilot_metrics import (
     render_markdown,
 )
 from repository import add_transaction, add_user_feedback
+from test_webapp import web  # noqa: F401 - pytest fixture
 from test_webhook import SECRET, _post_text
 
 SALT = "unit-test-pilot-salt"
@@ -63,7 +64,12 @@ def _seed(session: Session, scenario=SCENARIO, ratings=RATINGS) -> None:
         for kind in kinds:
             assert record_event(session, USERS[user_index], kind, at=_at(day), salt=SALT)
     for user_index, rating in ratings:
-        add_user_feedback(USERS[user_index], rating, comment=SECRET_COMMENT, session=session)
+        add_user_feedback(
+            USERS[user_index], rating, comment=SECRET_COMMENT, now=_at(1), session=session
+        )
+    # Feedback submitted after AS_OF must be ignored by --as-of reports.
+    if ratings:
+        add_user_feedback(USERS[5], 1, comment=SECRET_COMMENT, now=_at(11), session=session)
     for user in USERS[:2]:
         for description, amount in zip(SECRET_DESCRIPTIONS, SECRET_AMOUNTS):
             add_transaction(user, "expense", amount, "อาหาร", description=description, session=session)
@@ -321,3 +327,55 @@ def test_delete_all_removes_users_pilot_events_only(pilot_client, monkeypatch):
             select(func.count()).select_from(Transaction).where(Transaction.line_user_id == USERS[0])
         ) == 0
         assert session.scalar(select(func.count()).select_from(UserFeedback)) == 0
+
+
+def test_miniapp_writes_record_pilot_events_without_double_counting_replays(web, monkeypatch):  # noqa: F811
+    from test_webapp import A, headers
+
+    client, engine, _ = web
+    monkeypatch.setenv("PILOT_SALT", SALT)
+    json_headers = {**headers(), "content-type": "application/json"}
+
+    tx_body = {
+        "request_id": "11111111111111111111111111111111",
+        "transaction_type": "expense",
+        "amount_baht": "50",
+        "category": "อาหาร",
+        "description": "ข้าว",
+        "occurred_on": "2026-10-10",
+    }
+    created = client.post("/api/me/transactions", json=tx_body, headers=json_headers)
+    assert created.status_code == 201
+    tx_id = created.json()["id"]
+    # Replay of same request_id must not emit duplicate pilot events.
+    assert client.post("/api/me/transactions", json=tx_body, headers=json_headers).status_code == 200
+
+    edited = client.patch(
+        f"/api/me/transactions/{tx_id}",
+        json={
+            "transaction_type": "expense",
+            "amount_baht": "60",
+            "category": "อาหาร",
+            "description": "ข้าวพิเศษ",
+            "occurred_on": "2026-10-10",
+        },
+        headers=json_headers,
+    )
+    assert edited.status_code == 200
+    assert client.delete(f"/api/me/transactions/{tx_id}", headers=headers()).status_code == 204
+    assert client.put(
+        "/api/me/savings",
+        json={"title": "ซื้อหนังสือ", "target_baht": "1500", "deadline": None},
+        headers=json_headers,
+    ).status_code == 200
+    progress_body = {"request_id": "22222222222222222222222222222222", "amount_baht": "100"}
+    assert client.post("/api/me/savings/progress", json=progress_body, headers=json_headers).status_code == 200
+    assert client.post("/api/me/savings/progress", json=progress_body, headers=json_headers).status_code == 200
+    feedback_body = {"request_id": "33333333333333333333333333333333", "rating": 5, "comment": None}
+    assert client.post("/api/me/feedback", json=feedback_body, headers=json_headers).status_code == 204
+    assert client.post("/api/me/feedback", json=feedback_body, headers=json_headers).status_code == 204
+
+    kinds = _kinds(engine, A)
+    assert kinds.count("save") == 1
+    assert kinds.count("edit") == 1
+    assert kinds.count("active") == 6

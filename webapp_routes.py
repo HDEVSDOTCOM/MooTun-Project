@@ -21,6 +21,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 import database
 import media
+from pilot_metrics import record_event as record_pilot_event
 from repository import (
     DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
@@ -447,6 +448,8 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
             )
             if item is None:
                 raise WebAppError(404, "NOT_FOUND")
+            record_pilot_event(session, owner, "active", at=now)
+            record_pilot_event(session, owner, "edit", at=now)
             return _transaction_item(item)
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
@@ -458,13 +461,15 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
 
 
 def _apply_delete(owner: str, tx_id: int) -> None:
+    now = utc_now()
     try:
         with database.session_scope() as session:
             result = delete_transaction_with_undo(
-                owner, tx_id, now=utc_now(), session=session
+                owner, tx_id, now=now, session=session
             )
             if result.outcome is DeleteOutcome.NOT_FOUND:
                 raise WebAppError(404, "NOT_FOUND")
+            record_pilot_event(session, owner, "active", at=now)
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
     except StaleDataError:
@@ -526,6 +531,8 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
             claim.reply_sent = True
             claim.response_text = str(item.id)
             claim.response_messages = None
+            record_pilot_event(session, owner, "active", at=now)
+            record_pilot_event(session, owner, "save", at=now)
             session.flush()
             return 201, _transaction_item(item)
     except PendingActionConflictError:
@@ -550,6 +557,7 @@ def _apply_savings_goal(owner: str, fields: SavingsGoalFields) -> dict:
                 deadline=fields.deadline,
                 session=session,
             )
+            record_pilot_event(session, owner, "active", at=now)
             return _savings_payload(goal, now)
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
@@ -594,6 +602,7 @@ def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
             claim.reply_sent = True
             claim.response_text = str(goal.id)
             claim.response_messages = None
+            record_pilot_event(session, owner, "active", at=now)
             session.flush()
             return _savings_payload(goal, now)
     except PendingActionConflictError:
@@ -637,6 +646,7 @@ def _apply_feedback(owner: str, fields: FeedbackFields) -> None:
             claim.reply_sent = True
             claim.response_text = str(feedback.id)
             claim.response_messages = None
+            record_pilot_event(session, owner, "active", at=now)
             session.flush()
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None

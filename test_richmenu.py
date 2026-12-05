@@ -384,3 +384,12 @@ def test_liff_id_follows_the_shared_env_var(monkeypatch):
 def test_blank_liff_id_env_falls_back(monkeypatch, value):
     monkeypatch.setenv("MINIAPP_DEVELOPING_LIFF_ID", value)
     assert config.liff_id() == config.DEFAULT_LIFF_ID
+
+
+def test_build_richmenu_picks_up_runtime_liff_id_env(monkeypatch):
+    monkeypatch.setenv("MINIAPP_DEVELOPING_LIFF_ID", "999-RuntimeLiff")
+    for page in ("page1", "page2"):
+        menu = config.build_richmenu(page)
+        uris = [area["action"]["uri"] for area in menu["areas"] if area["action"]["type"] == "uri"]
+        assert uris
+        assert all(uri.startswith("https://liff.line.me/999-RuntimeLiff/") for uri in uris)
