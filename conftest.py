@@ -26,5 +26,5 @@ def _retention_purge_not_due(monkeypatch):
 def _no_hosting_env(monkeypatch):
     """A developer's shell or .env must not switch tests to another host's behaviour."""
 
-    for name in ("PUBLIC_BASE_URL", "VERCEL", "CRON_SECRET"):
+    for name in ("PUBLIC_BASE_URL", "VERCEL", "CRON_SECRET", "TRIPFUND_LIFF_ID"):
         monkeypatch.delenv(name, raising=False)

@@ -566,6 +566,17 @@ def test_static_config_security_headers_and_existing_routes_not_shadowed(web):
     assert "font-src 'self'" in csp and "img-src 'self' data:" in csp
 
 
+def test_config_names_tripfund_only_when_it_is_linked(web, monkeypatch):
+    client, _, _ = web
+    monkeypatch.setenv("TRIPFUND_LIFF_ID", " 1234567890-TripFund ")
+    assert client.get("/app/config.json").json() == {
+        "liff_id": LIFF_ID, "environment": "Developing", "tripfund_liff_id": "1234567890-TripFund",
+    }
+    for unusable in ("", "   ", "https://evil.example/", "1234567890-x/../y"):
+        monkeypatch.setenv("TRIPFUND_LIFF_ID", unusable)
+        assert client.get("/app/config.json").json() == {"liff_id": LIFF_ID, "environment": "Developing"}
+
+
 def test_missing_build_is_controlled_unavailable(web, monkeypatch, tmp_path):
     client, _, state = web
     monkeypatch.setattr(routes, "ROOT", tmp_path / "no-build")

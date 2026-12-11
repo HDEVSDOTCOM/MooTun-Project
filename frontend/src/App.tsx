@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { TabBar } from "./components/TabBar";
 import { Card, Skeleton } from "./components/ui";
+import { tripFundUrl } from "./liff";
 import { Savings } from "./routes/Savings";
 import { Settings } from "./routes/Settings";
 import { Summary } from "./routes/Summary";
@@ -16,15 +17,29 @@ export function App() {
     <BrowserRouter basename="/app">
       <SessionProvider>
         <div className="mx-auto min-h-dvh max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
-          <header className="mb-4 flex items-center gap-2">
-            <span aria-hidden="true" className="text-2xl">🐷</span>
-            <h1 className="font-display text-xl font-semibold">หมูตุ๋น</h1>
-          </header>
+          <Header />
           <Main />
         </div>
         <TabBar />
       </SessionProvider>
     </BrowserRouter>
+  );
+}
+
+export function Header() {
+  // config.json arrives while the session connects; reading the session re-renders then.
+  useSession();
+  const tripFund = tripFundUrl();
+  return (
+    <header className="mb-4 flex flex-wrap items-center gap-2">
+      <span aria-hidden="true" className="text-2xl">🐷</span>
+      <h1 className="font-display text-xl font-semibold">หมูตุ๋น</h1>
+      {tripFund && (
+        <a href={tripFund} className="ml-auto inline-flex min-h-11 items-center rounded-full bg-brand-soft px-3 text-xs font-medium text-brand">
+          🧳 หารค่าทริปกลุ่ม (TripFund)
+        </a>
+      )}
+    </header>
   );
 }
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from postback import COMPOSE_DATA
@@ -18,6 +19,12 @@ DEFAULT_LIFF_ID = "2011960945-14GtwIlx"
 def liff_id() -> str:
     """Return the configured LIFF ID, falling back to the Developing Mini App."""
     return os.environ.get("MINIAPP_DEVELOPING_LIFF_ID", "").strip() or DEFAULT_LIFF_ID
+
+
+def tripfund_liff_id() -> str | None:
+    """LIFF ID of TripFund, the group trip app on the same LINE bot; None when not linked."""
+    value = os.environ.get("TRIPFUND_LIFF_ID", "").strip()
+    return value if re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+", value) else None
 
 
 LIFF_ID = liff_id()
@@ -40,6 +47,26 @@ AREAS = {
     "R3A": (1375, 1059, 563, 627),
     "R3B": (1938, 1059, 562, 627),
 }
+# With TripFund linked, page 1's wide tile gives its right side to the TripFund button.
+TRIPFUND_AREAS = {
+    "WIDE": (0, 1067, 790, 619),
+    "TRIPFUND": (790, 1067, 585, 619),
+}
+TRIPFUND_IMAGE_PATH = _ASSETS / "page1-tripfund.jpg"
+
+
+def page_areas(page: str) -> dict[str, tuple[int, int, int, int]]:
+    """Tap areas of ``page``; page 1 has one more when TripFund is linked."""
+    if page == "page1" and tripfund_liff_id():
+        return {**AREAS, **TRIPFUND_AREAS}
+    return AREAS
+
+
+def image_paths() -> dict[str, Path]:
+    """The art matching ``page_areas``."""
+    if tripfund_liff_id():
+        return {**IMAGE_PATHS, "page1": TRIPFUND_IMAGE_PATH}
+    return IMAGE_PATHS
 
 
 def _message(label: str, text: str) -> dict:
@@ -102,7 +129,9 @@ PAGES = build_pages(LIFF_ID)
 
 def build_richmenu(page: str) -> dict:
     """Return the LINE rich menu object for ``page`` (raises KeyError if unknown)."""
-    areas = build_pages()[page]
+    actions = build_pages()[page]
+    if page == "page1" and (trip_id := tripfund_liff_id()):
+        actions["TRIPFUND"] = {"type": "uri", "label": "หารค่าทริปกลุ่ม", "uri": f"https://liff.line.me/{trip_id}"}
     width, height = CANVAS
     return {
         "size": {"width": width, "height": height},
@@ -110,7 +139,7 @@ def build_richmenu(page: str) -> dict:
         "name": ALIASES[page],
         "chatBarText": CHAT_BAR_TEXT,
         "areas": [
-            {"bounds": {"x": x, "y": y, "width": w, "height": h}, "action": areas[name]}
-            for name, (x, y, w, h) in AREAS.items()
+            {"bounds": {"x": x, "y": y, "width": w, "height": h}, "action": actions[name]}
+            for name, (x, y, w, h) in page_areas(page).items()
         ],
     }

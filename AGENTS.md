@@ -130,6 +130,14 @@ avoid stacked Thai marks such as "ตั้ง". Page 1's grid tiles open Mini A
 tile sends `a=compose`. The webhook ignores the menu's other (`richmenu=…`) postbacks.
 Config changes reach users only after the "Deploy rich menu" workflow runs.
 
+Single-bot setup with TripFund (group trip bills, a separate repo): one LINE channel, whose
+webhook URL points at TripFund. TripFund forwards 1:1 events that are not its own to
+`/webhook` here, re-signed with the shared channel secret, so nothing in the webhook
+changes. `TRIPFUND_LIFF_ID` (unset = off) adds `tripfund_liff_id` to `/app/config.json`
+(header link in the Mini App) and a button on rich menu page 1, whose art is then
+`richmenu/page1-tripfund.jpg` (rebuild: `python richmenu/build_images.py --tripfund`).
+The deploy workflow reads it from the repository variable of the same name.
+
 Phase 1B stores at most one incomplete transaction per user in
 `pending_transactions`. `parser.parse_followup()` safety-checks each new message and
 merges structured evidence only; never concatenate draft text with follow-up text.

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 
-from richmenu_config import ALIASES, CANVAS, IMAGE_PATHS, NAME_PREFIX, build_richmenu
+from richmenu_config import ALIASES, CANVAS, NAME_PREFIX, build_richmenu, image_paths
 
 API = "https://api.line.me"
 DATA_API = "https://api-data.line.me"
@@ -48,10 +48,10 @@ def image_info(data: bytes) -> tuple[str, int, int]:
     raise DeployError("not a readable JPEG or PNG image")
 
 
-def load_images(paths: dict[str, Path] = IMAGE_PATHS) -> dict[str, tuple[bytes, str]]:
+def load_images(paths: dict[str, Path] | None = None) -> dict[str, tuple[bytes, str]]:
     width, height = CANVAS
     images = {}
-    for page, path in paths.items():
+    for page, path in (image_paths() if paths is None else paths).items():
         if not path.is_file():
             raise DeployError(f"{page}: image missing at {path}")
         data = path.read_bytes()

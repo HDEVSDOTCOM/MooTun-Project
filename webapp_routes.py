@@ -69,6 +69,7 @@ from webapp_edit import (
     parse_savings_goal_body,
     parse_savings_progress_body,
 )
+from richmenu_config import tripfund_liff_id
 from webapp_auth import (
     ERROR_MESSAGES,
     OwnerQuery,
@@ -244,7 +245,10 @@ def card_media(name: str):
 @router.get("/app/config.json", include_in_schema=False)
 def frontend_config(request: Request):
     config = require_webapp(request)
-    return {"liff_id": config.liff_id, "environment": "Developing"}
+    payload = {"liff_id": config.liff_id, "environment": "Developing"}
+    if trip_id := tripfund_liff_id():
+        payload["tripfund_liff_id"] = trip_id
+    return payload
 
 
 # Declared after /app/config.json so the literal path wins.

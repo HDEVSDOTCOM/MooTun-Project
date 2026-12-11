@@ -393,3 +393,53 @@ def test_build_richmenu_picks_up_runtime_liff_id_env(monkeypatch):
         uris = [area["action"]["uri"] for area in menu["areas"] if area["action"]["type"] == "uri"]
         assert uris
         assert all(uri.startswith("https://liff.line.me/999-RuntimeLiff/") for uri in uris)
+
+
+# --- TripFund (same LINE bot) ------------------------------------------------
+
+TRIP_ID = "1234567890-TripFund"
+
+
+def test_menu_has_no_tripfund_button_unless_linked():
+    menu = config.build_richmenu("page1")
+    assert len(menu["areas"]) == len(config.AREAS)
+    assert "TripFund" not in json.dumps(menu)
+    assert config.image_paths() == config.IMAGE_PATHS
+
+
+def test_linked_tripfund_gets_its_own_button_on_page1(monkeypatch):
+    monkeypatch.setenv("TRIPFUND_LIFF_ID", TRIP_ID)
+    menu = config.build_richmenu("page1")
+    button = menu["areas"][-1]
+    assert button["action"] == {
+        "type": "uri", "label": "หารค่าทริปกลุ่ม", "uri": f"https://liff.line.me/{TRIP_ID}",
+    }
+    assert button["bounds"] == {"x": 790, "y": 1067, "width": 585, "height": 619}
+    assert len(menu["areas"]) == len(config.AREAS) + 1
+    # The other buttons keep their actions; only the wide tile got narrower.
+    wide = menu["areas"][1]
+    assert wide["action"]["type"] == "richmenuswitch" and wide["bounds"]["width"] == 790
+    assert TRIP_ID not in json.dumps(config.build_richmenu("page2"))
+
+
+def test_tripfund_areas_still_tile_the_canvas(monkeypatch):
+    monkeypatch.setenv("TRIPFUND_LIFF_ID", TRIP_ID)
+    rects = list(config.page_areas("page1").values())
+    for (ax, ay, aw, ah), (bx, by, bw, bh) in combinations(rects, 2):
+        assert ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay
+    assert sum(w * h for _, _, w, h in rects) == config.CANVAS[0] * config.CANVAS[1]
+
+
+def test_linked_tripfund_deploys_the_art_with_the_button(monkeypatch):
+    monkeypatch.setenv("TRIPFUND_LIFF_ID", TRIP_ID)
+    assert config.image_paths()["page1"] == config.TRIPFUND_IMAGE_PATH
+    images = load_images()
+    assert images["page1"][0] == config.TRIPFUND_IMAGE_PATH.read_bytes()
+    assert images["page2"][0] == config.IMAGE_PATHS["page2"].read_bytes()
+
+
+@pytest.mark.parametrize("value", ["", "   ", "not a liff id", "123-a/b"])
+def test_unusable_tripfund_id_adds_nothing(monkeypatch, value):
+    monkeypatch.setenv("TRIPFUND_LIFF_ID", value)
+    assert config.tripfund_liff_id() is None
+    assert len(config.build_richmenu("page1")["areas"]) == len(config.AREAS)

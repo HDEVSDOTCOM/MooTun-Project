@@ -1,10 +1,12 @@
 """Build the rich menu JPEGs from the owner art (dev-only, needs Pillow).
 
-Usage: python richmenu/build_images.py <owner-art.png>
+Usage: python richmenu/build_images.py <owner-art.png> | --tripfund
 
 page1.jpg is the owner art upscaled to the LINE canvas. page2.jpg reuses its
-background and footer and draws new tiles. Labels must avoid stacked Thai marks
-(e.g. "ตั้ง"): this Pillow build has no raqm shaping and drops the upper mark.
+background and footer and draws new tiles. page1-tripfund.jpg is page1.jpg with
+the TripFund button on the wide tile; --tripfund rebuilds only that one, so it
+needs no owner art. Labels must avoid stacked Thai marks (e.g. "ตั้ง"): this
+Pillow build has no raqm shaping and drops the upper mark.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import io
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -22,6 +24,7 @@ SCALE = 2500 / 1527
 MAX_BYTES = 1_000_000
 
 FONT = ROOT / "frontend/node_modules/@fontsource/prompt/files/prompt-thai-700-normal.woff2"
+LATIN_FONT = ROOT / "frontend/node_modules/@fontsource/prompt/files/prompt-latin-700-normal.woff2"
 EMOJI_FONT = Path("C:/Windows/Fonts/seguiemj.ttf")
 LABEL_COLOR = (163, 23, 79)
 TILE_FILL = (254, 246, 248)
@@ -51,6 +54,10 @@ GRID = {
 PIG_CENTER = (445, 480)
 PIG_RADIUS = 170
 BADGE_SIZE = 520
+# The wide tile as painted in page1.jpg, and the card drawn on its right side.
+ART_WIDE_TILE = (34, 1079, 1363, 1500)
+ART_WIDE_FILL = (254, 211, 130)
+TRIPFUND_CARD = (806, 1104, 1338, 1475)
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont:
@@ -94,13 +101,13 @@ def _centered_text(draw: ImageDraw.ImageDraw, center: tuple[int, int], text: str
     draw.text((x, y), text, font=font, fill=LABEL_COLOR)
 
 
-def _emoji(canvas: Image.Image, center: tuple[int, int], char: str) -> None:
+def _emoji(canvas: Image.Image, center: tuple[int, int], char: str, size: int = 190) -> None:
     # Segoe UI Emoji renders colour glyphs at its bitmap size; draw large, then fit.
     font = ImageFont.truetype(str(EMOJI_FONT), 109)
     glyph = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
     ImageDraw.Draw(glyph).text((80, 80), char, font=font, embedded_color=True, anchor="mm")
-    glyph = glyph.crop(glyph.getbbox()).resize((190, 190), Image.LANCZOS)
-    canvas.paste(glyph, (center[0] - 95, center[1] - 95), glyph)
+    glyph = glyph.crop(glyph.getbbox()).resize((size, size), Image.LANCZOS)
+    canvas.paste(glyph, (center[0] - size // 2, center[1] - size // 2), glyph)
 
 
 def build_page1(art: Image.Image) -> Image.Image:
@@ -134,6 +141,28 @@ def build_page2(art: Image.Image, page1: Image.Image) -> Image.Image:
     return canvas.convert("RGB")
 
 
+def build_page1_tripfund(page1: Image.Image) -> Image.Image:
+    canvas = page1.convert("RGBA")
+    # Paint out the decoration right of "เพิ่มเติม >", staying inside the tile's rounded corners.
+    tile = Image.new("L", CANVAS, 0)
+    ImageDraw.Draw(tile).rounded_rectangle(ART_WIDE_TILE, RADIUS, fill=255)
+    decoration = Image.new("L", CANVAS, 0)
+    ImageDraw.Draw(decoration).polygon(
+        [(640, 1079), (1363, 1079), (1363, 1500), (752, 1500), (752, 1256), (640, 1256)], fill=255
+    )
+    canvas.paste(ART_WIDE_FILL, mask=ImageChops.multiply(tile, decoration))
+
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle(TRIPFUND_CARD, 55, fill=TILE_FILL)
+    x0, y0, x1, y1 = TRIPFUND_CARD
+    cx = (x0 + x1) // 2
+    _emoji(canvas, (cx, y0 + 100), "🧳", 140)
+    label = "หารค่าทริปกลุ่ม"
+    _centered_text(draw, (cx, y0 + 235), label, _fitted_font(draw, label, 84, x1 - x0 - 60))
+    _centered_text(draw, (cx, y0 + 320), "TripFund", ImageFont.truetype(str(LATIN_FONT), 54))
+    return canvas.convert("RGB")
+
+
 def save_jpeg(image: Image.Image, path: Path) -> int:
     for quality in range(92, 59, -4):
         buffer = io.BytesIO()
@@ -148,9 +177,15 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    art = Image.open(argv[0]).convert("RGB")
-    page1 = build_page1(art)
-    for name, image in (("page1", page1), ("page2", build_page2(art, page1))):
+    if argv[0] == "--tripfund":
+        page1 = Image.open(HERE / "page1.jpg").convert("RGB")
+        images = []
+    else:
+        art = Image.open(argv[0]).convert("RGB")
+        page1 = build_page1(art)
+        images = [("page1", page1), ("page2", build_page2(art, page1))]
+    images.append(("page1-tripfund", build_page1_tripfund(page1)))
+    for name, image in images:
         path = HERE / f"{name}.jpg"
         quality = save_jpeg(image, path)
         print(f"{path.name}: {image.size[0]}x{image.size[1]}, {path.stat().st_size} bytes, quality {quality}")

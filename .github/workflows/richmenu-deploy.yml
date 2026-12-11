@@ -2,6 +2,7 @@ name: Deploy rich menu
 
 # Publishes richmenu_config.py + richmenu/page*.jpg to LINE.
 # Required repository secret: LINE_CHANNEL_ACCESS_TOKEN (not needed for dry run).
+# Optional repository variable: TRIPFUND_LIFF_ID (single-bot setup with TripFund).
 
 on:
   workflow_dispatch:
@@ -28,6 +29,8 @@ jobs:
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
+          # Repository variable; set it to add the TripFund button to the menu.
+          TRIPFUND_LIFF_ID: ${{ vars.TRIPFUND_LIFF_ID }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             python richmenu_deploy.py --dry-run
