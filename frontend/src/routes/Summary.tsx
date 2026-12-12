@@ -61,14 +61,16 @@ function Totals({ data }: { data: SummaryData }) {
       </p>
       {/* Receipt edge: dashed lines belong to this card and the recent list only. */}
       <div aria-hidden="true" className="my-4 border-t border-dashed border-ink/20" />
-      <div className="grid grid-cols-2 gap-5">
-        <div>
+      {/* Side by side like the ref's tiles. An amount never splits: below about 360px its size
+          follows the column (cqi) instead, and tops out at text-lg. */}
+      <div className="grid grid-cols-2">
+        <div className="@container min-w-0 pr-4">
           <p className="text-sm text-muted">รายจ่าย</p>
-          <p className="text-lg font-medium tabular-nums">{baht(data.expense_baht)}</p>
+          <p className="text-[length:min(1.125rem,15cqi)] font-medium whitespace-nowrap tabular-nums">{baht(data.expense_baht)}</p>
         </div>
-        <div className="border-l border-line pl-5">
+        <div className="@container min-w-0 border-l border-line pl-4">
           <p className="text-sm text-muted">รายรับ</p>
-          <p className="text-lg font-medium tabular-nums text-income-ink">{baht(data.income_baht)}</p>
+          <p className="text-[length:min(1.125rem,15cqi)] font-medium whitespace-nowrap tabular-nums text-income-ink">{baht(data.income_baht)}</p>
         </div>
       </div>
       <p className="mt-4 text-sm text-muted">

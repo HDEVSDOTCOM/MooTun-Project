@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   refreshSummary: vi.fn(),
   categories: null as unknown,
   send: vi.fn(),
+  monthTotals: { expense: "1910.00", income: "20000.00" } as Record<string, string> | null,
 }));
 
 vi.mock("../session", () => ({
@@ -35,6 +36,11 @@ vi.mock("../session", () => ({
     if (path === "/api/me/categories" && state.categories) {
       return { data: state.categories, error: null, loading: false, retry: () => {} };
     }
+    // The รายการ tab's month totals; the list itself comes from state.resource.
+    if (path?.startsWith("/api/me/analytics/categories") && state.monthTotals) {
+      const type = path.endsWith("type=income") ? "income" : "expense";
+      return { data: { type, total_baht: state.monthTotals[type], total_satang: 0, items: [], as_of: "" }, error: null, loading: false, retry: () => {} };
+    }
     // The edit sheet's own reads stay loading here; edit.test.tsx covers the sheet.
     if (path && /^\/api\/me\/(categories|transactions\/[0-9]+)$/.test(path)) {
       return { data: null, error: null, loading: true, retry: () => {} };
@@ -55,6 +61,9 @@ const { Settings } = await import("../routes/Settings");
 const { rememberedEdit } = await import("../components/EditSheet");
 
 let nextId = 1;
+
+// The list read; the month totals' own reads come after it in each render.
+const lastListPath = () => state.paths.filter((path) => path?.startsWith("/api/me/transactions?")).at(-1);
 
 function item(occurred_on: string, amount_baht: string, transaction_type: "income" | "expense" = "expense"): TransactionItem {
   return { id: nextId++, transaction_type, amount_baht, category: "อาหาร", description: `<b>${amount_baht}</b>`, occurred_on, created_at: amount_baht };
@@ -83,18 +92,31 @@ describe("groupByDay", () => {
 });
 
 describe("Transactions", () => {
+  it("shows exact month totals and each day's spending and income", () => {
+    state.resource.data = {
+      items: [item("2026-01-03", "45.50"), item("2026-01-03", "64.50"), item("2026-01-03", "900.00", "income"), item("2026-01-01", "3.00")],
+      truncated: false, limit: 500,
+    };
+    renderAt(<Transactions />);
+    expect(screen.getByText("฿1,910.00")).toBeTruthy();
+    expect(screen.getByText("฿20,000.00")).toBeTruthy();
+    expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿110.00")).toBeTruthy();
+    expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายรับของวัน +฿900.00")).toBeTruthy();
+    expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿3.00")).toBeTruthy();
+  });
+
   it("starts at the server month and requests filter and month changes", () => {
     state.resource.data = { items: [item("2026-01-03", "50.00")], truncated: false, limit: 500 };
     renderAt(<Transactions />);
-    expect(state.paths.at(-1)).toBe("/api/me/transactions?month=2026-01");
+    expect(lastListPath()).toBe("/api/me/transactions?month=2026-01");
     expect(screen.getByText("ม.ค. 2569")).toBeTruthy();
     // User text renders as text, never markup.
     expect(screen.getByText("<b>50.00</b>")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: "รายรับ" }));
-    expect(state.paths.at(-1)).toBe("/api/me/transactions?month=2026-01&type=income");
+    expect(lastListPath()).toBe("/api/me/transactions?month=2026-01&type=income");
     fireEvent.click(screen.getByRole("button", { name: "เดือนก่อนหน้า" }));
-    expect(state.paths.at(-1)).toBe("/api/me/transactions?month=2025-12&type=income");
+    expect(lastListPath()).toBe("/api/me/transactions?month=2025-12&type=income");
     expect(screen.getByText("ธ.ค. 2568")).toBeTruthy();
   });
 
@@ -205,7 +227,7 @@ describe("Savings", () => {
         progress_percent: "33.33", deadline: "2026-12-31" },
     };
     render(<Savings />);
-    expect(screen.getByText("33.33%")).toBeTruthy();
+    expect(screen.getByText("33%")).toBeTruthy();
     expect(screen.getByText("฿1,000.00")).toBeTruthy();
     expect(screen.getByText("กำหนด 31 ธ.ค. 2569")).toBeTruthy();
   });

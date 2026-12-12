@@ -5,7 +5,7 @@ import type { CategoryTotals, MonthlySeries } from "../api";
 import { barData, barTooltip, COLORS } from "../charts";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
-import { bangkokMonth, baht, monthLabel, monthParam, percentWidth, type YearMonth } from "../money";
+import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
 
 type Range = "3" | "6" | "12";
@@ -22,10 +22,25 @@ export function Analysis() {
   );
 }
 
+// Monthly averages, as under the ref's history chart. Only months with any entry count, so the
+// months before someone started do not drag the average down. Exact satang, rounded half up.
+export function monthlyAverages(series: MonthlySeries): { expense: string; income: string; months: number } | null {
+  const active = series.items.filter((row) => row.income_satang !== 0 || row.expense_satang !== 0);
+  if (active.length === 0) return null;
+  const average = (pick: (row: MonthlySeries["items"][number]) => string) =>
+    fromSatang(Math.round(active.reduce((total, row) => total + toSatang(pick(row)), 0) / active.length));
+  return { expense: average((row) => row.expense_baht), income: average((row) => row.income_baht), months: active.length };
+}
+
+export function monthBalance(row: MonthlySeries["items"][number]): string {
+  return fromSatang(toSatang(row.income_baht) - toSatang(row.expense_baht));
+}
+
 function MonthlyHistory() {
   const [range, setRange] = useState<Range>("6");
   const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`);
-  const empty = data?.items.every((row) => row.income_satang === 0 && row.expense_satang === 0);
+  const averages = data ? monthlyAverages(data) : null;
+  const empty = data !== null && averages === null;
   return (
     <Card>
       <CardTitle>ประวัติรายรับรายจ่าย</CardTitle>
@@ -68,21 +83,46 @@ function MonthlyHistory() {
               <span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{ backgroundColor: COLORS.expense }} />รายจ่าย</span>
               <span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{ backgroundColor: COLORS.income }} />รายรับ</span>
             </div>
-            <table className="mt-4 w-full">
-              <caption className="sr-only">รายรับและรายจ่ายรายเดือน</caption>
-              <thead className="text-sm text-muted">
-                <tr><th className="py-1 text-left font-normal">เดือน</th><th className="text-right font-normal">รายจ่าย</th><th className="text-right font-normal">รายรับ</th></tr>
-              </thead>
-              <tbody className="divide-y divide-dashed divide-line tabular-nums">
-                {[...data.items].reverse().map((row) => (
-                  <tr key={`${row.year_ce}-${row.month}`}>
-                    <td className="py-2">{monthLabel(row.month, row.year_be)}</td>
-                    <td className="text-right">{baht(row.expense_baht)}</td>
-                    <td className="text-right text-income-ink">{baht(row.income_baht)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {averages && (
+              // Label and amount on one row each, so a five-digit average never splits at 320px.
+              <div className="mt-4 border-t border-dashed border-line pt-3">
+              <dl>
+                <div className="flex items-baseline justify-between gap-3 py-1">
+                  <dt className="text-sm text-muted">รายจ่ายเฉลี่ย/เดือน</dt>
+                  <dd className="text-lg font-medium tabular-nums">{baht(averages.expense)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-1">
+                  <dt className="text-sm text-muted">รายรับเฉลี่ย/เดือน</dt>
+                  <dd className="text-lg font-medium tabular-nums text-income-ink">{baht(averages.income)}</dd>
+                </div>
+              </dl>
+              <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
+              </div>
+            )}
+            {/* A ledger list, not a four-column table: exact amounts stay whole even at 320px. */}
+            <div className="mt-4 flex justify-between text-sm text-muted">
+              <span>เดือน</span>
+              <span>คงเหลือ</span>
+            </div>
+            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="divide-y divide-dashed divide-line tabular-nums">
+              {[...data.items].reverse().map((row) => {
+                const balance = monthBalance(row);
+                return (
+                  <li key={`${row.year_ce}-${row.month}`} className="py-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span>{monthLabel(row.month, row.year_be)}</span>
+                      <span className={`font-medium ${isNegative(balance) ? "text-negative" : "text-ink"}`}>
+                        <span className="sr-only">คงเหลือ </span>{baht(balance)}
+                      </span>
+                    </div>
+                    <p className="flex flex-wrap gap-x-3 text-sm text-muted">
+                      <span className="whitespace-nowrap">จ่าย <span>{baht(row.expense_baht)}</span></span>
+                      <span className="whitespace-nowrap">รับ <span className="text-income-ink">{baht(row.income_baht)}</span></span>
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
           </>
         )}
       </div>

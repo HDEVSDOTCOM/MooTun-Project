@@ -81,7 +81,7 @@ describe("Analysis", () => {
     expect(state.paths.at(-1)).toBe("/api/me/analytics/categories?month=2026-01&type=income");
   });
 
-  it("shows exact values in the table and legend, with text-only categories", () => {
+  it("shows exact values in the monthly list and legend, with text-only categories", () => {
     render(<Analysis />);
     expect(screen.getByTestId("bar")).toBeTruthy();
     expect(screen.getByText("฿12.34")).toBeTruthy();

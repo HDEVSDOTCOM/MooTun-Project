@@ -10,6 +10,22 @@ export function baht(value: string): string {
   return `${sign ? "−" : ""}฿${grouped}.${fraction}`;
 }
 
+// Exact satang from an API decimal string, and back. Integers only, never float maths.
+export function toSatang(value: string): number {
+  const match = DECIMAL.exec(value);
+  if (!match) throw new Error("INVALID_AMOUNT");
+  const [, sign, integer, fraction] = match;
+  const satang = Number(integer) * 100 + Number(fraction);
+  return sign ? -satang : satang;
+}
+
+export function fromSatang(satang: number): string {
+  if (!Number.isSafeInteger(satang)) throw new Error("INVALID_AMOUNT");
+  const magnitude = Math.abs(satang);
+  const fraction = String(magnitude % 100).padStart(2, "0");
+  return `${satang < 0 ? "-" : ""}${Math.floor(magnitude / 100)}.${fraction}`;
+}
+
 export function isNegative(value: string): boolean {
   return value.startsWith("-") && !/^-0\.00$/.test(value);
 }

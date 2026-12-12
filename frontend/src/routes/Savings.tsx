@@ -16,7 +16,8 @@ import {
   type FieldError,
 } from "../components/TransactionSheetFields";
 import { btnPrimary, btnSecondary, Card, CardTitle, Empty, InlineError, inputBase, noticeGood, Skeleton } from "../components/ui";
-import { baht, calendarDate } from "../money";
+import { bangkokToday } from "../components/TransactionSheetFields";
+import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
 
 const RADIUS = 52;
@@ -91,6 +92,26 @@ export function Savings() {
   );
 }
 
+// Whole percent for the ring label. Floor, so it never reads 100% before the goal is met.
+export function wholePercent(progress: string, done: boolean): string {
+  if (done) return "100";
+  const value = Number(progress);
+  return String(Number.isFinite(value) ? Math.min(99, Math.max(0, Math.floor(value))) : 0);
+}
+
+// What it takes to meet the deadline: the rest split over the months left, this one included.
+// A deadline in April leaves December to March; rounded up to the satang so it is enough.
+export function pacePlan(goal: SavingsGoal, today = bangkokToday()): string | null {
+  if (!goal.deadline || goal.remaining_baht === "0.00") return null;
+  const remaining = toSatang(goal.remaining_baht);
+  if (goal.deadline < today) return `เลยกำหนดแล้ว ยังขาด ${baht(goal.remaining_baht)}`;
+  const [year, month] = goal.deadline.split("-").map(Number);
+  const [thisYear, thisMonth] = today.split("-").map(Number);
+  const months = year * 12 + month - (thisYear * 12 + thisMonth);
+  if (months <= 1) return `ต้องออมอีก ${baht(goal.remaining_baht)} ก่อนถึงกำหนด`;
+  return `ออมเดือนละ ${baht(fromSatang(Math.ceil(remaining / months)))} จะถึงเป้าทันกำหนด`;
+}
+
 function Goal({
   goal,
   editing,
@@ -103,6 +124,7 @@ function Goal({
   // Ring geometry only; every visible number is the exact string from the API.
   const ratio = Math.min(100, Math.max(0, Number(goal.progress_percent))) / 100;
   const done = goal.remaining_baht === "0.00";
+  const pace = pacePlan(goal);
   return (
     <Card>
       <CardTitle
@@ -135,7 +157,7 @@ function Goal({
             />
           </svg>
           <div className="absolute inset-0 grid place-content-center text-center">
-            <span className="text-2xl font-medium tabular-nums">{goal.progress_percent}%</span>
+            <span className="text-2xl font-medium tabular-nums">{wholePercent(goal.progress_percent, done)}%</span>
             <span className="text-sm text-muted">{done ? "ถึงเป้าแล้ว" : "ความคืบหน้า"}</span>
           </div>
         </div>
@@ -156,6 +178,7 @@ function Goal({
         </div>
       </dl>
       {goal.deadline && <p className="mt-2 text-sm text-muted">กำหนด {calendarDate(goal.deadline)}</p>}
+      {pace && <p className="mt-1 text-sm font-medium text-ink">{pace}</p>}
     </Card>
   );
 }
