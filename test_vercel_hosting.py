@@ -1,5 +1,7 @@
 """Hosting outside Render: PUBLIC_BASE_URL, Vercel-only purge behaviour, and the cron route."""
 
+import logging
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -178,6 +180,19 @@ def test_purge_pings_the_monitor_on_success(retention_engine, monkeypatch, ping_
 
     assert response.status_code == 204
     assert seen == [PING_URL]
+
+
+def test_ping_url_never_reaches_the_logs(retention_engine, monkeypatch, ping_requests, caplog):  # noqa: F811
+    seen, _ = ping_requests
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    monkeypatch.setenv("PURGE_PING_URL", PING_URL)
+
+    with TestClient(app_module.app) as client:
+        client.get("/internal/purge", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert seen == [PING_URL]
+    assert "test-check-uuid" not in caplog.text
 
 
 def test_purge_failure_pings_the_fail_url(retention_engine, monkeypatch, ping_requests):  # noqa: F811

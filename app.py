@@ -1341,6 +1341,17 @@ def _purge_now() -> None:
 PURGE_PING_TIMEOUT_SECONDS = 10.0
 
 
+class _HidePurgePingUrl(logging.Filter):
+    """Drop httpx's INFO request line for the ping: anyone holding the URL can fake a success."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        url = os.getenv("PURGE_PING_URL", "").strip().rstrip("/")
+        return not url or url not in record.getMessage()
+
+
+logging.getLogger("httpx").addFilter(_HidePurgePingUrl())
+
+
 async def _ping_purge_monitor(*, failed: bool) -> None:
     """Report the cron purge to a dead-man switch such as healthchecks.io (``PURGE_PING_URL``).
 
