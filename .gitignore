@@ -11,3 +11,6 @@ webapp/dist/
 # Local agent notes and the owner's reference material (videos, extracted art).
 .ai-context.md*
 ref-video-and-rich-menu-line/
+
+# TripFund lives here as its own git repo (local only, deployed to Railway), not part of MooTun
+/TripFund/
