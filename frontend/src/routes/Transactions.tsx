@@ -5,7 +5,7 @@ import { AddSheet } from "../components/AddSheet";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { btnPrimary, Card, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
+import { Card, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
 import { bangkokMonth, calendarDate, monthParam, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
 
@@ -60,25 +60,9 @@ export function Transactions() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-16">
       <MonthPicker value={month} onChange={setMonth} />
-      <div className="flex items-center justify-between gap-2">
-        <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} className="flex-1" />
-        {/* Short visible label so the three filters keep their width on a 320px phone;
-            the accessible name starts with the visible word (WCAG 2.5.3). */}
-        <button
-          type="button"
-          aria-label="เพิ่มรายการ"
-          onClick={() => setAdding(true)}
-          className={`${btnPrimary} shrink-0 gap-1 whitespace-nowrap px-3 text-sm`}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
-            strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          เพิ่ม
-        </button>
-      </div>
+      <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} />
 
       {loading && (
         <Card>
@@ -90,7 +74,7 @@ export function Transactions() {
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
-            hint="กดปุ่ม “เพิ่ม” ด้านบน หรือจดผ่านแชต เช่น “ข้าว 50”"
+            hint="กดปุ่ม + มุมขวาล่าง หรือจดผ่านแชต เช่น “ข้าว 50”"
           />
         </Card>
       )}
@@ -121,6 +105,18 @@ export function Transactions() {
           แสดง {data.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
         </p>
       )}
+      {/* Floating add, as in the ref: above the tab bar, inside the centred column on wide screens. */}
+      <button
+        type="button"
+        aria-label="เพิ่มรายการ"
+        onClick={() => setAdding(true)}
+        className="fixed right-[max(1.25rem,calc((100vw-36rem)/2+1.25rem))] bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)] z-20 grid size-14 place-items-center rounded-full bg-brand text-white shadow-[0_6px_16px_-4px_rgba(216,27,114,0.5)] transition-transform duration-150 active:scale-[0.94]"
+      >
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
       {editing && (
         <EditSheet
           id={editing.id}

@@ -171,6 +171,7 @@ function AddForm({ categories, busy, onDone }: FormProps) {
         description={description}
         date={date}
         fieldError={fieldError}
+        autoFocusAmount
         onKindChange={switchKind}
         onAmountChange={(next) => {
           setAmount(next);

@@ -154,7 +154,7 @@ describe("Transactions edit entry", () => {
     expect(state.paths).toContain(`/api/me/transactions/${row.id}`);
   });
 
-  it("opens AddSheet from the เพิ่ม button, refreshes list and summary after save, and shows updated empty hint", async () => {
+  it("opens AddSheet from the floating + button, refreshes list and summary after save, and shows updated empty hint", async () => {
     vi.useFakeTimers();
     const retry = vi.fn();
     state.resource = { data: { items: [], truncated: false, limit: 500 }, error: null, loading: false, retry };
@@ -162,7 +162,7 @@ describe("Transactions edit entry", () => {
     state.send = vi.fn(async () => item("2026-01-03", "80.00"));
     renderAt(<Transactions />);
 
-    expect(screen.getByText(/กดปุ่ม “เพิ่ม” ด้านบน/)).toBeTruthy();
+    expect(screen.getByText(/กดปุ่ม \+ มุมขวาล่าง/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "เพิ่มรายการ" }));
     expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
 
@@ -184,6 +184,17 @@ describe("Summary", () => {
     renderAt(<Summary />, "/summary");
     expect(state.refreshSummary).toHaveBeenCalledOnce();
     expect(screen.getByText("฿950.00")).toBeTruthy();
+  });
+
+  it("opens the edit sheet from a recent row", () => {
+    const row = item("2026-01-03", "50.00");
+    state.resource.data = { items: [row] };
+    state.paths = [];
+    renderAt(<Summary />, "/summary");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /50\.00/ }));
+    expect(screen.getByRole("dialog", { name: "แก้ไขรายการ" })).toBeTruthy();
+    expect(state.paths).toContain(`/api/me/transactions/${row.id}`);
   });
 });
 
@@ -211,5 +222,11 @@ describe("Settings", () => {
     render(<Settings />);
     expect(screen.getByText(/แก้ไขหรือลบได้ทันที/)).toBeTruthy();
     expect(screen.queryByText(/ดูข้อมูลอย่างเดียว/)).toBeNull();
+  });
+
+  it("puts the irreversible delete-all card last", () => {
+    render(<Settings />);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((node) => node.textContent);
+    expect(titles[titles.length - 1]).toBe("ลบข้อมูลทั้งหมด");
   });
 });

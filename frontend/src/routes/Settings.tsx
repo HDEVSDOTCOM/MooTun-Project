@@ -48,7 +48,6 @@ export function Settings() {
       <ExportCard />
       <FeedbackCard />
       <ProblemReportCard />
-      <DeleteAllCard />
       <Card>
         <CardTitle>คำสั่งในแชต</CardTitle>
         <p className="mb-3 text-sm text-muted">
@@ -73,6 +72,8 @@ export function Settings() {
           <li>ยอดสุทธิของเดือนไม่ใช่ยอดเงินในธนาคาร และการออมแยกจากรายรับรายจ่าย</li>
         </ul>
       </Card>
+      {/* Irreversible, so it sits last, like the ref's ข้อมูล section. */}
+      <DeleteAllCard />
       <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
     </div>
   );

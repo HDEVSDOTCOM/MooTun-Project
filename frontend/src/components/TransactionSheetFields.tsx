@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { TransactionItem } from "../api";
 import { calendarDate } from "../money";
 import { inputBase, Segmented } from "./ui";
@@ -15,6 +15,12 @@ export const CONFLICT_HINT = "มีคำสั่งอื่นทำงา�
 
 export function bangkokToday(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(now);
+}
+
+// The calendar day before a "YYYY-MM-DD" date, counted in UTC so no time zone can shift it.
+export function dayBefore(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled])";
@@ -34,10 +40,12 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
   const onUnmountRef = useRef(onUnmount);
   onCloseRef.current = onClose;
   onUnmountRef.current = onUnmount;
+  // Read during the first render: by the time effects run, a field inside may have taken focus.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    titleRef.current?.focus();
+    // The title takes focus unless a field already did (the add form focuses its amount).
+    if (!dialogRef.current?.contains(document.activeElement)) titleRef.current?.focus();
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
@@ -66,7 +74,7 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
       onUnmountRef.current?.();
       opener?.focus();
     };
-  }, []);
+  }, [opener]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -122,6 +130,8 @@ interface FieldsProps {
   description: string;
   date: string;
   fieldError: FieldError | null;
+  // Add starts on the amount so the keyboard can open at once; edit keeps focus on the title.
+  autoFocusAmount?: boolean;
   onKindChange: (next: Kind) => void;
   onAmountChange: (next: string) => void;
   onCategoryChange: (next: string) => void;
@@ -137,6 +147,7 @@ export function TransactionFormFields({
   description,
   date,
   fieldError,
+  autoFocusAmount = false,
   onKindChange,
   onAmountChange,
   onCategoryChange,
@@ -148,6 +159,8 @@ export function TransactionFormFields({
   const input = inputBase;
   const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
   const messageFor = (name: string) => (fieldError?.field === name ? fieldError.message : null);
+  const today = bangkokToday();
+  const quickDays: [string, string][] = [["วันนี้", today], ["เมื่อวาน", dayBefore(today)]];
 
   return (
     <>
@@ -166,6 +179,8 @@ export function TransactionFormFields({
             id={ids.amount}
             inputMode="decimal"
             autoComplete="off"
+            autoFocus={autoFocusAmount}
+            placeholder="0"
             value={amount}
             onChange={(event) => onAmountChange(event.target.value)}
             aria-invalid={fieldError?.field === "amount_baht"}
@@ -208,7 +223,26 @@ export function TransactionFormFields({
       </div>
 
       <div>
-        <label htmlFor={ids.date} className="text-sm text-muted">วันที่</label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={ids.date} className="text-sm text-muted">วันที่</label>
+          {/* Shortcuts for the two days people record most. They keep a 44px target without
+              adding height to the label row. */}
+          <div className="-my-2 flex">
+            {quickDays.map(([label, value]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={date === value}
+                onClick={() => onDateChange(value)}
+                className="group grid min-h-11 place-items-center px-1"
+              >
+                <span className="rounded-full border border-line px-3 py-0.5 text-sm font-medium text-ink-2 transition-colors duration-150 group-aria-pressed:border-brand group-aria-pressed:bg-brand-soft group-aria-pressed:text-ink">
+                  {label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
         {/* iOS draws a native date input in the phone's language and lets it overflow; show
             the Thai date instead and lay the transparent native input over it for the picker. */}
         <div className={`relative mt-1 flex items-center focus-within:ring-2 focus-within:ring-brand/40 ${input}${invalid("occurred_on")}`}>

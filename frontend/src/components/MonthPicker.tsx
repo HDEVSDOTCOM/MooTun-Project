@@ -1,4 +1,4 @@
-import { monthLabel, shiftMonth, type YearMonth } from "../money";
+import { bangkokMonth, monthLabel, shiftMonth, type YearMonth } from "../money";
 
 function Arrow({ direction }: { direction: "left" | "right" }) {
   return (
@@ -9,9 +9,17 @@ function Arrow({ direction }: { direction: "left" | "right" }) {
   );
 }
 
-export function MonthPicker({ value, onChange }: { value: YearMonth; onChange: (next: YearMonth) => void }) {
+const order = ({ yearCe, month }: YearMonth) => yearCe * 12 + month;
+
+// Nothing is recorded ahead of today, so the picker stops at the current Bangkok month.
+export function MonthPicker({ value, onChange, latest = bangkokMonth() }: {
+  value: YearMonth;
+  onChange: (next: YearMonth) => void;
+  latest?: YearMonth;
+}) {
   const previous = shiftMonth(value, -1);
-  const next = shiftMonth(value, 1);
+  const shifted = shiftMonth(value, 1);
+  const next = shifted && order(shifted) <= order(latest) ? shifted : null;
   const button = "grid size-11 place-items-center rounded-[10px] border border-line bg-card text-ink-2 transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-30";
   return (
     <div className="flex items-center justify-between">

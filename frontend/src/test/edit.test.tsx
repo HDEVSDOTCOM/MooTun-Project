@@ -486,9 +486,11 @@ describe("AddSheet", () => {
     opener.focus();
     const view = render(<AddSheet onClose={() => {}} onSaved={() => {}} />);
     const dialog = screen.getByRole("dialog");
-    expect(document.activeElement?.tagName).toBe("H2");
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    // The add form opens on the amount so the keyboard can come up at once.
+    expect(document.activeElement).toBe(screen.getByLabelText("จำนวนเงิน"));
     const focusable = Array.from(dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input, select"));
+    focusable[0].focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(focusable[focusable.length - 1]);
     view.unmount();
     expect(document.activeElement).toBe(opener);

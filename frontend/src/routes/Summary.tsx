@@ -1,7 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import pigRecord from "../assets/pig-record.webp";
+import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { Card, CardTitle, Empty, InlineError, Skeleton } from "../components/ui";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { baht, isNegative, monthLabel, monthParam, percentWidth } from "../money";
@@ -13,6 +14,10 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 export function Summary() {
   const { summary, summaryError, reload, refreshSummary } = useSession();
   const refreshed = useRef(false);
+  // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
+  const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
+  // Bumped after an edit or delete so the category and recent cards load again.
+  const [revision, setRevision] = useState(0);
 
   // Keep totals fresh when returning from tabs that may have written transactions.
   useEffect(() => {
@@ -24,8 +29,19 @@ export function Summary() {
   return (
     <div className="space-y-6">
       {summary ? <Totals data={summary} /> : summaryError && <InlineError onRetry={reload} />}
-      {summary && <TopCategories data={summary} />}
-      <Recent />
+      {summary && <TopCategories key={`categories-${revision}`} data={summary} />}
+      <Recent key={`recent-${revision}`} onSelect={setEditing} />
+      {editing !== null && (
+        <EditSheet
+          id={editing}
+          fromChat={false}
+          onClose={() => setEditing(null)}
+          onChanged={() => {
+            setRevision((value) => value + 1);
+            refreshSummary?.();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -94,7 +110,7 @@ function TopCategories({ data }: { data: SummaryData }) {
   );
 }
 
-function Recent() {
+function Recent({ onSelect }: { onSelect: (id: number) => void }) {
   const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent");
   return (
     <Card className="rise" style={step(2)}>
@@ -106,7 +122,9 @@ function Recent() {
       {data && data.items.length === 0 && <Empty title="ยังไม่มีรายการ" hint="จดผ่านแชตกับน้องหมูตุ๋นได้เลย" />}
       {data && data.items.length > 0 && (
         <ul className="-my-3 divide-y divide-dashed divide-line">
-          {data.items.map((item) => <TransactionRow key={transactionKey(item)} item={item} />)}
+          {data.items.map((item) => (
+            <TransactionRow key={transactionKey(item)} item={item} onSelect={() => onSelect(item.id)} />
+          ))}
         </ul>
       )}
     </Card>
