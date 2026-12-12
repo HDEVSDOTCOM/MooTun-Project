@@ -131,7 +131,7 @@ tile sends `a=compose`. The webhook ignores the menu's other (`richmenu=…`) po
 Config changes reach users only after the "Deploy rich menu" workflow runs.
 
 Single-bot setup with TripFund (group trip bills, a separate Next.js repo that lives in
-`./TripFund/`: gitignored here, its own local-only git, its own `AGENTS.md`/`STATUS.md`;
+`./TripFund/`: gitignored here, its own git (private GitHub repo HDEVSDOTCOM/TripFund), its own `AGENTS.md`/`STATUS.md`;
 run its commands from that folder): one LINE channel, whose
 webhook URL points at TripFund. TripFund forwards 1:1 events that are not its own to
 `/webhook` here, re-signed with the shared channel secret, so nothing in the webhook
