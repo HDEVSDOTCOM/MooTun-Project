@@ -133,7 +133,9 @@ Config changes reach users only after the "Deploy rich menu" workflow runs.
 Single-bot setup with TripFund (group trip bills, a separate repo): one LINE channel, whose
 webhook URL points at TripFund. TripFund forwards 1:1 events that are not its own to
 `/webhook` here, re-signed with the shared channel secret, so nothing in the webhook
-changes. `TRIPFUND_LIFF_ID` (unset = off) adds `tripfund_liff_id` to `/app/config.json`
+changes. The OA kept is MooTun's (TripFund never had its own); TripFund runs on Railway with
+a `/data` volume (SQLite + slips), and the go-live checklist and rollback are in TripFund's
+`README.md` ("รวมบอทกับ MooTun"). `TRIPFUND_LIFF_ID` (unset = off) adds `tripfund_liff_id` to `/app/config.json`
 (header link in the Mini App) and a button on rich menu page 1, whose art is then
 `richmenu/page1-tripfund.jpg` (rebuild: `python richmenu/build_images.py --tripfund`).
 The deploy workflow reads it from the repository variable of the same name.
