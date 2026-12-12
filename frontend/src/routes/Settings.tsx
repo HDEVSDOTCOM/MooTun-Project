@@ -14,7 +14,7 @@ import {
   FieldHint,
   type FieldError,
 } from "../components/TransactionSheetFields";
-import { Card, CardTitle, InlineError } from "../components/ui";
+import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "../components/ui";
 import { canSendToChat, openExternalUrl, sendChatMessage } from "../liff";
 import { useSession } from "../session";
 
@@ -44,7 +44,7 @@ const COMMANDS: [string, string][] = [
 
 export function Settings() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <ExportCard />
       <FeedbackCard />
       <ProblemReportCard />
@@ -54,10 +54,10 @@ export function Settings() {
         <p className="mb-3 text-sm text-muted">
           แตะรายการในแท็บ “รายการ” เพื่อเพิ่ม แก้ไขหรือลบได้ทันที ตั้งเป้าออมเงิน ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมดได้ใน Mini App หรือพิมพ์คำสั่งในแชตกับน้องหมูตุ๋น
         </p>
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-dashed divide-line">
           {COMMANDS.map(([command, meaning]) => (
-            <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2.5">
-              <code className="rounded-lg bg-brand-soft px-2 py-0.5 font-sans text-sm font-medium text-brand">{command}</code>
+            <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
+              <code className="rounded-md bg-track px-2 py-0.5 text-sm text-ink">{command}</code>
               <span className="text-sm text-muted">{meaning}</span>
             </li>
           ))}
@@ -65,7 +65,7 @@ export function Settings() {
       </Card>
       <Card>
         <CardTitle>ความเป็นส่วนตัว</CardTitle>
-        <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
+        <ul className="list-disc space-y-2 pl-5 text-sm text-ink-2">
           <li>ใช้การยืนยันตัวตน LINE เพื่อเรียกดูเฉพาะข้อมูลของคุณ ไม่ขอชื่อ รูปโปรไฟล์ หรืออีเมล</li>
           <li>หน้านี้ไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวรของเบราว์เซอร์ การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
           <li>ออกจากหน้านี้แล้ว ข้อมูลที่แสดงจะถูกล้าง กลับมาเมื่อไรจะโหลดใหม่ การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE</li>
@@ -118,7 +118,7 @@ function ExportCard() {
         ดาวน์โหลดรายการรายรับรายจ่ายทั้งหมดเป็นไฟล์ CSV ลิงก์มีอายุ 10 นาที
       </p>
       {statusMessage && (
-        <div role="status" className="mb-3 rounded-2xl bg-income-soft/80 px-3 py-2 text-sm font-medium text-income">
+        <div role="status" className={`mb-3 ${noticeGood}`}>
           {statusMessage}
         </div>
       )}
@@ -131,7 +131,7 @@ function ExportCard() {
         type="button"
         disabled={sending}
         onClick={() => void handleExport()}
-        className="min-h-11 w-full rounded-2xl bg-brand font-display font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)] disabled:opacity-60"
+        className={`${btnSecondary} w-full`}
       >
         {sending ? "กำลังสร้างไฟล์…" : "ดาวน์โหลด CSV"}
       </button>
@@ -231,15 +231,15 @@ function FeedbackCard() {
                     setDoneMessage(null);
                     if (fieldError?.field === "rating") setFieldError(null);
                   }}
-                  className={`min-h-11 rounded-2xl border font-display text-sm font-medium transition-colors duration-150 ${
+                  className={`min-h-11 rounded-[10px] border text-sm font-medium transition-colors duration-150 ${
                     selected
                       ? "border-brand bg-brand text-white"
                       : filled
-                        ? "border-brand bg-brand-soft text-brand"
+                        ? "border-line bg-track text-ink"
                         : "border-line bg-canvas text-muted"
                   }`}
                 >
-                  <span aria-hidden="true">★</span> {stars}
+                  {stars}
                 </button>
               );
             })}
@@ -262,15 +262,13 @@ function FeedbackCard() {
               if (fieldError?.field === "comment") setFieldError(null);
             }}
             aria-invalid={fieldError?.field === "comment"}
-            className={`mt-1 w-full rounded-2xl border bg-canvas p-3 text-base text-ink disabled:opacity-60 ${
-              fieldError?.field === "comment" ? "border-expense" : "border-line"
-            }`}
+            className={`mt-1 ${inputBase} py-3${fieldError?.field === "comment" ? " border-negative" : ""}`}
           />
           <FieldHint message={fieldError?.field === "comment" ? fieldError.message : null} />
         </div>
 
         {doneMessage && (
-          <div role="status" className="rounded-2xl bg-income-soft/80 px-3 py-2 text-sm font-medium text-income">
+          <div role="status" className={noticeGood}>
             {doneMessage}
           </div>
         )}
@@ -279,7 +277,7 @@ function FeedbackCard() {
         <button
           type="submit"
           disabled={sending}
-          className="min-h-11 w-full rounded-2xl bg-brand-soft font-display font-medium text-brand disabled:opacity-60"
+          className={`${btnPrimary} w-full`}
         >
           {sending ? "กำลังส่ง…" : "ส่งข้อเสนอแนะ"}
         </button>
@@ -343,13 +341,13 @@ function ProblemReportCard() {
       </p>
 
       {!available && (
-        <p role="note" className="mb-3 rounded-2xl bg-brand-soft px-3 py-2 text-sm text-brand">
+        <p role="note" className="mb-3 rounded-xl bg-track px-3 py-2 text-sm text-ink-2">
           ส่งได้เมื่อเปิดหน้านี้จากแชตกับน้องหมูตุ๋นในแอป LINE หรือพิมพ์ “แจ้งปัญหา &lt;ข้อความ&gt;” ในแชตได้เลย
         </p>
       )}
 
       {doneMessage && (
-        <div role="status" className="mb-3 rounded-2xl bg-income-soft/80 px-3 py-2 text-sm font-medium text-income">
+        <div role="status" className={`mb-3 ${noticeGood}`}>
           {doneMessage}
         </div>
       )}
@@ -363,7 +361,7 @@ function ProblemReportCard() {
             setDoneMessage(null);
             setErrorMessage(null);
           }}
-          className="min-h-11 w-full rounded-2xl bg-brand-soft font-display font-medium text-brand disabled:opacity-60"
+          className={`${btnSecondary} w-full`}
         >
           แจ้งปัญหา
         </button>
@@ -384,9 +382,7 @@ function ProblemReportCard() {
                 setText(event.target.value);
                 if (fieldMessage) setFieldMessage(null);
               }}
-              className={`mt-1 w-full rounded-2xl border bg-canvas p-3 text-base text-ink disabled:opacity-60 ${
-                fieldMessage ? "border-expense" : "border-line"
-              }`}
+              className={`mt-1 ${inputBase} py-3${fieldMessage ? " border-negative" : ""}`}
             />
             <p id={counterId} aria-live="polite" className="text-right text-xs text-muted">
               {length}/{MAX_PROBLEM_REPORT}
@@ -396,7 +392,7 @@ function ProblemReportCard() {
 
           {errorMessage && <InlineError message={errorMessage} />}
 
-          <div className="flex gap-2">
+          <div className="flex gap-3">
             <button
               type="button"
               disabled={sending}
@@ -405,14 +401,14 @@ function ProblemReportCard() {
                 setFieldMessage(null);
                 setErrorMessage(null);
               }}
-              className="min-h-11 flex-1 rounded-2xl bg-card font-display font-medium text-ink disabled:opacity-60"
+              className={`${btnSecondary} flex-1`}
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={sending || !available || text.trim().length === 0}
-              className="min-h-11 flex-1 rounded-2xl bg-brand font-display font-medium text-white disabled:opacity-60"
+              className={`${btnPrimary} flex-1`}
             >
               {sending ? "กำลังส่ง…" : "ส่งแจ้งปัญหา"}
             </button>
@@ -530,7 +526,7 @@ function DeleteAllCard() {
       </p>
 
       {done && (
-        <div role="status" className="mb-3 rounded-2xl bg-income-soft/80 px-3 py-2 text-sm font-medium text-income">
+        <div role="status" className={`mb-3 ${noticeGood}`}>
           ลบข้อมูลทั้งหมดเรียบร้อยแล้ว
         </div>
       )}
@@ -546,24 +542,24 @@ function DeleteAllCard() {
           type="button"
           disabled={busyAction !== null}
           onClick={() => void handleStart()}
-          className="min-h-11 w-full rounded-2xl border border-expense bg-expense-soft/60 font-display font-medium text-expense disabled:opacity-60"
+          className={`${btnDanger} w-full`}
         >
           {busyAction === "start" ? "กำลังตรวจสอบข้อมูล…" : "ลบข้อมูลทั้งหมด"}
         </button>
       ) : (
-        <div role="alert" className="space-y-3 rounded-2xl border border-expense bg-expense-soft/60 p-3">
-          <p className="text-sm font-semibold text-expense">
+        <div role="alert" className="space-y-3 rounded-xl border border-negative/40 bg-negative/5 p-4">
+          <p className="font-medium text-negative">
             ยืนยันการลบข้อมูลทั้งหมดอย่างถาวร
           </p>
-          <p className="text-sm text-ink">
+          <p className="text-sm text-ink-2">
             พบรายการรายรับรายจ่าย {pending.transaction_count} รายการ การลบนี้จะลบข้อมูลทั้งหมดรวมถึงเป้าหมายการออม ข้อเสนอแนะ และรายงานปัญหา และไม่สามารถกู้คืนได้
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-3">
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleCancel()}
-              className="min-h-11 flex-1 rounded-2xl bg-card font-display font-medium text-ink disabled:opacity-60"
+              className={`${btnSecondary} flex-1`}
             >
               {busyAction === "cancel" ? "กำลังยกเลิก…" : "ยกเลิก"}
             </button>
@@ -571,7 +567,7 @@ function DeleteAllCard() {
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleConfirm()}
-              className="min-h-11 flex-1 rounded-2xl bg-expense font-display font-medium text-white disabled:opacity-60"
+              className={`${btnDangerSolid} flex-1`}
             >
               {busyAction === "confirm" ? "กำลังลบ…" : "ยืนยันลบข้อมูลทั้งหมด"}
             </button>

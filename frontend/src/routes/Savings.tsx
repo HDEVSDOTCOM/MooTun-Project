@@ -15,7 +15,7 @@ import {
   FieldHint,
   type FieldError,
 } from "../components/TransactionSheetFields";
-import { Card, CardTitle, Empty, InlineError, Skeleton } from "../components/ui";
+import { btnPrimary, btnSecondary, Card, CardTitle, Empty, InlineError, inputBase, noticeGood, Skeleton } from "../components/ui";
 import { baht, calendarDate } from "../money";
 import { useMe, useSession } from "../session";
 
@@ -41,11 +41,11 @@ export function Savings() {
   };
 
   return (
-    <div className="space-y-4">
-      {loading && <Skeleton className="h-80 rounded-3xl" />}
+    <div className="space-y-6">
+      {loading && <Skeleton className="h-80 rounded-2xl" />}
       {error && <InlineError onRetry={retry} />}
       {statusMessage && (
-        <div role="status" className="rounded-2xl bg-income-soft/80 px-4 py-3 text-sm font-medium text-income">
+        <div role="status" className={noticeGood}>
           {statusMessage}
         </div>
       )}
@@ -110,7 +110,7 @@ function Goal({
           <button
             type="button"
             onClick={onToggleEdit}
-            className="min-h-11 rounded-full bg-brand-soft px-4 text-sm font-medium text-brand"
+            className={`${btnSecondary} text-sm`}
           >
             {editing ? "ปิดฟอร์มแก้ไข" : "แก้ไขเป้าหมาย"}
           </button>
@@ -121,13 +121,13 @@ function Goal({
       <div className="flex flex-col items-center">
         <div className="relative size-40">
           <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
-            <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="12" className="stroke-brand-soft" />
+            <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="10" className="stroke-track" />
             <circle
               cx="60"
               cy="60"
               r={RADIUS}
               fill="none"
-              strokeWidth="12"
+              strokeWidth="10"
               strokeLinecap="round"
               className={done ? "stroke-income" : "stroke-brand"}
               strokeDasharray={CIRCUMFERENCE}
@@ -135,26 +135,27 @@ function Goal({
             />
           </svg>
           <div className="absolute inset-0 grid place-content-center text-center">
-            <span className="font-display text-2xl font-semibold tabular-nums">{goal.progress_percent}%</span>
-            <span className="text-xs text-muted">{done ? "ถึงเป้าแล้ว 🎉" : "ความคืบหน้า"}</span>
+            <span className="text-2xl font-medium tabular-nums">{goal.progress_percent}%</span>
+            <span className="text-sm text-muted">{done ? "ถึงเป้าแล้ว" : "ความคืบหน้า"}</span>
           </div>
         </div>
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-2xl bg-brand-soft/60 p-2">
-          <dt className="text-xs text-muted">ออมแล้ว</dt>
-          <dd className="font-semibold tabular-nums">{baht(goal.saved_baht)}</dd>
+      {/* Ledger rows instead of three tinted tiles: amounts keep their full width at any size. */}
+      <dl className="mt-5 divide-y divide-dashed divide-line">
+        <div className="flex items-baseline justify-between gap-3 py-2">
+          <dt className="text-sm text-muted">ออมแล้ว</dt>
+          <dd className="text-lg font-medium tabular-nums">{baht(goal.saved_baht)}</dd>
         </div>
-        <div className="rounded-2xl bg-brand-soft/60 p-2">
-          <dt className="text-xs text-muted">เป้าหมาย</dt>
-          <dd className="font-semibold tabular-nums">{baht(goal.target_baht)}</dd>
+        <div className="flex items-baseline justify-between gap-3 py-2">
+          <dt className="text-sm text-muted">เป้าหมาย</dt>
+          <dd className="tabular-nums">{baht(goal.target_baht)}</dd>
         </div>
-        <div className="rounded-2xl bg-brand-soft/60 p-2">
-          <dt className="text-xs text-muted">เหลือ</dt>
-          <dd className="font-semibold tabular-nums">{baht(goal.remaining_baht)}</dd>
+        <div className="flex items-baseline justify-between gap-3 py-2">
+          <dt className="text-sm text-muted">เหลือ</dt>
+          <dd className="tabular-nums">{baht(goal.remaining_baht)}</dd>
         </div>
       </dl>
-      {goal.deadline && <p className="mt-3 text-center text-sm text-muted">กำหนด {calendarDate(goal.deadline)}</p>}
+      {goal.deadline && <p className="mt-2 text-sm text-muted">กำหนด {calendarDate(goal.deadline)}</p>}
     </Card>
   );
 }
@@ -186,8 +187,8 @@ function GoalForm({
     setErrorMessage(null);
   }, [goal?.title, goal?.target_baht, goal?.deadline]);
 
-  const input = "min-h-11 w-full rounded-2xl border border-line bg-canvas px-3 text-base text-ink";
-  const invalid = (name: string) => (fieldError?.field === name ? " border-expense" : "");
+  const input = inputBase;
+  const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
   const messageFor = (name: string) => (fieldError?.field === name ? fieldError.message : null);
 
   const submit = async (event: FormEvent) => {
@@ -319,13 +320,13 @@ function GoalForm({
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
-      <div className="flex gap-2 pt-1">
+      <div className="flex gap-3 pt-1">
         {onCancel && (
           <button
             type="button"
             disabled={sending}
             onClick={onCancel}
-            className="min-h-11 flex-1 rounded-2xl bg-brand-soft font-display font-medium text-brand disabled:opacity-60"
+            className={`${btnSecondary} flex-1`}
           >
             ยกเลิก
           </button>
@@ -333,7 +334,7 @@ function GoalForm({
         <button
           type="submit"
           disabled={sending}
-          className="min-h-11 flex-1 rounded-2xl bg-brand font-display font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)] disabled:opacity-60"
+          className={`${btnPrimary} flex-1`}
         >
           {goal ? "บันทึกเป้าหมาย" : "ตั้งเป้าหมาย"}
         </button>
@@ -425,9 +426,7 @@ function ProgressForm({ hasGoal, onSaved }: { hasGoal: boolean; onSaved: () => v
             if (fieldError?.field === "amount_baht") setFieldError(null);
           }}
           aria-invalid={fieldError?.field === "amount_baht"}
-          className={`mt-1 min-h-11 w-full rounded-2xl border bg-canvas px-3 text-base text-ink disabled:opacity-60 ${
-            fieldError?.field === "amount_baht" ? "border-expense" : "border-line"
-          }`}
+          className={`mt-1 ${inputBase}${fieldError?.field === "amount_baht" ? " border-negative" : ""}`}
         />
         <FieldHint message={fieldError?.field === "amount_baht" ? fieldError.message : null} />
       </div>
@@ -437,7 +436,7 @@ function ProgressForm({ hasGoal, onSaved }: { hasGoal: boolean; onSaved: () => v
       <button
         type="submit"
         disabled={!hasGoal || sending}
-        className="min-h-11 w-full rounded-2xl bg-brand font-display font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)] disabled:opacity-50"
+        className={`${btnPrimary} w-full`}
       >
         เพิ่มเงินออม
       </button>

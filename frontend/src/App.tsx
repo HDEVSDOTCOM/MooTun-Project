@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { TabBar } from "./components/TabBar";
-import { Card, Skeleton } from "./components/ui";
+import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
 import { tripFundUrl } from "./liff";
 import { Savings } from "./routes/Savings";
 import { Settings } from "./routes/Settings";
@@ -16,7 +16,7 @@ export function App() {
   return (
     <BrowserRouter basename="/app">
       <SessionProvider>
-        <div className="mx-auto min-h-dvh max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
+        <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-24">
           <Header />
           <Main />
         </div>
@@ -31,12 +31,15 @@ export function Header() {
   useSession();
   const tripFund = tripFundUrl();
   return (
-    <header className="mb-4 flex flex-wrap items-center gap-2">
-      <span aria-hidden="true" className="text-2xl">🐷</span>
-      <h1 className="font-display text-xl font-semibold">หมูตุ๋น</h1>
+    <header className="mb-6 flex flex-wrap items-center gap-2">
+      <h1 className="text-lg font-medium">หมูตุ๋น</h1>
       {tripFund && (
-        <a href={tripFund} className="ml-auto inline-flex min-h-11 items-center rounded-full bg-brand-soft px-3 text-xs font-medium text-brand">
-          🧳 หารค่าทริปกลุ่ม (TripFund)
+        <a href={tripFund} className="ms-auto inline-flex min-h-11 items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 7h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM3 13h18" />
+          </svg>
+          หารค่าทริปกลุ่ม (TripFund)
         </a>
       )}
     </header>
@@ -48,10 +51,10 @@ function Main() {
 
   if (phase === "connecting") {
     return (
-      <div className="space-y-4" aria-busy="true">
+      <div className="space-y-6" aria-busy="true">
         <p role="status" className="sr-only">{message}</p>
-        <Skeleton className="h-48 rounded-3xl" />
-        <Skeleton className="h-40 rounded-3xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+        <Skeleton className="h-40 rounded-2xl" />
       </div>
     );
   }
@@ -62,11 +65,11 @@ function Main() {
         <p role="status" aria-live="polite">{message}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           {canLogin && (
-            <button type="button" onClick={login} className="min-h-11 rounded-2xl bg-brand px-4 font-medium text-white">
+            <button type="button" onClick={login} className={btnPrimary}>
               เข้าสู่ระบบ LINE
             </button>
           )}
-          <button type="button" onClick={reload} className="min-h-11 rounded-2xl bg-brand-soft px-4 font-medium text-brand">
+          <button type="button" onClick={reload} className={btnSecondary}>
             ลองอีกครั้ง
           </button>
         </div>
@@ -79,7 +82,7 @@ function Main() {
       <Routes>
         <Route index element={<Navigate to="/summary" replace />} />
         <Route path="summary" element={<Summary />} />
-        <Route path="analysis" element={<Suspense fallback={<Skeleton className="h-72 rounded-3xl" />}><Analysis /></Suspense>} />
+        <Route path="analysis" element={<Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}><Analysis /></Suspense>} />
         <Route path="transactions" element={<Transactions />} />
         <Route path="savings" element={<Savings />} />
         <Route path="settings" element={<Settings />} />

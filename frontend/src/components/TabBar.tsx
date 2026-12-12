@@ -21,7 +21,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="เมนูหลัก"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-5">
         {TABS.map((tab) => (
@@ -29,10 +29,10 @@ export function TabBar() {
             <NavLink
               to={`/${tab.path}`}
               className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] ${isActive ? "font-semibold text-brand" : "text-muted"}`
+                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 ${isActive ? "font-medium text-brand" : "text-muted"}`
               }
             >
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"
                 strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d={ICONS[tab.path]} />
               </svg>

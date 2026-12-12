@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { TransactionItem } from "../api";
 import { calendarDate } from "../money";
+import { inputBase, Segmented } from "./ui";
 
 export type Kind = TransactionItem["transaction_type"];
 
@@ -75,18 +76,18 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-card px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_-12px_rgba(120,40,80,.35)]"
+        className="sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_-12px_rgba(43,34,38,0.25)]"
       >
         <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" />
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+          <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="ปิด"
-            className="grid size-11 place-items-center rounded-full text-muted"
+            className="grid size-11 place-items-center rounded-[10px] text-muted transition-colors duration-150 hover:text-ink"
           >
             <svg
               viewBox="0 0 24 24"
@@ -94,7 +95,7 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
               height="20"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.5"
               strokeLinecap="round"
               aria-hidden="true"
             >
@@ -144,40 +145,23 @@ export function TransactionFormFields({
 }: FieldsProps) {
   const ids = { amount: useId(), category: useId(), description: useId(), date: useId() };
   const income = kind === "income";
-  const input = "min-h-11 w-full rounded-2xl border border-line bg-canvas px-3 text-base text-ink";
-  const invalid = (name: string) => (fieldError?.field === name ? " border-expense" : "");
+  const input = inputBase;
+  const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
   const messageFor = (name: string) => (fieldError?.field === name ? fieldError.message : null);
 
   return (
     <>
-      <div role="radiogroup" aria-label="ประเภท" className="grid grid-cols-2 gap-1 rounded-full bg-canvas p-1">
-        {KINDS.map((option) => {
-          const active = kind === option.value;
-          const tone = option.value === "income" ? "bg-income" : "bg-brand";
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => onKindChange(option.value)}
-              className={`min-h-11 rounded-full text-sm font-medium transition-colors duration-200 ${active ? `${tone} text-white` : "text-muted"}`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <Segmented label="ประเภท" value={kind} onChange={onKindChange} options={KINDS} />
       <FieldHint message={messageFor("transaction_type")} />
 
       <div>
         <label htmlFor={ids.amount} className="text-sm text-muted">จำนวนเงิน</label>
         <div
-          className={`mt-1 flex items-baseline gap-2 border-b-2 pb-1 transition-colors duration-200 ${
-            fieldError?.field === "amount_baht" ? "border-expense" : income ? "border-income" : "border-brand"
+          className={`mt-1 flex items-baseline gap-2 border-b-2 pb-1 transition-colors duration-150 ${
+            fieldError?.field === "amount_baht" ? "border-negative" : "border-line focus-within:border-brand"
           }`}
         >
-          <span aria-hidden="true" className={`font-display text-2xl ${income ? "text-income" : "text-brand"}`}>฿</span>
+          <span aria-hidden="true" className="text-2xl text-muted">฿</span>
           <input
             id={ids.amount}
             inputMode="decimal"
@@ -185,8 +169,8 @@ export function TransactionFormFields({
             value={amount}
             onChange={(event) => onAmountChange(event.target.value)}
             aria-invalid={fieldError?.field === "amount_baht"}
-            className={`min-h-12 w-full bg-transparent font-display text-4xl font-semibold tabular-nums outline-none ${
-              income ? "text-income" : "text-ink"
+            className={`min-h-12 w-full bg-transparent text-4xl font-medium tabular-nums outline-none ${
+              income ? "text-income-ink" : "text-ink"
             }`}
           />
         </div>
@@ -252,20 +236,20 @@ export function TransactionFormFields({
 }
 
 export function FieldHint({ message }: { message: string | null }) {
-  return message ? <p role="alert" className="mt-1 text-sm text-expense">{message}</p> : null;
+  return message ? <p role="alert" className="mt-1 text-sm text-negative">{message}</p> : null;
 }
 
 export function SheetDone({ title, note }: { title: string; note?: string }) {
   return (
     <div role="status" className="space-y-2 py-10 text-center">
-      <p className="flex items-center justify-center gap-2 font-display text-lg font-medium text-income">
+      <p className="flex items-center justify-center gap-2 text-lg font-medium text-income-ink">
         <svg
           viewBox="0 0 24 24"
           width="24"
           height="24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2.4"
+          strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"

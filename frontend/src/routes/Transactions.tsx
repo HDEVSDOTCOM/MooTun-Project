@@ -5,7 +5,7 @@ import { AddSheet } from "../components/AddSheet";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { Card, Empty, InlineError, Skeleton } from "../components/ui";
+import { btnPrimary, Card, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
 import { bangkokMonth, calendarDate, monthParam, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
 
@@ -60,28 +60,11 @@ export function Transactions() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <MonthPicker value={month} onChange={setMonth} />
-      <div className="flex items-center justify-between gap-2">
-        <div role="radiogroup" aria-label="ประเภทรายการ" className="grid flex-1 grid-cols-3 gap-2">
-          {FILTERS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={filter === option.value}
-              onClick={() => setFilter(option.value)}
-              className={`min-h-11 rounded-full text-sm font-medium ${filter === option.value ? "bg-brand text-white" : "bg-card text-muted"}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="min-h-11 shrink-0 rounded-full bg-brand px-4 font-display text-sm font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)]"
-        >
+      <div className="flex items-center justify-between gap-3">
+        <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} className="flex-1" />
+        <button type="button" onClick={() => setAdding(true)} className={`${btnPrimary} shrink-0 text-sm`}>
           + เพิ่มรายการ
         </button>
       </div>
@@ -100,21 +83,28 @@ export function Transactions() {
           />
         </Card>
       )}
-      {data && groupByDay(data.items).map(([day, items]) => (
-        <Card key={day}>
-          <h2 className="text-sm font-medium text-muted">{calendarDate(day)}</h2>
-          <ul className="divide-y divide-line">
-            {items.map((item) => (
-              <TransactionRow
-                key={transactionKey(item)}
-                item={item}
-                showDate={false}
-                onSelect={() => setEditing({ id: item.id, fromChat: false })}
-              />
+      {data && data.items.length > 0 && (
+        <Card>
+          {/* One card for the month; each day is a group, so the list reads as one ledger. */}
+          <div className="-mb-3 space-y-5">
+            {groupByDay(data.items).map(([day, items]) => (
+              <div key={day}>
+                <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
+                <ul className="divide-y divide-dashed divide-line">
+                  {items.map((item) => (
+                    <TransactionRow
+                      key={transactionKey(item)}
+                      item={item}
+                      showDate={false}
+                      onSelect={() => setEditing({ id: item.id, fromChat: false })}
+                    />
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         </Card>
-      ))}
+      )}
       {data?.truncated && (
         <p className="text-center text-sm text-muted">
           แสดง {data.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต

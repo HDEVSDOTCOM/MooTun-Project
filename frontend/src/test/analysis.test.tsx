@@ -26,7 +26,7 @@ const TOTALS: CategoryTotals = {
 
 const state = vi.hoisted(() => ({ paths: [] as string[], empty: false }));
 
-vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas data-testid="bar" />, Doughnut: () => <canvas data-testid="donut" /> }));
+vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas data-testid="bar" /> }));
 vi.mock("../session", () => ({
   useSession: () => ({ summary: { year_ce: 2026, year_be: 2569, month: 2 } }),
   useMe: (path: string) => {
@@ -58,12 +58,13 @@ describe("chart helpers", () => {
     expect(bars.datasets[0].data).toEqual([1234, 0, 1]);
     expect(charts.barTooltip(SERIES, 0, 0)).toBe("รายจ่าย ฿12.34");
     expect(charts.barTooltip(SERIES, 1, 0)).toBe("รายรับ ฿500.00");
-    expect(charts.donutData(TOTALS).datasets[0].data).toEqual([300, 300]);
-    expect(charts.donutTooltip(TOTALS, 0)).toBe("อาหาร ฿3.00 (50.00%)");
   });
 
-  it("cycles category colors", () => {
-    expect(charts.categoryColor(charts.CATEGORY_COLORS.length)).toBe(charts.categoryColor(0));
+  it("keeps spending in the accent and income quieter", () => {
+    const bars = charts.barData(SERIES);
+    expect(bars.datasets[0].backgroundColor).toBe(charts.COLORS.expense);
+    expect(bars.datasets[1].backgroundColor).toBe(charts.COLORS.income);
+    expect(charts.COLORS.expense).not.toBe(charts.COLORS.income);
   });
 });
 
@@ -87,6 +88,12 @@ describe("Analysis", () => {
     expect(screen.getByText("฿0.01")).toBeTruthy();
     expect(screen.getByText("<i>ของใช้</i>")).toBeTruthy();
     expect(screen.getByText("฿6.00")).toBeTruthy();
+  });
+
+  it("lists categories with their share instead of drawing a second chart", () => {
+    render(<Analysis />);
+    expect(screen.queryByTestId("donut")).toBeNull();
+    expect(screen.getAllByText("50.00%").length).toBe(2);
   });
 
   it("puts the category card first for the rich menu's หมวด/งบ link", () => {

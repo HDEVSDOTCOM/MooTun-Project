@@ -5,7 +5,7 @@ const sdk = vi.hoisted(() => ({ init: vi.fn(async () => {}) }));
 vi.mock("@line/liff", () => ({ default: sdk }));
 vi.mock("../session", () => ({ useSession: () => ({}), SessionProvider: () => null }));
 
-const NAME = "🧳 หารค่าทริปกลุ่ม (TripFund)";
+const NAME = "หารค่าทริปกลุ่ม (TripFund)";
 
 // liff.ts keeps the loaded config for the life of the page, so each case imports it afresh.
 async function renderHeader(config: Record<string, string>) {

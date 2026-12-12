@@ -13,7 +13,7 @@ import {
   type FieldError,
   type Kind,
 } from "./TransactionSheetFields";
-import { InlineError, Skeleton } from "./ui";
+import { btnPrimary, btnSecondary, InlineError, Skeleton } from "./ui";
 
 export { bangkokToday };
 
@@ -113,7 +113,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
         <button
           type="button"
           onClick={close}
-          className="mt-4 min-h-11 rounded-2xl bg-brand-soft px-6 font-medium text-brand"
+          className={`${btnSecondary} mt-4 px-6`}
         >
           ปิด
         </button>
@@ -306,7 +306,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
         <button
           type="submit"
           disabled={sending}
-          className="min-h-12 w-full rounded-2xl bg-brand font-display font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)] disabled:opacity-60"
+          className={`${btnPrimary} min-h-12 w-full`}
         >
           บันทึก
         </button>
@@ -315,8 +315,8 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
           onClick={remove}
           disabled={sending}
           aria-live="polite"
-          className={`min-h-11 w-full rounded-2xl text-sm font-medium transition-colors duration-200 disabled:opacity-60 ${
-            armed ? "bg-expense text-white" : "text-expense"
+          className={`min-h-11 w-full rounded-[10px] text-sm font-medium transition-colors duration-150 disabled:opacity-60 ${
+            armed ? "bg-negative text-white" : "text-negative"
           }`}
         >
           {armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}

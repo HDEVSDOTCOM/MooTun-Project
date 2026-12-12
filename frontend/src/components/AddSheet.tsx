@@ -19,7 +19,7 @@ import {
   type FieldError,
   type Kind,
 } from "./TransactionSheetFields";
-import { InlineError, Skeleton } from "./ui";
+import { btnPrimary, InlineError, Skeleton } from "./ui";
 
 const DONE_MS = 800;
 
@@ -196,7 +196,7 @@ function AddForm({ categories, busy, onDone }: FormProps) {
         <button
           type="submit"
           disabled={sending}
-          className="min-h-12 w-full rounded-2xl bg-brand font-display font-medium text-white shadow-[0_6px_16px_-8px_rgba(216,27,114,.7)] disabled:opacity-60"
+          className={`${btnPrimary} min-h-12 w-full`}
         >
           บันทึก
         </button>
