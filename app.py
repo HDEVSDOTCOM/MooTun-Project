@@ -43,7 +43,7 @@ from line_api import (
     start_loading,
     verify_webhook_signature,
 )
-from media import icon_url, media_url
+from media import icon_urls, media_url
 from pilot_metrics import record_event as record_pilot_event
 from messages import (
     HELP_TOPIC_TEXT,
@@ -280,10 +280,14 @@ def _card_image(pose: str) -> str | None:
     return media_url(pose, _media_base_url())
 
 
-def _help_chips() -> tuple[dict, ...]:
-    """The 5 Help quick replies, with the privacy chip's lock icon when it can be served."""
+def _chat_icons() -> dict[str, str]:
+    return icon_urls(_media_base_url())
 
-    return help_quick_reply(lock_icon_url=icon_url("lock", _media_base_url()))
+
+def _help_chips() -> tuple[dict, ...]:
+    """The 5 Help quick replies, with their icons when they can be served."""
+
+    return help_quick_reply(_chat_icons())
 
 
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
@@ -305,7 +309,8 @@ def _transaction_reply(
     *, before: dict[str, Any] | None = None,
 ) -> Reply:
     tx, total = _card_context(line_user_id, item, session)
-    card = transaction_card(variant, tx, total, liff_id=_liff_id(), image_url=_card_image(variant), before=before)
+    card = transaction_card(variant, tx, total, liff_id=_liff_id(), image_url=_card_image(variant),
+                            before=before, icons=_chat_icons())
     return Reply(text, flex=card)
 
 
@@ -322,7 +327,8 @@ def _deleted_reply(line_user_id: str, item: Any, action_id: str | None, session:
     if action_id is None:
         return Reply(text)
     tx, total = _card_context(line_user_id, item, session)
-    return Reply(text, flex=deleted_card(tx, total, action_id=action_id, image_url=_card_image("delete")))
+    return Reply(text, flex=deleted_card(tx, total, action_id=action_id, image_url=_card_image("delete"),
+                                          icons=_chat_icons()))
 
 
 def _pending_prompt(*, amount: Any, description: str | None) -> Reply:

@@ -60,7 +60,7 @@ def test_record_card_matches_ref_order():
     texts = _texts(card)
     assert card["type"] == "bubble"
     assert texts == [
-        "จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ",
+        "จดสำเร็จ", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ",
         "รายจ่าย", "- อาหาร",
         "1 พ.ย. 2569 22:42",
         "ข้าวมันไก่", "-฿50", "✎", "✕",
@@ -110,9 +110,9 @@ def test_income_card_is_green_and_signed_plus():
 
 def test_edit_and_restore_titles():
     edit = _texts(transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None))
-    assert edit[:2] == ["แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"]
+    assert edit[:2] == ["แก้ไขสำเร็จ", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"]
     restore = _texts(transaction_card("restore", EXPENSE, TOTAL, liff_id=None, image_url=None))
-    assert restore[0] == "เอาคืนสำเร็จ ↩️" and "หมูตุ๋น" in restore[1] and restore[1].endswith("ครับ")
+    assert restore[0] == "เอาคืนสำเร็จ" and "หมูตุ๋น" in restore[1] and restore[1].endswith("ครับ")
     with pytest.raises(ValueError):
         transaction_card("other", EXPENSE, TOTAL, liff_id=None, image_url=None)
 
@@ -167,7 +167,7 @@ def test_deleted_card_matches_ref_and_keeps_small_undo():
     action_id = "0123456789abcdef0123456789abcdef"
     card = deleted_card(EXPENSE, MonthTotal(0, 0), action_id=action_id, image_url=None)
     texts = _texts(card)
-    assert texts[:2] == ["ลบสำเร็จ ❌", "รายการถูกลบเรียบร้อยแล้วครับ"]
+    assert texts[:2] == ["ลบสำเร็จ", "รายการถูกลบเรียบร้อยแล้วครับ"]
     assert "decoration" not in _node_with_text(card, "-฿50")
     assert "✎" not in texts and "✕" not in texts
     assert "a=del" not in json.dumps(card) and "uri" not in json.dumps(card)
@@ -218,31 +218,52 @@ def test_quick_replies():
     help_items = flex.help_quick_reply()
     assert [item["action"]["data"] for item in help_items] == [f"a=help&t={t}" for t in HELP_TOPICS]
     assert [item["action"]["label"] for item in help_items] == [
-        "💸 จดรายจ่าย", "🤑 จดรายรับ", "📊 หมวดและงบ", "นโยบายข้อมูลส่วนตัว", "❓ ปัญหาอื่นๆ"]
+        "จดรายจ่าย", "จดรายรับ", "หมวดและงบ", "นโยบายข้อมูลส่วนตัว", "ปัญหาอื่นๆ"]
     assert all(item["type"] == "action" and "imageUrl" not in item for item in help_items)
     assert [i["action"]["text"] for i in flex.direction_quick_reply()] == ["รายจ่าย", "รายรับ"]
     assert [i["action"]["text"] for i in flex.confirm_quick_reply()] == ["ยืนยัน", "ยกเลิก"]
     assert all(i["action"]["type"] == "message" for i in flex.confirm_quick_reply())
 
 
-def test_help_chips_use_the_refs_words_and_the_lock_icon_only_on_privacy():
-    url = "https://x.example/media/icon-lock.8f03165b.png"
-    items = {item["action"]["data"]: item for item in flex.help_quick_reply(lock_icon_url=url)}
-    assert items["a=help&t=privacy"]["imageUrl"] == url
-    assert [d for d, item in items.items() if "imageUrl" in item] == ["a=help&t=privacy"]
-    # Each chip is its answer's "[title]" (the privacy one minus the emoji the icon replaces).
+def test_help_chips_use_the_refs_words_each_with_its_icon():
+    icons = {name: f"https://x.example/media/icon-{name}.0123abcd.png" for name in media.ICONS}
+    items = {item["action"]["data"]: item for item in flex.help_quick_reply(icons)}
+    assert [item["imageUrl"].split("icon-")[1].split(".")[0] for item in items.values()] == [
+        "expense", "income", "chart", "lock", "help"]
+    # Each chip is its answer's "[title]" minus the emoji the icon replaces.
     for topic in HELP_TOPICS:
         label = items[f"a=help&t={topic}"]["action"]["label"]
         assert HELP_TOPIC_TITLES[topic].endswith(label), topic
 
 
+def test_cards_draw_svg_icons_instead_of_emoji():
+    icons = {name: f"https://x.example/media/icon-{name}.0123abcd.png" for name in media.ICONS}
+    record = transaction_card("record", EXPENSE, TOTAL, liff_id="LIFF", image_url=None, icons=icons)
+    deleted = deleted_card(EXPENSE, TOTAL, action_id="0" * 32, image_url=None, icons=icons)
+    for card, names in ((record, ["done", "btn-edit", "btn-delete"]), (deleted, ["delete", "btn-undo"])):
+        urls = [node["url"] for node in _walk(card) if node.get("type") in ("icon", "image")]
+        assert urls == [icons[name] for name in names]
+        assert not {"✎", "✕"} & set(_texts(card))
+        for box in (node for node in _walk(card) if node.get("type") == "box"):
+            # LINE rejects an icon component outside a baseline box.
+            if any(child.get("type") == "icon" for child in box["contents"]):
+                assert box["layout"] == "baseline"
+    assert _texts(record)[0] == "จดสำเร็จ" and "เอาคืน" in _texts(deleted)
+
+
+def test_every_icon_has_its_svg_source_and_committed_png():
+    for name in media.ICONS:
+        assert (media.MEDIA_DIR.parent / "icons" / f"{name}.svg").is_file(), name
+        assert len(list(media.MEDIA_DIR.glob(f"icon-{name}.*.png"))) == 1, name
+
+
 def test_every_quick_reply_label_fits_line_limit():
-    items = (*flex.help_quick_reply("https://x/i.png"), *flex.direction_quick_reply(), *flex.confirm_quick_reply())
+    items = (*flex.help_quick_reply({"lock": "https://x/i.png"}), *flex.direction_quick_reply(), *flex.confirm_quick_reply())
     for item in items:
         label = item["action"]["label"]
         assert 0 < _line_length(label) <= 20, label
         assert len(label) <= 20, label
-    # "🔒 นโยบายข้อมูลส่วนตัว" is 22 units, which is why the lock moved into imageUrl.
+    # The answer's "[title]" keeps its emoji in plain text; as a chip label it would not fit.
     assert _line_length(HELP_TOPIC_TITLES["privacy"]) == 22
 
 

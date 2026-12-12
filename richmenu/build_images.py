@@ -2,6 +2,8 @@
 
 Usage: python richmenu/build_images.py <owner-art.png> | --tripfund
 
+Tile icons are the SVGs in icons/ (rendering them needs Playwright's Chromium).
+
 page1.jpg is the owner art upscaled to the LINE canvas. page2.jpg reuses its
 background and footer and draws new tiles. page1-tripfund.jpg is page1.jpg with
 the TripFund button on the wide tile; --tripfund rebuilds only that one, so it
@@ -19,13 +21,15 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+from icons.render import render  # noqa: E402
+
 CANVAS = (2500, 1686)
 SCALE = 2500 / 1527
 MAX_BYTES = 1_000_000
 
 FONT = ROOT / "frontend/node_modules/@fontsource/prompt/files/prompt-thai-700-normal.woff2"
 LATIN_FONT = ROOT / "frontend/node_modules/@fontsource/prompt/files/prompt-latin-700-normal.woff2"
-EMOJI_FONT = Path("C:/Windows/Fonts/seguiemj.ttf")
 LABEL_COLOR = (163, 23, 79)
 TILE_FILL = (254, 246, 248)
 WIDE_FILL = (254, 214, 138)
@@ -43,12 +47,12 @@ TILES = {
     "R3B": (1952, 1072, 2474, 1501),
 }
 GRID = {
-    "R1A": ("🎯", "สร้างเป้า"),
-    "R1B": ("💰", "ออม"),
-    "R2A": ("🗑", "ลบล่าสุด"),
-    "R2B": ("📤", "ส่งออกข้อมูล"),
-    "R3A": ("💡", "เสนอแนะ"),
-    "R3B": ("📊", "สรุปในแชท"),
+    "R1A": ("target", "สร้างเป้า"),
+    "R1B": ("savings", "ออม"),
+    "R2A": ("trash", "ลบล่าสุด"),
+    "R2B": ("upload", "ส่งออกข้อมูล"),
+    "R3A": ("bulb", "เสนอแนะ"),
+    "R3B": ("chart", "สรุปในแชท"),
 }
 # Pig face in the owner art's big tile (source pixels): centre and radius of a round badge.
 PIG_CENTER = (445, 480)
@@ -101,13 +105,9 @@ def _centered_text(draw: ImageDraw.ImageDraw, center: tuple[int, int], text: str
     draw.text((x, y), text, font=font, fill=LABEL_COLOR)
 
 
-def _emoji(canvas: Image.Image, center: tuple[int, int], char: str, size: int = 190) -> None:
-    # Segoe UI Emoji renders colour glyphs at its bitmap size; draw large, then fit.
-    font = ImageFont.truetype(str(EMOJI_FONT), 109)
-    glyph = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
-    ImageDraw.Draw(glyph).text((80, 80), char, font=font, embedded_color=True, anchor="mm")
-    glyph = glyph.crop(glyph.getbbox()).resize((size, size), Image.LANCZOS)
-    canvas.paste(glyph, (center[0] - size // 2, center[1] - size // 2), glyph)
+def _icon(canvas: Image.Image, center: tuple[int, int], name: str, size: int = 190) -> None:
+    icon = Image.open(io.BytesIO(render([name], size)[name])).convert("RGBA")
+    canvas.paste(icon, (center[0] - size // 2, center[1] - size // 2), icon)
 
 
 def build_page1(art: Image.Image) -> Image.Image:
@@ -133,12 +133,20 @@ def build_page2(art: Image.Image, page1: Image.Image) -> Image.Image:
     _chevron_left(draw, (round(cx - text_width / 2 - 40), cy), 110)
     _centered_text(draw, (cx + 40, cy), "กลับหน้าแรก", label_font)
 
-    for name, (char, label) in GRID.items():
-        x0, y0, x1, y1 = TILES[name]
-        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-        _emoji(canvas, (cx, cy - 70), char)
-        _centered_text(draw, (cx, cy + 115), label, _fitted_font(draw, label, 100, x1 - x0 - 90))
+    draw_grid(canvas)
     return canvas.convert("RGB")
+
+
+def draw_grid(canvas: Image.Image) -> None:
+    """Page 2's six small tiles: an icon above its label."""
+
+    draw = ImageDraw.Draw(canvas)
+    for name, (icon, label) in GRID.items():
+        x0, y0, x1, y1 = TILES[name]
+        draw.rounded_rectangle((x0, y0, x1, y1), RADIUS, fill=TILE_FILL)
+        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+        _icon(canvas, (cx, cy - 70), icon)
+        _centered_text(draw, (cx, cy + 115), label, _fitted_font(draw, label, 100, x1 - x0 - 90))
 
 
 def build_page1_tripfund(page1: Image.Image) -> Image.Image:
@@ -156,7 +164,7 @@ def build_page1_tripfund(page1: Image.Image) -> Image.Image:
     draw.rounded_rectangle(TRIPFUND_CARD, 55, fill=TILE_FILL)
     x0, y0, x1, y1 = TRIPFUND_CARD
     cx = (x0 + x1) // 2
-    _emoji(canvas, (cx, y0 + 100), "🧳", 140)
+    _icon(canvas, (cx, y0 + 100), "suitcase", 140)
     label = "หารค่าทริปกลุ่ม"
     _centered_text(draw, (cx, y0 + 235), label, _fitted_font(draw, label, 84, x1 - x0 - 60))
     _centered_text(draw, (cx, y0 + 320), "TripFund", ImageFont.truetype(str(LATIN_FONT), 54))

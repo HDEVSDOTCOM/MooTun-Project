@@ -117,9 +117,13 @@ hourly per process (conftest keeps it off unless a test opts in). At send time
 the "จดเลย" card); quick-reply labels must fit LINE's 20 UTF-16 units. A
 reply that started the loading indicator waits until `LOADING_MIN_SECONDS` have passed
 (conftest sets it to 0). Artwork: owner PNGs in
-`media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, plus quick-reply icons
-`icon-<lock>.<8 hex>.png` (the privacy Help chip), served at `/media/`,
-URLs built from `webapp_auth.export_base_url()` (`PUBLIC_BASE_URL`, else `RENDER_EXTERNAL_URL`); cards and chips omit the image when missing. Tests use
+`media/` named `pig-<record|edit|delete|restore>.<8 hex>.png`, plus icons
+`icon-<name>.<8 hex>.png` (card titles and buttons, Help chips; names in `media.ICONS`), served at `/media/`,
+URLs built from `webapp_auth.export_base_url()` (`PUBLIC_BASE_URL`, else `RENDER_EXTERNAL_URL`); cards and chips omit the image when missing
+(card buttons then fall back to the text glyphs ✎ ✕).
+Icons are hand-written SVG in `icons/`, never emoji (owner's rule); LINE takes only PNG/JPEG, so
+`python icons/render.py` (needs Playwright's Chromium) rewrites `media/icon-*.png`, and
+`richmenu/build_images.py` renders the menu tiles from the same SVGs. Tests use
 `line_fakes.LineRecorder` to capture `reply_text`/`reply_messages`/`start_loading`.
 
 Rich menu (separate from the web deploy): `richmenu_config.py` is pure data (areas,

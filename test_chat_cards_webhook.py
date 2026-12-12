@@ -121,12 +121,12 @@ def test_postback_delete_then_undo_end_to_end(bot):
     assert _post(client, postback("e2", f"a=del&t={tx_id}")).status_code == 200
     deleted = _last(line)
     assert deleted["type"] == "flex" and "line-through" not in json.dumps(deleted)
-    assert "ลบสำเร็จ ❌" in json.dumps(deleted, ensure_ascii=False)
+    assert "ลบสำเร็จ" in json.dumps(deleted, ensure_ascii=False)
     assert _only_tx(engine) == []
     undo = next(d for d in _datas(deleted) if d.startswith("a=undo&id="))
     assert _post(client, postback("e3", undo)).status_code == 200
     restored = _last(line)
-    assert restored["type"] == "flex" and "เอาคืนสำเร็จ ↩️" in json.dumps(restored, ensure_ascii=False)
+    assert restored["type"] == "flex" and "เอาคืนสำเร็จ" in json.dumps(restored, ensure_ascii=False)
     assert [t.id for t in _only_tx(engine)] == [tx_id]
 
 
@@ -357,7 +357,7 @@ def test_edit_receipt_replies_with_current_values(bot):
     assert message["type"] == "flex"
     assert "แก้แล้ว" in message["altText"] and "70 บาท" in message["altText"]
     dumped = json.dumps(message, ensure_ascii=False)
-    assert "แก้ไขสำเร็จ ✏️" in dumped and "-฿70" in dumped
+    assert "แก้ไขสำเร็จ" in dumped and "-฿70" in dumped
     assert f"a=del&t={tx.id}" in _datas(message)
     assert len(_only_tx(engine)) == 1
 
@@ -396,7 +396,7 @@ def test_edit_receipt_leaves_pending_draft_alone(bot):
 def test_edit_receipt_lookalikes_are_not_receipts(bot, message):
     client, engine, line = bot
     _post(client, text("e1", message))
-    assert "แก้ไขสำเร็จ ✏️" not in json.dumps(_last(line), ensure_ascii=False)
+    assert "แก้ไขสำเร็จ" not in json.dumps(_last(line), ensure_ascii=False)
 
 
 def _struck_texts(message) -> list[str]:
@@ -484,7 +484,7 @@ def test_record_card_matches_ref_and_uses_created_at(bot):
     _post(client, text("e1", "ข้าวมันไก่ 50"))
     tx = _only_tx(engine)[0]
     texts = _card_texts(_last(line))
-    assert texts[:2] == ["จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"]
+    assert texts[:2] == ["จดสำเร็จ", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"]
     assert "- อาหาร" in texts and "✕" in texts and "✎" in texts
     assert format_card_datetime(tx.occurred_on, tx.created_at) in texts
 
@@ -499,10 +499,10 @@ def test_edit_and_delete_cards_show_bangkok_time_when_recorded_that_day(bot):
         session.commit()
     _post(client, text("e2", f"แก้รายการ #{tx_id} แล้ว"))
     edited = _card_texts(_last(line))
-    assert edited[0] == "แก้ไขสำเร็จ ✏️" and "1 พ.ย. 2569 22:42" in edited
+    assert edited[0] == "แก้ไขสำเร็จ" and "1 พ.ย. 2569 22:42" in edited
     _post(client, postback("e3", f"a=del&t={tx_id}"))
     deleted = _card_texts(_last(line))
-    assert deleted[0] == "ลบสำเร็จ ❌" and "1 พ.ย. 2569 22:42" in deleted
+    assert deleted[0] == "ลบสำเร็จ" and "1 พ.ย. 2569 22:42" in deleted
     assert "฿0" in deleted and "✕" not in deleted
 
 
@@ -556,13 +556,13 @@ def test_retired_help_topics_are_claimed_without_reply(bot, data):
     assert line.replies == []
 
 
-def test_privacy_chip_gets_lock_icon_when_media_is_served(bot, monkeypatch):
+def test_help_chips_get_icons_when_media_is_served(bot, monkeypatch):
     client, _, line = bot
     monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://bot.example")
     _post(client, text("e1", "ช่วยเหลือ"))
     items = {i["action"]["data"]: i for i in _last(line)["quickReply"]["items"]}
     assert items["a=help&t=privacy"]["action"]["label"] == "นโยบายข้อมูลส่วนตัว"
     assert re.fullmatch(r"https://bot\.example/media/icon-lock\.[0-9a-f]{8}\.png", items["a=help&t=privacy"]["imageUrl"])
-    assert sum("imageUrl" in i for i in items.values()) == 1
+    assert all("imageUrl" in i for i in items.values())
     _post(client, text("e2", "รายการล่าสุด"))  # chips added at send time carry it too
     assert any("imageUrl" in i for i in _last(line)["quickReply"]["items"])

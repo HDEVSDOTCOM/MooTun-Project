@@ -30,21 +30,23 @@ STRUCK: Final = "#B9A7AF"
 BUTTON_BG: Final = "#ECECF1"
 DANGER: Final = "#E5484D"
 
+# Card titles and chips carry SVG-drawn icons (``icons/``), never emoji. ``icons`` maps an
+# icon name to its HTTPS PNG; a missing one leaves plain text.
 _HEADINGS: Final = {
-    "record": ("จดสำเร็จ ✅", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"),
-    "edit": ("แก้ไขสำเร็จ ✏️", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"),
-    "restore": ("เอาคืนสำเร็จ ↩️", "หมูตุ๋นเอารายการกลับมาให้แล้วครับ"),
-    "delete": ("ลบสำเร็จ ❌", "รายการถูกลบเรียบร้อยแล้วครับ"),
+    "record": ("จดสำเร็จ", "done", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"),
+    "edit": ("แก้ไขสำเร็จ", "pencil", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"),
+    "restore": ("เอาคืนสำเร็จ", "restore", "หมูตุ๋นเอารายการกลับมาให้แล้วครับ"),
+    "delete": ("ลบสำเร็จ", "delete", "รายการถูกลบเรียบร้อยแล้วครับ"),
 }
-# Quick-reply labels use the ref's words. LINE allows 20 characters (UTF-16 units), and
-# "🔒 นโยบายข้อมูลส่วนตัว" is 22, so that chip carries its lock as an ``imageUrl`` icon instead.
-_HELP_LABELS: Final = {
-    "expense": "💸 จดรายจ่าย",
-    "income": "🤑 จดรายรับ",
-    "categories": "📊 หมวดและงบ",
-    "privacy": "นโยบายข้อมูลส่วนตัว",
-    "other": "❓ ปัญหาอื่นๆ",
+# Quick-reply labels use the ref's words (LINE allows 20 UTF-16 units) and icon names.
+_HELP_CHIPS: Final = {
+    "expense": ("จดรายจ่าย", "expense"),
+    "income": ("จดรายรับ", "income"),
+    "categories": ("หมวดและงบ", "chart"),
+    "privacy": ("นโยบายข้อมูลส่วนตัว", "lock"),
+    "other": ("ปัญหาอื่นๆ", "help"),
 }
+_NO_ICONS: Final[Mapping[str, str]] = {}
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,7 @@ def transaction_card(
     liff_id: str | None,
     image_url: str | None,
     before: Mapping[str, object] | None = None,
+    icons: Mapping[str, str] = _NO_ICONS,
 ) -> dict:
     """Card for a recorded, edited or restored transaction.
 
@@ -82,15 +85,24 @@ def transaction_card(
     buttons = []
     if liff_id:
         buttons.append(_icon_button("✎", INK, {"type": "uri", "label": "แก้ไข",
-                                               "uri": f"https://liff.line.me/{liff_id}/transactions?edit={int(tx['id'])}"}))
-    buttons.append(_icon_button("✕", DANGER, {"type": "postback", "label": "ลบ", "data": f"a=del&t={int(tx['id'])}"}))
-    return _bubble(variant, tx, total, image_url, buttons=buttons, replaced=edit_changes(before, tx))
+                                               "uri": f"https://liff.line.me/{liff_id}/transactions?edit={int(tx['id'])}"},
+                                    icons.get("btn-edit")))
+    buttons.append(_icon_button("✕", DANGER, {"type": "postback", "label": "ลบ", "data": f"a=del&t={int(tx['id'])}"},
+                                icons.get("btn-delete")))
+    return _bubble(variant, tx, total, image_url, icons, buttons=buttons, replaced=edit_changes(before, tx))
 
 
-def deleted_card(tx: Mapping[str, object], total: MonthTotal, *, action_id: str, image_url: str | None) -> dict:
+def deleted_card(
+    tx: Mapping[str, object],
+    total: MonthTotal,
+    *,
+    action_id: str,
+    image_url: str | None,
+    icons: Mapping[str, str] = _NO_ICONS,
+) -> dict:
     """The ref's "ลบสำเร็จ" card (no row buttons), plus MooTun's small undo button."""
 
-    card = _bubble("delete", tx, total, image_url, buttons=[])
+    card = _bubble("delete", tx, total, image_url, icons, buttons=[])
     card["footer"] = {
         "type": "box",
         "layout": "horizontal",
@@ -103,7 +115,8 @@ def deleted_card(tx: Mapping[str, object], total: MonthTotal, *, action_id: str,
             {"type": "box", "layout": "vertical", "flex": 0, "cornerRadius": "14px", "backgroundColor": BUTTON_BG,
              "paddingStart": "12px", "paddingEnd": "12px", "paddingTop": "4px", "paddingBottom": "4px",
              "action": {"type": "postback", "label": "เอาคืน", "data": f"a=undo&id={action_id}"},
-             "contents": [{"type": "text", "text": "↩ เอาคืน", "size": "xs", "color": INK}]},
+             "contents": [_with_icon({"type": "text", "text": "เอาคืน", "size": "xs", "color": INK},
+                                     icons.get("btn-undo"), before=True)]},
         ],
     }
     return card
@@ -142,15 +155,16 @@ def compose_card() -> dict:
     }
 
 
-def help_quick_reply(lock_icon_url: str | None = None) -> tuple[dict, ...]:
-    """The ref's 5 Help chips; ``lock_icon_url`` (HTTPS PNG) shows the privacy chip's 🔒."""
+def help_quick_reply(icons: Mapping[str, str] = _NO_ICONS) -> tuple[dict, ...]:
+    """The ref's 5 Help chips, each with its icon when it can be served."""
 
     items = []
     for topic in HELP_TOPICS:
+        label, icon = _HELP_CHIPS[topic]
         item: dict = {"type": "action",
-                      "action": {"type": "postback", "label": _HELP_LABELS[topic], "data": f"a=help&t={topic}"}}
-        if topic == "privacy" and lock_icon_url:
-            item["imageUrl"] = lock_icon_url
+                      "action": {"type": "postback", "label": label, "data": f"a=help&t={topic}"}}
+        if icons.get(icon):
+            item["imageUrl"] = icons[icon]
         items.append(item)
     return tuple(items)
 
@@ -181,7 +195,18 @@ def _replaced_line(changes: list[str]) -> list[dict]:
              "wrap": True, "maxLines": 3, "margin": "sm"}]
 
 
-def _bubble(variant, tx, total, image_url, *, buttons: list[dict], replaced: list[str] | None = None) -> dict:
+def _with_icon(text: dict, url: str | None, *, before: bool = False) -> dict:
+    """``text`` with an inline icon; LINE allows icons only inside a baseline box."""
+
+    if not url:
+        return text
+    icon = {"type": "icon", "url": url, "size": text["size"], "offsetTop": "2px"}
+    label = {**text, "flex": 0}
+    return {"type": "box", "layout": "baseline", "spacing": "sm",
+            "contents": [icon, label] if before else [label, icon]}
+
+
+def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons: list[dict], replaced: list[str] | None = None) -> dict:
     """Ref order: header, pill "- category", date and time, item row, rule, category total."""
 
     income = str(tx.get("type")) == "income"
@@ -190,7 +215,7 @@ def _bubble(variant, tx, total, image_url, *, buttons: list[dict], replaced: lis
     category = _clean(tx.get("category"), "ไม่ระบุหมวด")
     note = _clean(tx.get("note"), "")
     item = note if note and note != "ไม่ระบุรายการ" else category
-    title, subtitle = _HEADINGS[variant]
+    title, title_icon, subtitle = _HEADINGS[variant]
 
     header_contents: list[dict] = [{
         "type": "box",
@@ -199,7 +224,8 @@ def _bubble(variant, tx, total, image_url, *, buttons: list[dict], replaced: lis
         "justifyContent": "center",
         "spacing": "sm",
         "contents": [
-            {"type": "text", "text": title, "weight": "bold", "size": "xl", "color": INK},
+            _with_icon({"type": "text", "text": title, "weight": "bold", "size": "xl", "color": INK},
+                       icons.get(title_icon)),
             {"type": "text", "text": subtitle, "size": "xxs", "color": INK, "wrap": True},
         ],
     }]
@@ -272,10 +298,12 @@ def _category_block(category: str, total: MonthTotal, accent: str) -> dict:
     }
 
 
-def _icon_button(glyph: str, color: str, action: dict) -> dict:
-    """The ref's grey square with a pencil or a red ✕."""
+def _icon_button(glyph: str, color: str, action: dict, icon_url: str | None) -> dict:
+    """The ref's grey square with a pencil or a red cross; ``glyph`` only without an icon URL."""
+
+    content = ({"type": "image", "url": icon_url, "size": "20px", "aspectMode": "fit"} if icon_url else
+               {"type": "text", "text": glyph, "size": "lg", "weight": "bold", "align": "center", "color": color})
 
     return {"type": "box", "layout": "vertical", "flex": 0, "width": "36px", "height": "36px",
             "cornerRadius": "8px", "backgroundColor": BUTTON_BG, "justifyContent": "center", "action": action,
-            "contents": [{"type": "text", "text": glyph, "size": "lg", "weight": "bold", "align": "center",
-                          "color": color}]}
+            "contents": [content]}

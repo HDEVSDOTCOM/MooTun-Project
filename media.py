@@ -1,5 +1,6 @@
 """Chat artwork served from /media: owner-supplied pig poses for card headers, plus
-small quick-reply icons (``icon-<name>``) for chips whose label has no room for an emoji."""
+small icons (``icon-<name>``, drawn as SVG in ``icons/``) for card titles, card buttons and
+quick-reply chips."""
 
 from __future__ import annotations
 
@@ -9,8 +10,12 @@ from typing import Final
 
 MEDIA_DIR = Path(__file__).resolve().parent / "media"
 POSES: Final = ("record", "edit", "delete", "restore")
-ICONS: Final = ("lock",)
-MEDIA_NAME = re.compile(r"(?:pig-(?:record|edit|delete|restore)|icon-(?:lock))\.[0-9a-f]{8}\.png")
+ICONS: Final = (
+    "done", "pencil", "restore", "delete",        # card titles
+    "btn-edit", "btn-delete", "btn-undo",         # card buttons
+    "expense", "income", "chart", "lock", "help",  # Help chips
+)
+MEDIA_NAME = re.compile(rf"(?:pig-(?:record|edit|delete|restore)|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
 # A pose without its own file borrows another one.
 _FALLBACK: Final = {"restore": "record"}
 
@@ -38,8 +43,14 @@ def media_url(pose: str, base_url: str | None) -> str | None:
 
 
 def icon_url(icon: str, base_url: str | None) -> str | None:
-    """Absolute HTTPS URL for a quick-reply icon, or None when the file or base URL is missing."""
+    """Absolute HTTPS URL for a chat icon, or None when the file or base URL is missing."""
 
     if not base_url or icon not in ICONS:
         return None
     return _url(base_url, _file_for(f"icon-{icon}"))
+
+
+def icon_urls(base_url: str | None) -> dict[str, str]:
+    """Every chat icon that can be served, by name."""
+
+    return {name: url for name in ICONS if (url := icon_url(name, base_url))}

@@ -6,7 +6,7 @@
     "app.py": {
       "maxDuration": 30,
       "includeFiles": "{webapp/dist/**,media/**}",
-      "excludeFiles": "{frontend/**,ref-video-and-rich-menu-line/**,plan/**,benchmarks/**,richmenu/**,reports/**,test_*.py,conftest.py,line_fakes.py,*.md}"
+      "excludeFiles": "{frontend/**,ref-video-and-rich-menu-line/**,plan/**,benchmarks/**,richmenu/**,icons/**,reports/**,test_*.py,conftest.py,line_fakes.py,*.md}"
     }
   },
   "crons": [{ "path": "/internal/purge", "schedule": "0 19 * * *" }]

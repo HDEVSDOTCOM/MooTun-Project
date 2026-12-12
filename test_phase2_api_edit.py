@@ -283,7 +283,7 @@ def test_web_delete_creates_undo_leaves_draft_alone_and_restores_via_postback(we
     card_msg = line.messages[-1][-1]
     assert card_msg["type"] == "flex"
     dumped = json.dumps(card_msg, ensure_ascii=False)
-    assert "ลบสำเร็จ ❌" in dumped
+    assert "ลบสำเร็จ" in dumped
     assert "+฿100.01" in dumped
     undo_datas = [d for d in _postback_datas(card_msg) if d.startswith("a=undo&id=")]
     assert undo_datas == [f"a=undo&id={action_id}"]
@@ -309,7 +309,7 @@ def test_web_delete_creates_undo_leaves_draft_alone_and_restores_via_postback(we
     assert undo_resp.status_code == 200
     restored_msg = line.messages[-1][-1]
     assert restored_msg["type"] == "flex"
-    assert "เอาคืนสำเร็จ ↩️" in json.dumps(restored_msg, ensure_ascii=False)
+    assert "เอาคืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
 
     with Session(engine) as session:
         restored = session.get(Transaction, tx_id)
@@ -338,7 +338,7 @@ def test_web_delete_restores_via_chat_undo_text(web, monkeypatch):
     assert resp.status_code == 200
     restored_msg = line.messages[-1][-1]
     assert restored_msg["type"] == "flex"
-    assert "เอาคืนสำเร็จ ↩️" in json.dumps(restored_msg, ensure_ascii=False)
+    assert "เอาคืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
 
     with Session(engine) as session:
         restored = session.get(Transaction, tx_id)
@@ -449,7 +449,7 @@ def test_delete_receipt_lookalikes_are_not_treated_as_receipts(web, monkeypatch,
     line = LineRecorder().install(monkeypatch, app_module)
     _webhook_post(client, _text_event(f"ev-{hash(lookalike)}", lookalike))
     dumped = json.dumps(line.messages[-1][-1], ensure_ascii=False)
-    assert "ลบสำเร็จ ❌" not in dumped
+    assert "ลบสำเร็จ" not in dumped
     assert format_already_deleted() not in dumped
     assert format_not_deleted() not in dumped
 
