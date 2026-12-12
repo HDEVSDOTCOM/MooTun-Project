@@ -57,7 +57,8 @@ export function Settings() {
         <ul className="divide-y divide-dashed divide-line">
           {COMMANDS.map(([command, meaning]) => (
             <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
-              <code className="rounded-md bg-track px-2 py-0.5 text-sm text-ink">{command}</code>
+              {/* font-sans: monospace fonts have no Thai glyphs, so Thai fell back to a mismatched face. */}
+              <code className="rounded-md bg-track px-2 py-0.5 font-sans text-sm text-ink">{command}</code>
               <span className="text-sm text-muted">{meaning}</span>
             </li>
           ))}
@@ -231,15 +232,15 @@ function FeedbackCard() {
                     setDoneMessage(null);
                     if (fieldError?.field === "rating") setFieldError(null);
                   }}
-                  className={`min-h-11 rounded-[10px] border text-sm font-medium transition-colors duration-150 ${
-                    selected
-                      ? "border-brand bg-brand text-white"
-                      : filled
-                        ? "border-line bg-track text-ink"
-                        : "border-line bg-canvas text-muted"
-                  }`}
+                  // Stars fill up to the choice; the chosen one also takes the accent border.
+                  className={`grid min-h-11 place-items-center rounded-[10px] border transition-[transform,color,border-color] duration-150 active:scale-[0.96] ${
+                    selected ? "border-brand" : "border-line"
+                  } ${filled ? "text-brand" : "text-ink-2"} bg-canvas`}
                 >
-                  {stars}
+                  <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="1.5"
+                    strokeLinejoin="round" fill={filled ? "currentColor" : "none"} aria-hidden="true">
+                    <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
+                  </svg>
                 </button>
               );
             })}

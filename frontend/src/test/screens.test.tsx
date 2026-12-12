@@ -154,7 +154,7 @@ describe("Transactions edit entry", () => {
     expect(state.paths).toContain(`/api/me/transactions/${row.id}`);
   });
 
-  it("opens AddSheet from '+ เพิ่มรายการ', refreshes list and summary after save, and shows updated empty hint", async () => {
+  it("opens AddSheet from the เพิ่ม button, refreshes list and summary after save, and shows updated empty hint", async () => {
     vi.useFakeTimers();
     const retry = vi.fn();
     state.resource = { data: { items: [], truncated: false, limit: 500 }, error: null, loading: false, retry };
@@ -162,8 +162,8 @@ describe("Transactions edit entry", () => {
     state.send = vi.fn(async () => item("2026-01-03", "80.00"));
     renderAt(<Transactions />);
 
-    expect(screen.getByText(/กด “\+ เพิ่มรายการ” ด้านบน/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "+ เพิ่มรายการ" }));
+    expect(screen.getByText(/กดปุ่ม “เพิ่ม” ด้านบน/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "เพิ่มรายการ" }));
     expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "80" } });

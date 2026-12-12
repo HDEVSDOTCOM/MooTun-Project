@@ -42,16 +42,18 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`flex rounded-xl bg-track p-1 ${className}`}>
+    <div role="radiogroup" aria-label={label} className={`flex min-w-0 rounded-xl bg-track p-1 ${className}`}>
       {options.map((option) => (
+        // Labels stay whole on one line: body's overflow-wrap would otherwise split a Thai word.
+        // Unselected text is ink-2, not muted: muted on the track is only 4.3:1.
         <button
           key={option.value}
           type="button"
           role="radio"
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`min-h-9 flex-1 rounded-lg px-3 text-sm font-medium transition-colors duration-150 ${
-            value === option.value ? "bg-card text-ink shadow-[0_1px_2px_rgba(43,34,38,0.1)]" : "text-muted"
+          className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors duration-150 ${
+            value === option.value ? "bg-card text-ink shadow-[0_1px_2px_rgba(43,34,38,0.1)]" : "text-ink-2"
           }`}
         >
           {option.label}

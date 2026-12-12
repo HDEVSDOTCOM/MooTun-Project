@@ -62,10 +62,21 @@ export function Transactions() {
   return (
     <div className="space-y-5">
       <MonthPicker value={month} onChange={setMonth} />
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
         <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} className="flex-1" />
-        <button type="button" onClick={() => setAdding(true)} className={`${btnPrimary} shrink-0 text-sm`}>
-          + เพิ่มรายการ
+        {/* Short visible label so the three filters keep their width on a 320px phone;
+            the accessible name starts with the visible word (WCAG 2.5.3). */}
+        <button
+          type="button"
+          aria-label="เพิ่มรายการ"
+          onClick={() => setAdding(true)}
+          className={`${btnPrimary} shrink-0 gap-1 whitespace-nowrap px-3 text-sm`}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          เพิ่ม
         </button>
       </div>
 
@@ -79,7 +90,7 @@ export function Transactions() {
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
-            hint="กด “+ เพิ่มรายการ” ด้านบน หรือจดผ่านแชต เช่น “ข้าว 50”"
+            hint="กดปุ่ม “เพิ่ม” ด้านบน หรือจดผ่านแชต เช่น “ข้าว 50”"
           />
         </Card>
       )}
