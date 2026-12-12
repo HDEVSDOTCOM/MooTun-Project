@@ -1338,6 +1338,28 @@ def _purge_now() -> None:
         purge_expired_records(session, datetime.now(timezone.utc))
 
 
+PURGE_PING_TIMEOUT_SECONDS = 10.0
+
+
+async def _ping_purge_monitor(*, failed: bool) -> None:
+    """Report the cron purge to a dead-man switch such as healthchecks.io (``PURGE_PING_URL``).
+
+    The monitor alerts when a success ping is late, so a cron that never runs is caught too.
+    Best effort: a ping error never changes the purge response. The URL is never logged.
+    """
+
+    url = os.getenv("PURGE_PING_URL", "").strip()
+    if not url.startswith("https://"):
+        return
+    if failed:
+        url = url.rstrip("/") + "/fail"
+    try:
+        async with httpx.AsyncClient(timeout=PURGE_PING_TIMEOUT_SECONDS) as client:
+            await client.get(url)
+    except httpx.HTTPError as exc:
+        logger.warning("Purge monitor ping failed: %s", type(exc).__name__)
+
+
 @app.get("/internal/purge", include_in_schema=False)
 async def scheduled_purge(authorization: str = Header(default="")) -> Response:
     """Daily retention purge for the Vercel cron (``Authorization: Bearer $CRON_SECRET``)."""
@@ -1351,5 +1373,7 @@ async def scheduled_purge(authorization: str = Header(default="")) -> Response:
         await run_in_threadpool(_purge_now)
     except Exception as exc:  # noqa: BLE001 - report failure without details
         logger.warning("Scheduled retention purge failed: %s", type(exc).__name__)
+        await _ping_purge_monitor(failed=True)
         raise HTTPException(status_code=503, detail="Purge failed") from exc
+    await _ping_purge_monitor(failed=False)
     return Response(status_code=204)

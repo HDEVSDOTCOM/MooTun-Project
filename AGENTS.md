@@ -189,5 +189,7 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 - `.env.example` contains placeholders only — keep it that way.
 - Deploy on Vercel (`vercel.json`: build command, region `sin1`, `excludeFiles`, daily cron to
   `GET /internal/purge` with `Authorization: Bearer $CRON_SECRET`; 404 when `CRON_SECRET` is unset).
+  Optional `PURGE_PING_URL` (an https healthchecks.io-style dead-man switch): the route GETs it after a
+  successful purge and `<url>/fail` after a failed one, best effort, never logging the URL; unset = off.
   When `VERCEL` is set the app skips the startup and per-webhook purges and uses a small DB pool.
   `render.yaml` stays as the fallback host until Render is shut down. Env vars live on the host, not in the repo.

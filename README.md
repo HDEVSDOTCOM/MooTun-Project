@@ -190,7 +190,7 @@ deploy แยกจากเว็บเซอร์วิส:
 `vercel.json` ตั้งไว้ครบแล้ว: build frontend, รัน FastAPI จาก `app.py` เป็น Vercel Function ที่ region `sin1` (สิงคโปร์ ใกล้ Neon) และมี cron ล้างข้อมูลหมดอายุวันละครั้งตอนราว 02:00 น. เวลาไทยผ่าน `/internal/purge`
 
 1. Vercel → **Add New > Project** → import repository นี้ (Framework Preset ปล่อยตามที่ตรวจเจอ)
-2. ตั้ง Environment Variables ของ Production: `ENVIRONMENT=production`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `DATABASE_URL` (Neon), `PUBLIC_BASE_URL` (เช่น `https://<project>.vercel.app`), `CRON_SECRET` (สุ่มยาวๆ), `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` และ `PILOT_SALT` ถ้าใช้
+2. ตั้ง Environment Variables ของ Production: `ENVIRONMENT=production`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `DATABASE_URL` (Neon), `PUBLIC_BASE_URL` (เช่น `https://<project>.vercel.app`), `CRON_SECRET` (สุ่มยาวๆ), `PURGE_PING_URL` (ถ้าอยากได้อีเมลเตือนตอน cron ไม่รันหรือพัง: ping URL ของ check บน healthchecks.io ตั้งรอบ `0 19 * * *` UTC), `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` และ `PILOT_SALT` ถ้าใช้
 3. Deploy แล้วเปิด `https://<project>.vercel.app/ready` ต้องได้ `{"status":"ready"}`
 4. LINE Developers Console: เปลี่ยน Webhook URL เป็น `https://<project>.vercel.app/webhook` แล้วกด **Verify** และเปลี่ยน Endpoint URL ของ LIFF เป็น `https://<project>.vercel.app/app/`
 5. ลองจดรายการในแชต เปิด Mini App และกด export ให้ผ่านครบ แล้วค่อยปิดเซอร์วิสบน Render

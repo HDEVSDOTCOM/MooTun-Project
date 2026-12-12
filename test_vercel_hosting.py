@@ -1,5 +1,6 @@
 """Hosting outside Render: PUBLIC_BASE_URL, Vercel-only purge behaviour, and the cron route."""
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -140,6 +141,106 @@ def test_purge_route_failure_returns_503_without_details(
     assert response.status_code == 503
     assert "secret@host" not in response.text
     assert "secret@host" not in caplog.text
+
+
+PING_URL = "https://hc-ping.com/test-check-uuid"
+
+
+@pytest.fixture
+def ping_requests(monkeypatch):
+    """Route the purge monitor's outbound pings to a recorder instead of the network."""
+
+    seen: list[str] = []
+    state = {"fail": False}
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if state["fail"]:
+            raise httpx.ConnectError("monitor down", request=request)
+        return httpx.Response(200, text="OK")
+
+    def fake_client(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(app_module.httpx, "AsyncClient", fake_client)
+    return seen, state
+
+
+def test_purge_pings_the_monitor_on_success(retention_engine, monkeypatch, ping_requests):  # noqa: F811
+    seen, _ = ping_requests
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    monkeypatch.setenv("PURGE_PING_URL", PING_URL)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/internal/purge", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert response.status_code == 204
+    assert seen == [PING_URL]
+
+
+def test_purge_failure_pings_the_fail_url(retention_engine, monkeypatch, ping_requests):  # noqa: F811
+    seen, _ = ping_requests
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    monkeypatch.setenv("PURGE_PING_URL", PING_URL + "/")
+
+    def broken(session, now):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(app_module, "purge_expired_records", broken)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/internal/purge", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert response.status_code == 503
+    assert seen == [PING_URL + "/fail"]
+
+
+def test_monitor_outage_does_not_fail_the_purge(
+    retention_engine, monkeypatch, ping_requests, caplog  # noqa: F811
+):
+    seen, state = ping_requests
+    state["fail"] = True
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    monkeypatch.setenv("PURGE_PING_URL", PING_URL)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/internal/purge", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert response.status_code == 204
+    assert seen == [PING_URL]
+    assert "test-check-uuid" not in caplog.text
+
+
+@pytest.mark.parametrize("ping_url", [None, "", "http://hc-ping.com/plain-http"])
+def test_purge_sends_no_ping_without_an_https_url(
+    retention_engine, monkeypatch, ping_requests, ping_url  # noqa: F811
+):
+    seen, _ = ping_requests
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    if ping_url is None:
+        monkeypatch.delenv("PURGE_PING_URL", raising=False)
+    else:
+        monkeypatch.setenv("PURGE_PING_URL", ping_url)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/internal/purge", headers={"Authorization": f"Bearer {SECRET}"})
+
+    assert response.status_code == 204
+    assert seen == []
+
+
+def test_rejected_purge_sends_no_ping(retention_engine, monkeypatch, ping_requests):  # noqa: F811
+    seen, _ = ping_requests
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    monkeypatch.setenv("PURGE_PING_URL", PING_URL)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/internal/purge", headers={"Authorization": "Bearer wrong"})
+
+    assert response.status_code == 401
+    assert seen == []
 
 
 def test_init_db_acquires_advisory_lock_on_postgresql(monkeypatch):
