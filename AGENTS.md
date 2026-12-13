@@ -132,7 +132,11 @@ committed `richmenu/page*.jpg`. Message buttons must stay valid parser commands
 (`test_richmenu.py` enforces it). Page 2 labels are drawn by Pillow without raqm, so
 avoid stacked Thai marks such as "ตั้ง". Page 1's grid tiles open Mini App tabs; its "จด"
 tile sends `a=compose`. The webhook ignores the menu's other (`richmenu=…`) postbacks.
-Config changes reach users only after the "Deploy rich menu" workflow runs.
+Config changes reach users only after the "Deploy rich menu" workflow runs with `dry_run`
+unticked (it defaults to a dry run, which changes nothing at LINE). The menu's LIFF ID and
+`MINIAPP_DEVELOPING_LIFF_ID` on Vercel must name the same internal channel (Developing
+`2011960945-…` or Published `2011960948-…`): otherwise `liff.init` fails inside LINE and the
+Mini App shows only "เชื่อมต่อ LINE ไม่สำเร็จ" with a retry button.
 
 Single-bot setup with TripFund (group trip bills, a separate Next.js repo that lives in
 `./TripFund/`: gitignored here, its own git (private GitHub repo HDEVSDOTCOM/TripFund), its own `AGENTS.md`/`STATUS.md`;
