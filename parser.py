@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import TypeAlias
@@ -58,6 +58,7 @@ class TransactionCommand:
     transaction_date: date
     description: str
     inference_rule: str
+    occurred_time: time | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class EditLatestCommand:
     transaction_date: date
     explicit_occurred_on: bool
     inference_rule: str
+    occurred_time: time | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class PartialEditLatestCommand:
     kind: CommandKind
     amount: Decimal | None
     transaction_date: date | None
+    occurred_time: time | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +162,7 @@ class IncompleteCommand:
     transaction_date: date
     description: str | None
     inference_rule: str | None
+    occurred_time: time | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +196,36 @@ ParsedCommand: TypeAlias = (
 
 _AMOUNT_PATTERN = r"(?<![\d.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?![\d.])"
 _WRITTEN_DATE_PATTERN = r"(?<!\d)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})(?!\d)"
+_RELATIVE_DATES = ("วันนี้", "เมื่อวาน", "เมื่อเช้า")
+_THAI_HOURS = {
+    "หนึ่ง": 1, "สอง": 2, "สาม": 3, "สี่": 4, "ห้า": 5, "หก": 6,
+    "เจ็ด": 7, "แปด": 8, "เก้า": 9, "สิบ": 10, "สิบเอ็ด": 11,
+    "สิบสอง": 12,
+}
+_HOUR_TOKEN = r"(?:\d+|" + "|".join(sorted(_THAI_HOURS, key=len, reverse=True)) + ")"
+_CLOCK_PATTERN = re.compile(
+    r"(?<![\d.,:+\-−฿])(?P<marked>(?:เวลา|ตอน)\s*)?"
+    r"(?P<hour>\d+)\s*(?P<separator>[:.])\s*(?P<minute>\d+)"
+    r"(?P<extra>(?:\s*:\s*\d+)*)"
+    r"(?P<unit>\s*น\.)?(?!\d|[.,:]\d)"
+)
+_THAI_CLOCK_PATTERN = re.compile(
+    rf"(?:(?:ตอน|เวลา)\s*)?(?:บ่าย\s*(?P<afternoon>{_HOUR_TOKEN})(?:\s*โมง)?"
+    rf"|(?<![\d.,:])(?P<night>{_HOUR_TOKEN})\s*ทุ่ม"
+    rf"|(?<![^\W\d_])ตี\s*(?P<dawn>{_HOUR_TOKEN})"
+    rf"|(?<![\d.,:])(?P<day>{_HOUR_TOKEN})\s*โมง(?P<period>\s*(?:เช้า|เย็น))?)"
+    r"(?:\s*(?:(?P<half>ครึ่ง)|(?P<minutes>\d+)\s*นาที))?"
+    r"(?![\d.,:])"
+)
+_CURRENCY_SUFFIX = re.compile(r"^\s*(?:บาท|฿)")
+_CLOCK_HINT = re.compile(r"[:.]|บ่าย|ทุ่ม|ตี|โมง")
+_UNPARSED_CLOCK = re.compile(r"\d\s*:\s*\d")
+_CLOCK_CHATTER = re.compile(
+    r"^(?:นัด|เจอกัน|พบกัน|เวลาเจอ|ประชุม)"
+    r"|(?:กี่โมง|กี่บาท|เท่าไหร่|เท่าไร|ใช่ไหม|ไหม|หรือเปล่า|[?？])"
+    r"\s*(?:ครับ|คะ|ค่ะ)?\s*$"
+    r"|\d\s*(?:คน|ชั่วโมง|นาที|ครั้ง)(?![ก-ฮ])"
+)
 _EXPENSE_WORDS = ("รายจ่าย", "จ่าย", "ซื้อ", "เสีย")
 _INCOME_WORDS = ("รายรับ", "ได้รับ", "เงินเข้า", "รับ")
 _BOUNDARY_SENSITIVE_COMMANDS = {"รับ", "เสีย", "ได้รับ"}
@@ -352,7 +386,7 @@ def _parse_written_date(raw: str) -> date | None:
 
 
 def _extract_date(text: str, today: date) -> tuple[date | None, str, str | None]:
-    relative_words = [word for word in ("วันนี้", "เมื่อวาน") if word in text]
+    relative_words = [word for word in _RELATIVE_DATES if word in text]
     written = list(re.finditer(_WRITTEN_DATE_PATTERN, text))
     if len(relative_words) + len(written) > 1:
         return None, text, "พบวันที่มากกว่าหนึ่งค่า"
@@ -367,16 +401,84 @@ def _extract_date(text: str, today: date) -> tuple[date | None, str, str | None]
 
     if relative_words:
         word = relative_words[0]
-        parsed = today if word == "วันนี้" else today - timedelta(days=1)
+        parsed = today - timedelta(days=1) if word == "เมื่อวาน" else today
         return parsed, text.replace(word, " ", 1), None
 
     return today, text, None
 
 
 def _has_explicit_date(text: str) -> bool:
-    return any(word in text for word in ("วันนี้", "เมื่อวาน")) or bool(
+    return any(word in text for word in _RELATIVE_DATES) or bool(
         re.search(_WRITTEN_DATE_PATTERN, text)
     )
+
+
+def _clock_number(token: str) -> int:
+    # Bound conversion even on inputs with thousands of digits.
+    return int(token) if token.isdecimal() and len(token) <= 2 else _THAI_HOURS.get(token, -1)
+
+
+def _extract_time(text: str) -> tuple[time | None, str, bool]:
+    """Return the clock, remaining text and whether a clock token was seen.
+
+    A bare dotted number in clock range (H.MM / HH.MM) has two readings.
+    Strip it before looking for money, but assign a clock only when there is
+    independent amount evidence. Use ``บาท`` / ``฿`` for a dotted amount in
+    clock range, and ``:`` / ``เวลา`` for an explicitly marked clock.
+    Invalid or competing clocks cannot supply either component of an amount.
+    """
+
+    if not _CLOCK_HINT.search(text):
+        return None, text, False
+    spans: list[tuple[int, int, time | None, bool]] = []
+    for match in _CLOCK_PATTERN.finditer(text):
+        hour, minute = (_clock_number(match[name]) for name in ("hour", "minute"))
+        clock = time(hour, minute) if 0 <= hour < 24 and 0 <= minute < 60 else None
+        if len(match["minute"]) != 2 or match["extra"]:
+            clock = None
+        bare_dot = match["separator"] == "." and not (match["marked"] or match["unit"])
+        if bare_dot and (
+            clock is None
+            or len(match[0]) != len(match["hour"]) + 1 + len(match["minute"])
+            or _CURRENCY_SUFFIX.match(text[match.end():])
+            or text[:match.start()].rstrip().endswith("฿")
+        ):
+            continue
+        end = match.end()
+        if not bare_dot and text[end:].strip() == ".":
+            end = len(text)
+        spans.append((match.start(), end, clock, bare_dot))
+
+    for match in _THAI_CLOCK_PATTERN.finditer(text):
+        if any(start < match.end() and match.start() < end for start, end, _, _ in spans):
+            continue
+        form = next(name for name in ("afternoon", "night", "dawn", "day") if match[name])
+        hour = _clock_number(match[form])
+        minute = _clock_number(match["minutes"]) if match["minutes"] else 30 if match["half"] else 0
+        if form == "afternoon" and 1 <= hour <= 5:
+            hour += 12
+        elif form == "night" and 1 <= hour <= 5:
+            hour += 18
+        elif form == "dawn" and 1 <= hour <= 5:
+            pass
+        elif form == "day" and match["period"] and match["period"].strip() == "เย็น":
+            hour = hour + 12 if 4 <= hour <= 6 else -1
+        elif not (form == "day" and 6 <= hour <= (11 if match["period"] else 12)):
+            hour = -1
+        clock = time(hour, minute) if hour >= 0 and 0 <= minute < 60 else None
+        spans.append((match.start(), match.end(), clock, False))
+
+    if not spans:
+        return None, text, False
+    cleaned = text
+    for start, end, _, _ in sorted(spans, reverse=True):
+        cleaned = f"{cleaned[:start]} {cleaned[end:]}"
+    if len(spans) != 1:
+        return None, cleaned, True
+    _, _, clock, bare_dot = spans[0]
+    if bare_dot and not re.search(_AMOUNT_PATTERN, cleaned):
+        clock = None
+    return clock, cleaned, True
 
 
 def _normalize(text: str) -> str:
@@ -561,10 +663,13 @@ def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCo
     if date_error is not None:
         return _unresolved_edit(date_error)
 
-    if invalid_reason := _invalid_amount_reason(without_date):
+    occurred_time, without_time, _ = _extract_time(without_date)
+    if _UNPARSED_CLOCK.search(without_time):
+        return _unresolved_edit("รูปแบบเวลาไม่ถูกต้อง")
+    if invalid_reason := _invalid_amount_reason(without_time):
         return _unresolved_edit(invalid_reason)
 
-    amount, without_amount, count = _extract_amount(without_date)
+    amount, without_amount, count = _extract_amount(without_time)
     if count > 1:
         return _unresolved_edit("พบจำนวนเงินมากกว่าหนึ่งค่า")
     if count == 1 and amount is None:
@@ -577,7 +682,7 @@ def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCo
     leftover = re.sub(r"\bบาท\b", " ", without_amount).strip()
     if leftover:
         return None
-    if count == 0 and not has_date:
+    if count == 0 and not has_date and occurred_time is None:
         return None
 
     if has_date:
@@ -592,6 +697,7 @@ def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCo
         CommandKind.EDIT_LATEST,
         amount if count == 1 else None,
         target_date,
+        occurred_time,
     )
 
 
@@ -634,6 +740,7 @@ def _parse_edit_command(text: str, now: datetime | date | None) -> ParsedCommand
         evidence.transaction_date,
         _has_explicit_date(remainder),
         evidence.inference_rule,
+        evidence.occurred_time,
     )
 
 
@@ -765,15 +872,27 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
         _local_date(now),
     )
 
-    if invalid_reason := _invalid_amount_reason(without_date):
+    occurred_time, without_time, has_clock = _extract_time(without_date)
+    if has_clock and len(original.splitlines()) > 1:
+        # A batch parses its lines separately. In the single-command fallback,
+        # only a date-only header may supply context to a clock-bearing line.
+        lines = [line for line in original.splitlines() if line.strip()]
+        if len(lines) > 1 and not (
+            len(lines) == 2 and _try_parse_date_header(lines[0], _local_date(now))[0]
+        ):
+            return _unresolved("กรุณาระบุเวลาและรายการในบรรทัดเดียวกัน")
+    if _UNPARSED_CLOCK.search(without_time):
+        return _unresolved("รูปแบบเวลาไม่ถูกต้อง")
+    _, display_without_time, _ = _extract_time(display_without_date)
+    if invalid_reason := _invalid_amount_reason(without_time):
         return _unresolved(invalid_reason)
 
-    amount, without_amount, count = _extract_amount(without_date)
+    amount, _, count = _extract_amount(without_time)
     _, intent_without_amount, _ = _extract_amount(
-        without_date,
+        without_time,
         for_analysis=True,
     )
-    _, display_without_amount, _ = _extract_amount(display_without_date)
+    _, display_without_amount, _ = _extract_amount(display_without_time)
     if count > 1:
         return _unresolved("พบจำนวนเงินมากกว่าหนึ่งค่า")
     if count == 1 and amount is None:
@@ -781,7 +900,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     if intent_rejection := _transaction_intent_rejection(intent_without_amount):
         return _unresolved(intent_rejection)
     command_text = (
-        intent_without_amount.strip() if count == 1 else without_date.strip()
+        intent_without_amount.strip() if count == 1 else without_time.strip()
     )
     command_text = re.sub(r"^บาท\s*", "", command_text)
     expense_word = _leading_command_word(command_text, _EXPENSE_WORDS)
@@ -798,9 +917,15 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     elif income:
         explicit_type = "income"
 
+    if has_clock and (
+        _CLOCK_CHATTER.search(without_time.strip())
+        or _CLOCK_CHATTER.search(command_text)
+    ):
+        return _unresolved("ข้อความนี้ไม่ชัดเจนว่าเป็นรายการที่เกิดขึ้นแล้ว")
+
     if count == 0:
         item_without_command = _strip_transaction_words(
-            display_without_date,
+            display_without_time,
             expense_word or income_word,
         )
         semantic = classify_item(item_without_command, explicit_type=explicit_type)
@@ -829,6 +954,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
                 transaction_date,
                 item_label or None,
                 rule,
+                occurred_time,
             )
         return _unresolved("ไม่รู้จักคำสั่ง", ambiguous=False)
     leading_word = expense_word or income_word
@@ -869,6 +995,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
             transaction_date,
             description or None,
             None,
+            occurred_time,
         )
 
     transaction_type: TransactionType = (
@@ -901,6 +1028,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
         transaction_date,
         description or "ไม่ระบุรายการ",
         inference_rule,
+        occurred_time,
     )
 
 
@@ -924,7 +1052,21 @@ def parse_followup(
     ):
         return _unresolved("ยังไม่มีข้อมูลธุรกรรมที่ใช้เติมรายการ")
     if isinstance(evidence, UnresolvedCommand):
-        return evidence
+        # A clock alone is not a transaction, but can fill an existing draft.
+        # Reuse only the independently parsed fields, never concatenate text.
+        normalized = _normalize(text)
+        evidence_date, remainder, date_error = _extract_date(normalized, _local_date(now))
+        clock, leftover, _ = _extract_time(remainder)
+        if (
+            type(evidence) is not UnresolvedCommand
+            or date_error is not None
+            or clock is None
+            or leftover.strip()
+            or len(text.splitlines()) > 1
+        ):
+            return evidence
+        assert evidence_date is not None
+        evidence = IncompleteCommand(None, None, None, evidence_date, None, None, clock)
 
     if isinstance(evidence, TransactionCommand):
         evidence_type: TransactionType = evidence.kind.value
@@ -944,6 +1086,13 @@ def parse_followup(
         evidence_date = evidence.transaction_date
 
     if _has_explicit_date(text) and evidence_date != draft.transaction_date:
+        return _unresolved(FOLLOWUP_CONFLICT_REASON)
+    evidence_time = evidence.occurred_time
+    if (
+        draft.occurred_time is not None
+        and evidence_time is not None
+        and draft.occurred_time != evidence_time
+    ):
         return _unresolved(FOLLOWUP_CONFLICT_REASON)
     if (
         draft.transaction_type is not None
@@ -971,10 +1120,12 @@ def parse_followup(
     transaction_type = draft.transaction_type or evidence_type
     amount = draft.amount or evidence_amount
     description = draft.description or evidence_description
+    occurred_time = draft.occurred_time or evidence_time
     changed = (
         transaction_type != draft.transaction_type
         or amount != draft.amount
         or description != draft.description
+        or occurred_time != draft.occurred_time
     )
     if not changed:
         return _unresolved("ยังไม่มีข้อมูลใหม่ที่ใช้เติมรายการ")
@@ -997,6 +1148,7 @@ def parse_followup(
             draft.transaction_date,
             description,
             inference_rule,
+            occurred_time,
         )
 
     kind = (
@@ -1009,6 +1161,7 @@ def parse_followup(
         draft.transaction_date,
         description or "ไม่ระบุรายการ",
         inference_rule or "followup.explicit_direction",
+        occurred_time,
     )
 
 
@@ -1033,7 +1186,7 @@ def _try_parse_date_header(text: str, today: date) -> tuple[bool, date | None, s
         return False, None, None
     parsed_date, without_date, date_error = _extract_date(normalized, today)
     if date_error is not None:
-        remainder = re.sub(r"\b(?:วันนี้|เมื่อวาน)\b", " ", normalized)
+        remainder = re.sub("|".join(_RELATIVE_DATES), " ", normalized)
         remainder = re.sub(_WRITTEN_DATE_PATTERN, " ", remainder).strip()
         if not remainder:
             return True, None, date_error
@@ -1050,6 +1203,7 @@ def _line_batch_evidence(text: str, today: date) -> tuple[bool, bool]:
     normalized = _expand_numeric_item_aliases(_normalize(text))
     _, without_date, date_error = _extract_date(normalized, today)
     target = normalized if date_error is not None else without_date
+    _, target, _ = _extract_time(target)
 
     invalid_reason = _invalid_amount_reason(target)
     _, without_amount, count = _extract_amount(target)
@@ -1131,14 +1285,7 @@ def parse_batch(
                 return BatchError(line_num, line_text, "ชื่อรายการยาวเกิน 500 ตัวอักษร")
             if is_header:
                 assert header_date is not None
-                parsed = TransactionCommand(
-                    parsed.kind,
-                    parsed.amount,
-                    parsed.category,
-                    header_date,
-                    parsed.description,
-                    parsed.inference_rule,
-                )
+                parsed = replace(parsed, transaction_date=header_date)
             items.append(parsed)
             continue
 
