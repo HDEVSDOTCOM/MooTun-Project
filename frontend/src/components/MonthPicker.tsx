@@ -12,10 +12,11 @@ function Arrow({ direction }: { direction: "left" | "right" }) {
 const order = ({ yearCe, month }: YearMonth) => yearCe * 12 + month;
 
 // Nothing is recorded ahead of today, so the picker stops at the current Bangkok month.
-export function MonthPicker({ value, onChange, latest = bangkokMonth() }: {
+export function MonthPicker({ value, onChange, latest = bangkokMonth(), label }: {
   value: YearMonth;
   onChange: (next: YearMonth) => void;
   latest?: YearMonth;
+  label?: string;
 }) {
   const previous = shiftMonth(value, -1);
   const shifted = shiftMonth(value, 1);
@@ -24,12 +25,12 @@ export function MonthPicker({ value, onChange, latest = bangkokMonth() }: {
   return (
     <div className="flex items-center justify-between">
       <button type="button" className={button} disabled={!previous} onClick={() => previous && onChange(previous)}
-        aria-label="เดือนก่อนหน้า">
+        aria-label={label ? `${label}: เดือนก่อนหน้า` : "เดือนก่อนหน้า"}>
         <Arrow direction="left" />
       </button>
       <span className="text-lg font-medium" aria-live="polite">{monthLabel(value.month, value.yearCe + 543)}</span>
       <button type="button" className={button} disabled={!next} onClick={() => next && onChange(next)}
-        aria-label="เดือนถัดไป">
+        aria-label={label ? `${label}: เดือนถัดไป` : "เดือนถัดไป"}>
         <Arrow direction="right" />
       </button>
     </div>

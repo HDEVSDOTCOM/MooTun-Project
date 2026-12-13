@@ -53,6 +53,11 @@ vi.mock("../session", () => ({
     if (path && /^\/api\/me\/(categories|transactions\/[0-9]+)$/.test(path)) {
       return { data: null, error: null, loading: true, retry: () => {} };
     }
+    if (path?.startsWith("/api/me/transactions?") && state.resource.data) {
+      const params = new URLSearchParams(path.split("?")[1]);
+      const [year_ce, month] = params.get("month")!.split("-").map(Number);
+      return { ...state.resource, data: { year_ce, year_be: year_ce + 543, month, type: params.get("type"), ...(state.resource.data as object) } };
+    }
     return state.resource;
   },
 }));

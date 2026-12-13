@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
 import { useDataVersion } from "../add_sheet";
+import { parseCalendarLink } from "../calendar";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
@@ -75,10 +76,22 @@ export function Transactions() {
     // Otherwise reopen a sheet the app was hidden on (the session unmounts every screen then).
     return edit && EDIT_ID.test(edit) ? { id: Number(edit), fromChat: true } : rememberedEdit();
   });
-  const [month, setMonth] = useState<YearMonth>(() =>
-    summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth(),
-  );
-  const [filter, setFilter] = useState<Filter>("all");
+  const requestedDate = params.getAll("date").length === 1 ? params.get("date") : null;
+  const linkedMonth = parseCalendarLink(requestedDate);
+  const targetDay = linkedMonth ? requestedDate : null;
+  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
+  const [pickedMonth, setMonth] = useState<YearMonth | null>(null);
+  const month = linkedMonth ?? pickedMonth ?? latest;
+  const [pickedFilter, setFilter] = useState<Filter>("all");
+  const filter = targetDay ? "all" : pickedFilter;
+  const clearDate = () => {
+    if (!targetDay) return;
+    const next = new URLSearchParams(params);
+    next.delete("date");
+    setParams(next, { replace: true });
+  };
+  const targetGroup = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef<string | null>(null);
   // Bumped after an edit or delete so the month totals load again.
   const [revision, setRevision] = useState(0);
   const type = filter === "all" ? "" : `&type=${filter}`;
@@ -86,6 +99,21 @@ export function Transactions() {
     `/api/me/transactions?month=${monthParam(month.yearCe, month.month)}${type}`,
     useDataVersion(),
   );
+
+  const visible = data?.year_ce === month.yearCe && data.month === month.month &&
+    data.type === (filter === "all" ? null : filter) ? data : null;
+  const groups = visible ? groupByDay(visible.items) : [];
+  const hasTarget = targetDay !== null && groups.some(([day]) => day === targetDay);
+  useEffect(() => {
+    if (!targetDay) scrolledTo.current = null;
+    if (!targetDay || !hasTarget || scrolledTo.current === targetDay) return;
+    const group = targetGroup.current;
+    if (!group) return;
+    scrolledTo.current = targetDay;
+    group.focus({ preventScroll: true });
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    group.scrollIntoView?.({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [targetDay, hasTarget]);
 
   const handleChanged = () => {
     retry();
@@ -95,17 +123,18 @@ export function Transactions() {
 
   return (
     <div className="space-y-5">
-      <MonthPicker value={month} onChange={setMonth} />
+      <MonthPicker value={month} latest={latest} onChange={(next) => { setMonth(next); clearDate(); }} />
       <MonthTotals key={`${monthParam(month.yearCe, month.month)}-${revision}`} month={monthParam(month.yearCe, month.month)} />
-      <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} />
+      <Segmented label="ประเภทรายการ" value={filter}
+        onChange={(next) => { setMonth(month); setFilter(next); clearDate(); }} options={FILTERS} />
 
-      {loading && (
+      {(loading || (data && !visible)) && (
         <Card>
           <div className="space-y-3"><Skeleton className="h-5 w-24" /><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
         </Card>
       )}
       {error && <InlineError onRetry={retry} />}
-      {data && data.items.length === 0 && (
+      {visible && visible.items.length === 0 && (
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
@@ -113,14 +142,21 @@ export function Transactions() {
           />
         </Card>
       )}
-      {data && data.items.length > 0 && (
+      {visible && targetDay && !hasTarget && (
+        <p className="text-sm text-muted">{visible.truncated
+          ? "ไม่พบรายการของวันที่เลือกในรายการล่าสุดที่แสดง"
+          : "ไม่พบรายการของวันที่เลือก"}</p>
+      )}
+      {visible && groups.length > 0 && (
         <Card>
           {/* One card for the month; each day is a group, so the list reads as one ledger. */}
           <div className="-mb-3 space-y-5">
-            {groupByDay(data.items).map(([day, items]) => {
+            {groups.map(([day, items]) => {
               const totals = dayTotals(items);
               return (
-              <div key={day}>
+              <div key={day} id={`transactions-${day}`} data-day={day}
+                ref={day === targetDay ? targetGroup : undefined} tabIndex={day === targetDay ? -1 : undefined}
+                className={`scroll-mt-4 ${day === targetDay ? "rounded-lg bg-brand-soft ring-2 ring-brand-soft" : ""}`}>
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
                   <p className="flex gap-3 text-sm tabular-nums">
@@ -148,9 +184,9 @@ export function Transactions() {
           </div>
         </Card>
       )}
-      {data?.truncated && (
+      {visible?.truncated && (
         <p className="text-center text-sm text-muted">
-          แสดง {data.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
+          แสดง {visible.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
         </p>
       )}
       {editing && (
@@ -160,7 +196,11 @@ export function Transactions() {
           onChanged={handleChanged}
           onClose={() => {
             setEditing(null);
-            if (params.has("edit")) setParams({}, { replace: true });
+            if (params.has("edit")) {
+              const next = new URLSearchParams(params);
+              next.delete("edit");
+              setParams(next, { replace: true });
+            }
           }}
         />
       )}

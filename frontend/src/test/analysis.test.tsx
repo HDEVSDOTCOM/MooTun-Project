@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({ paths: [] as string[], empty: false }));
 
 vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas data-testid="bar" /> }));
 vi.mock("../session", () => ({
+  useDaily: () => ({ data: null, error: null, loading: false, retry: () => {} }),
   useSession: () => ({ summary: { year_ce: 2026, year_be: 2569, month: 2 } }),
   useMe: (path: string) => {
     state.paths.push(path);

@@ -3,10 +3,12 @@ import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
 import { barData, barTooltip, chartColors } from "../charts";
+import { CumulativeChart } from "../components/CumulativeChart";
+import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
-import { useMe, useSession } from "../session";
+import { useDaily, useMe, useSession } from "../session";
 import { useDataVersion } from "../add_sheet";
 import { transactionColors, useResolvedTheme } from "../theme";
 
@@ -19,8 +21,34 @@ export function Analysis() {
   const categoriesFirst = params.get("section") === "categories";
   return (
     <div className="space-y-6">
-      {categoriesFirst ? <><CategoryBreakdown /><MonthlyHistory /></> : <><MonthlyHistory /><CategoryBreakdown /></>}
+      {categoriesFirst && <CategoryBreakdown />}
+      <DailySpending />
+      <MonthlyHistory />
+      {!categoriesFirst && <CategoryBreakdown />}
     </div>
+  );
+}
+
+function DailySpending() {
+  const { summary } = useSession();
+  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
+  const [selectedMonth, setSelectedMonth] = useState<YearMonth | null>(null);
+  const month = selectedMonth ?? latest;
+  const monthKey = monthParam(month.yearCe, month.month);
+  const { data, loading, error, retry } = useDaily(monthKey);
+  const current = data?.month === monthKey ? data : null;
+
+  return (
+    <>
+      <Card className="spending-calendar-card">
+        <CardTitle>ปฏิทินรายจ่าย</CardTitle>
+        <MonthPicker value={month} onChange={setSelectedMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
+        {(loading || (data && !current)) && <Skeleton className="mt-4 h-64" />}
+        {error && <div className="mt-4"><InlineError onRetry={retry} /></div>}
+        {current && <MonthCalendar key={monthKey} data={current} month={month} />}
+      </Card>
+      {current && <CumulativeChart data={current} />}
+    </>
   );
 }
 

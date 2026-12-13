@@ -221,6 +221,22 @@ textarea {
   animation-delay: calc(var(--i, 0) * 50ms);
 }
 
+@media (max-width: 360px) {
+  .spending-calendar-card { padding-inline: 0.75rem; }
+}
+
+/* Relative spending intensity; mixing against each theme's own surface keeps text legible. */
+.spending-day {
+  --spending-strength: 0%;
+  background-color: color-mix(in srgb, var(--color-expense) var(--spending-strength), var(--color-card));
+}
+.spending-day[data-level="1"] { --spending-strength: 11%; }
+.spending-day[data-level="2"] { --spending-strength: 22%; }
+.spending-day[data-level="3"] { --spending-strength: 33%; }
+.spending-day[data-level="4"] { --spending-strength: 44%; }
+.spending-day[aria-current="date"] { border-color: var(--color-expense-ink); }
+.spending-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-expense-ink); }
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

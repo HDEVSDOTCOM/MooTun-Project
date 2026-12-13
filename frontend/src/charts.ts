@@ -4,13 +4,16 @@ import {
   CategoryScale,
   Chart,
   LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
   Tooltip,
 } from "chart.js";
 import type { MonthlySeries } from "./api";
 import { baht, monthLabel } from "./money";
 
 // Register only what the Analysis tab draws, keeping the lazy chunk small.
-Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
+Chart.register(BarController, BarElement, LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip);
 Chart.defaults.font.family = '"IBM Plex Sans Thai", system-ui, sans-serif';
 Chart.defaults.font.size = 12;
 

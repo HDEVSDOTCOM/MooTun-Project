@@ -13,7 +13,7 @@ vi.mock("../liff", () => ({
   tripFundUrl: () => null,
   canSendToChat: () => false,
 }));
-vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas /> }));
+vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas />, Line: () => <canvas /> }));
 
 const summary = "/api/me/summary";
 const month = "/api/me/analytics/categories?month=2026-12";
@@ -23,7 +23,7 @@ const newEntry = { id: 101, transaction_type: "expense", amount_baht: "80.00", c
   description: "รายการที่เพิ่งบันทึก", occurred_on: "2026-12-13", created_at: "2026-12-13T14:32:00+07:00" };
 const tabs = [
   { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/transactions/recent", "/api/me/insights"] },
-  { tab: "analysis", label: "วิเคราะห์", reads: ["/api/me/analytics/monthly?months=6", category] },
+  { tab: "analysis", label: "วิเคราะห์", reads: ["/api/me/analytics/daily?month=2026-12", "/api/me/analytics/monthly?months=6", category] },
   { tab: "transactions", label: "รายการ", reads: [list, category, `${month}&type=income`] },
   { tab: "savings", label: "การออม", reads: ["/api/me/savings"] },
   { tab: "settings", label: "ตั้งค่า", reads: [] },
