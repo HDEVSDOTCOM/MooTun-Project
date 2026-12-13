@@ -18,6 +18,7 @@ import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, I
 import { canSendToChat, openExternalUrl, sendChatMessage } from "../liff";
 import { useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { transactionColors } from "../theme";
 
 const MAX_FEEDBACK_COMMENT = 1000;
 // Mirrors the bot's limit for "แจ้งปัญหา <ข้อความ>" (1–1000 characters, rejected, never cut).
@@ -26,13 +27,13 @@ const PROBLEM_REPORT_COMMAND = "แจ้งปัญหา";
 const RATINGS = [1, 2, 3, 4, 5] as const;
 
 // Mirrors the chat commands in PRODUCT_SPEC.md; common actions also work directly in the Mini App.
-const COMMANDS: [string, string][] = [
-  ["ข้าว 50", "จดรายจ่าย (ไม่ต้องพิมพ์ “จ่าย” ถ้าชัดเจน)"],
-  ["เงินเดือน 20000", "จดรายรับ"],
-  ["เมื่อวานจ่าย 40 เดินทาง", "จดย้อนหลัง"],
-  ["กะเพรา 50 ↵ ชาไทย 45", "จดหลายรายการพร้อมกัน (แยกบรรทัดละรายการ)"],
+const COMMANDS: [command: string, meaning: string, kind?: keyof typeof transactionColors][] = [
+  ["ข้าว 50", "จดรายจ่าย (ไม่ต้องพิมพ์ “จ่าย” ถ้าชัดเจน)", "expense"],
+  ["เงินเดือน 20000", "จดรายรับ", "income"],
+  ["เมื่อวานจ่าย 40 เดินทาง", "จดย้อนหลัง", "expense"],
+  ["กะเพรา 50 ↵ ชาไทย 45", "จดหลายรายการพร้อมกัน (แยกบรรทัดละรายการ)", "expense"],
   ["แก้ 60 / แก้ เมื่อวาน", "แก้เฉพาะยอดเงินหรือวันที่ของรายการล่าสุด"],
-  ["แก้ ข้าว 60", "แก้รายการล่าสุดแบบเต็ม"],
+  ["แก้ ข้าว 60", "แก้รายการล่าสุดแบบเต็ม", "expense"],
   ["ลบรายการล่าสุด", "ลบรายการล่าสุด (ต้องยืนยัน)"],
   ["เลิกทำ", "กู้คืนรายการที่เพิ่งลบ"],
   ["ตั้งเป้า 1500 ซื้อหนังสือ", "ตั้งเป้าหมายการออม"],
@@ -59,10 +60,10 @@ export function Settings() {
           แตะรายการในแท็บ “รายการ” เพื่อเพิ่ม แก้ไขหรือลบได้ทันที ตั้งเป้าออมเงิน ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมดได้ใน Mini App หรือพิมพ์คำสั่งในแชตกับน้องหมูตุ๋น
         </p>
         <ul className="divide-y divide-dashed divide-line">
-          {COMMANDS.map(([command, meaning]) => (
+          {COMMANDS.map(([command, meaning, kind]) => (
             <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
               {/* font-sans: monospace fonts have no Thai glyphs, so Thai fell back to a mismatched face. */}
-              <code className="rounded-md bg-track px-2 py-0.5 font-sans text-sm text-ink">{command}</code>
+              <code className={`rounded-md bg-track px-2 py-0.5 font-sans text-sm ${kind ? transactionColors[kind].text : "text-ink"}`}>{command}</code>
               <span className="text-sm text-muted">{meaning}</span>
             </li>
           ))}

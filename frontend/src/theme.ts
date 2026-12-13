@@ -3,6 +3,11 @@ import { useSyncExternalStore } from "react";
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = Exclude<ThemePreference, "system">;
 
+export const transactionColors = {
+  expense: { text: "text-expense-ink", fill: "bg-expense", soft: "bg-expense-soft" },
+  income: { text: "text-income-ink", fill: "bg-income", soft: "bg-income-soft" },
+};
+
 const STORAGE_KEY = "mootun:theme";
 const COLOR_SCHEME = "(prefers-color-scheme: dark)";
 let preference: ThemePreference = "system";

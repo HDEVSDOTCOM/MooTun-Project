@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { transactionColors } from "../theme";
 
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.98] disabled:opacity-60";
@@ -11,6 +12,11 @@ export const inputBase =
   "min-h-11 w-full rounded-[10px] border border-control-line bg-inset px-3 text-base text-ink disabled:opacity-60";
 export const notice = "rounded-xl px-3 py-2 text-sm";
 export const noticeGood = `${notice} bg-income-soft font-medium text-income-ink`;
+
+export const transactionOptions = [
+  { value: "expense", label: "รายจ่าย", tone: "expense" },
+  { value: "income", label: "รายรับ", tone: "income" },
+] as const;
 
 export function Card({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
@@ -36,27 +42,32 @@ export function CardTitle({ children, action }: { children: ReactNode; action?: 
 export function Segmented<T extends string>({ label, value, options, onChange, className = "" }: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string; tone?: keyof typeof transactionColors }[];
   onChange: (value: T) => void;
   className?: string;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className={`flex min-w-0 rounded-full bg-track p-1 ${className}`}>
-      {options.map((option) => (
+      {options.map((option) => {
+        const selected = value === option.value;
+        const tone = option.tone ? transactionColors[option.tone] : null;
+        const colors = tone
+          ? `${tone.text}${selected ? ` ${tone.soft} border border-current` : ""}`
+          : selected ? "bg-ink text-card" : "text-ink-2";
         // Labels stay whole on one line: body's overflow-wrap would otherwise split a Thai word.
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold transition-colors duration-150 ${
-            value === option.value ? "bg-ink text-card" : "text-ink-2"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(option.value)}
+            className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold transition-colors duration-150 ${colors}`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -1,14 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { TransactionItem } from "../api";
 import { calendarDate } from "../money";
-import { inputBase, Segmented } from "./ui";
+import { transactionColors } from "../theme";
+import { inputBase, Segmented, transactionOptions } from "./ui";
 
 export type Kind = TransactionItem["transaction_type"];
-
-export const KINDS: { value: Kind; label: string }[] = [
-  { value: "expense", label: "รายจ่าย" },
-  { value: "income", label: "รายรับ" },
-];
 
 export const FALLBACK_FIELD_HINT = "ข้อมูลในช่องนี้ไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";
 export const CONFLICT_HINT = "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง";
@@ -155,7 +151,7 @@ export function TransactionFormFields({
   onDateChange,
 }: FieldsProps) {
   const ids = { amount: useId(), category: useId(), description: useId(), date: useId() };
-  const income = kind === "income";
+  const amountColor = transactionColors[kind].text;
   const input = inputBase;
   const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
   const messageFor = (name: string) => (fieldError?.field === name ? fieldError.message : null);
@@ -164,17 +160,17 @@ export function TransactionFormFields({
 
   return (
     <>
-      <Segmented label="ประเภท" value={kind} onChange={onKindChange} options={KINDS} />
+      <Segmented label="ประเภท" value={kind} onChange={onKindChange} options={transactionOptions} />
       <FieldHint message={messageFor("transaction_type")} />
 
       <div>
-        <label htmlFor={ids.amount} className="text-sm text-muted">จำนวนเงิน</label>
+        <label htmlFor={ids.amount} className={`text-sm ${amountColor}`}>จำนวนเงิน</label>
         <div
           className={`mt-1 flex items-baseline gap-2 border-b-2 pb-1 transition-colors duration-150 ${
             fieldError?.field === "amount_baht" ? "border-negative" : "border-line focus-within:border-brand"
           }`}
         >
-          <span aria-hidden="true" className="text-2xl text-muted">฿</span>
+          <span aria-hidden="true" className={`text-2xl ${amountColor}`}>฿</span>
           <input
             id={ids.amount}
             inputMode="decimal"
@@ -184,9 +180,7 @@ export function TransactionFormFields({
             value={amount}
             onChange={(event) => onAmountChange(event.target.value)}
             aria-invalid={fieldError?.field === "amount_baht"}
-            className={`min-h-12 w-full bg-transparent text-4xl font-medium tabular-nums outline-none ${
-              income ? "text-income-ink" : "text-ink"
-            }`}
+            className={`min-h-12 w-full bg-transparent text-4xl font-medium tabular-nums outline-none ${amountColor}`}
           />
         </div>
         <FieldHint message={messageFor("amount_baht")} />

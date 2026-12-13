@@ -99,6 +99,7 @@ describe("Transactions", () => {
     };
     renderAt(<Transactions />);
     expect(screen.getByText("รายจ่าย", { selector: "dt" }).classList.contains("text-expense-ink")).toBe(true);
+    expect(screen.getByText("รายรับ", { selector: "dt" }).classList.contains("text-income-ink")).toBe(true);
     expect(screen.getByText("฿1,910.00").classList.contains("text-expense-ink")).toBe(true);
     expect(screen.getByText("฿20,000.00").classList.contains("text-income-ink")).toBe(true);
     const dayExpense = screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿110.00");

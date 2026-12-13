@@ -4,10 +4,10 @@ import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
 import { barData, barTooltip, chartColors } from "../charts";
 import { MonthPicker } from "../components/MonthPicker";
-import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
+import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
-import { useResolvedTheme } from "../theme";
+import { transactionColors, useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
 type Kind = "expense" | "income";
@@ -82,30 +82,33 @@ function MonthlyHistory() {
                     tooltip: {
                       backgroundColor: colors.card, titleColor: colors.ink, bodyColor: colors.ink,
                       borderColor: colors.line, borderWidth: 1,
-                      callbacks: { label: (context) => barTooltip(data, context.datasetIndex, context.dataIndex) },
+                      callbacks: {
+                        label: (context) => barTooltip(data, context.datasetIndex, context.dataIndex),
+                        labelTextColor: (context) => context.datasetIndex === 0 ? colors.expenseInk : colors.incomeInk,
+                      },
                     },
                   },
                 }}
               />
             </div>
-            <div className="mt-3 flex gap-5 text-sm text-ink-2">
-              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-expense" />รายจ่าย</span>
-              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-income" />รายรับ</span>
+            <div className="mt-3 flex gap-5 text-sm">
+              <span className="flex items-center gap-2 text-expense-ink"><i className="size-2.5 rounded-full bg-expense" />รายจ่าย</span>
+              <span className="flex items-center gap-2 text-income-ink"><i className="size-2.5 rounded-full bg-income" />รายรับ</span>
             </div>
             {averages && (
               // Label and amount on one row each, so a five-digit average never splits at 320px.
               <div className="mt-4 border-t border-dashed border-line pt-3">
-              <dl>
-                <div className="flex items-baseline justify-between gap-3 py-1">
-                  <dt className="text-sm text-muted">รายจ่ายเฉลี่ย/เดือน</dt>
-                  <dd className="text-lg font-medium tabular-nums">{baht(averages.expense)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-1">
-                  <dt className="text-sm text-muted">รายรับเฉลี่ย/เดือน</dt>
-                  <dd className="text-lg font-medium tabular-nums text-income-ink">{baht(averages.income)}</dd>
-                </div>
-              </dl>
-              <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
+                <dl>
+                  <div className="flex items-baseline justify-between gap-3 py-1 text-expense-ink">
+                    <dt className="text-sm">รายจ่ายเฉลี่ย/เดือน</dt>
+                    <dd className="text-lg font-medium whitespace-nowrap tabular-nums">{baht(averages.expense)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-1 text-income-ink">
+                    <dt className="text-sm">รายรับเฉลี่ย/เดือน</dt>
+                    <dd className="text-lg font-medium whitespace-nowrap tabular-nums">{baht(averages.income)}</dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
               </div>
             )}
             {/* A ledger list, not a four-column table: exact amounts stay whole even at 320px. */}
@@ -124,9 +127,9 @@ function MonthlyHistory() {
                         <span className="sr-only">คงเหลือ </span>{baht(balance)}
                       </span>
                     </div>
-                    <p className="flex flex-wrap gap-x-3 text-sm text-muted">
-                      <span className="whitespace-nowrap">จ่าย <span>{baht(row.expense_baht)}</span></span>
-                      <span className="whitespace-nowrap">รับ <span className="text-income-ink">{baht(row.income_baht)}</span></span>
+                    <p className="flex flex-wrap gap-x-3 text-sm">
+                      <span className="whitespace-nowrap text-expense-ink">จ่าย <span>{baht(row.expense_baht)}</span></span>
+                      <span className="whitespace-nowrap text-income-ink">รับ <span>{baht(row.income_baht)}</span></span>
                     </p>
                   </li>
                 );
@@ -145,39 +148,40 @@ function CategoryBreakdown() {
     summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth(),
   );
   const [kind, setKind] = useState<Kind>("expense");
-  const { data, error, loading, retry } = useMe<CategoryTotals>(
+  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
   );
+  // The previous response can still exist during the render that switches filters.
+  const data = totals?.type === kind ? totals : null;
+  const colors = transactionColors[kind];
   return (
     <Card>
-      <CardTitle>{kind === "expense" ? "รายจ่ายตามหมวด" : "รายรับตามหมวด"}</CardTitle>
+      <CardTitle><span className={colors.text}>{kind === "expense" ? "รายจ่ายตามหมวด" : "รายรับตามหมวด"}</span></CardTitle>
       <div className="space-y-4">
-        <Segmented label="ประเภท" value={kind} onChange={setKind}
-          options={[{ value: "expense", label: "รายจ่าย" }, { value: "income", label: "รายรับ" }]} />
+        <Segmented label="ประเภท" value={kind} onChange={setKind} options={transactionOptions} />
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <div className="mt-5">
-        {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
+        {(loading || (totals && !data)) && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (
           <>
-            <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3">
-              <span className="text-sm text-muted">รวม</span>
+            <div className={`flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3 ${colors.text}`}>
+              <span className="text-sm">รวม</span>
               <span className="text-2xl font-medium tabular-nums">{baht(data.total_baht)}</span>
             </div>
-            {/* A ranked list, not a second chart: only the biggest category carries the accent. */}
             <ul className="mt-4 space-y-4">
-              {data.items.map((item, index) => (
+              {data.items.map((item) => (
                 <li key={item.category}>
                   <div className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1 truncate">{item.category}</span>
-                    <span className="text-sm text-muted tabular-nums">{item.share_percent}%</span>
-                    <span className="w-28 text-right tabular-nums">{baht(item.amount_baht)}</span>
+                    <span className="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums">{item.share_percent}%</span>
+                    <span className={`min-w-28 shrink-0 text-right whitespace-nowrap tabular-nums ${colors.text}`}>{baht(item.amount_baht)}</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
+                  <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
                     <div
-                      className={`h-full rounded-full ${index === 0 ? (kind === "income" ? "bg-income" : "bg-brand") : "bg-bar"}`}
+                      className={`h-full rounded-full ${colors.fill}`}
                       style={{ width: percentWidth(item.share_percent) }}
                     />
                   </div>

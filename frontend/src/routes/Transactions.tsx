@@ -5,17 +5,16 @@ import { AddSheet } from "../components/AddSheet";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { Card, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
+import { Card, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
 
 type Filter = "all" | "expense" | "income";
 
-const FILTERS: { value: Filter; label: string }[] = [
+const FILTERS = [
   { value: "all", label: "ทั้งหมด" },
-  { value: "expense", label: "รายจ่าย" },
-  { value: "income", label: "รายรับ" },
-];
+  ...transactionOptions,
+] as const;
 
 // Items arrive newest first; keep that order while grouping by calendar day.
 export function groupByDay(items: TransactionItem[]): [string, TransactionItem[]][] {
@@ -52,7 +51,7 @@ function MonthTotals({ month }: { month: string }) {
         <dd className="font-medium tabular-nums text-expense-ink">{baht(expense.data.total_baht)}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-line py-1">
-        <dt className="text-sm text-muted">รายรับ</dt>
+        <dt className="text-sm text-income-ink">รายรับ</dt>
         <dd className="font-medium tabular-nums text-income-ink">{baht(income.data.total_baht)}</dd>
       </div>
     </dl>

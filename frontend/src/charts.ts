@@ -19,8 +19,9 @@ export function chartColors() {
   const styles = getComputedStyle(document.documentElement);
   const token = (name: string) => styles.getPropertyValue(`--color-${name}`).trim();
   return {
-    income: token("income"), expense: token("expense"), line: token("line"),
-    ink: token("ink"), muted: token("muted"), card: token("card"),
+    income: token("income"), expense: token("expense"),
+    incomeInk: token("income-ink"), expenseInk: token("expense-ink"),
+    line: token("line"), ink: token("ink"), muted: token("muted"), card: token("card"),
   };
 }
 

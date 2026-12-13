@@ -60,6 +60,7 @@ const textPairs = [
   ...["canvas", "card", "inset"].flatMap((surface) => ["ink", "ink-2", "muted", "brand"].map((ink) => [ink, surface])),
   ["on-brand", "brand"], ["card", "ink"], ["ink-2", "track"], ["ink", "brand-soft"], ["brand", "brand-soft"],
   ["expense-ink", "expense-soft"], ["on-expense", "expense-ink"], ["income-ink", "income-soft"],
+  ["expense-ink", "track"], ["income-ink", "track"],
   ...["card", "hero-tile"].flatMap((surface) => [["income-ink", surface], ["expense-ink", surface]]),
   ["on-hero-tile", "hero-tile"],
   ...["summary", "analysis", "savings"].map((tab) => [`on-hero-${tab}`, `hero-${tab}`]),
@@ -72,6 +73,7 @@ const categoryColors = [
 const graphicPairs = [
   ["control-line", "inset"], ["control-line", "card"], ["brand", "canvas"], ["brand", "card"],
   ["expense-ink", "expense-soft"], ["income", "card"], ["expense", "card"],
+  ["income", "track"], ["expense", "track"],
   ...categoryColors.flatMap((name) => [[name, `${name}-soft`], [name, "track"]]),
 ];
 

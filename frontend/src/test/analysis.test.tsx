@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render as renderDom, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderDom, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,13 @@ const TOTALS: CategoryTotals = {
     { category: "<i>ของใช้</i>", amount_baht: "3.00", amount_satang: 300, transaction_count: 1, share_percent: "50.00" },
   ],
 };
+const INCOME_TOTALS: CategoryTotals = {
+  type: "income",
+  total_baht: "400.00",
+  total_satang: 40000,
+  as_of: "x",
+  items: [{ category: "เงินเดือน", amount_baht: "400.00", amount_satang: 40000, transaction_count: 1, share_percent: "100.00" }],
+};
 
 const state = vi.hoisted(() => ({ paths: [] as string[], empty: false }));
 
@@ -34,7 +41,8 @@ vi.mock("../session", () => ({
     const series = state.empty
       ? { ...SERIES, items: SERIES.items.map((row) => ({ ...row, income_satang: 0, expense_satang: 0 })) }
       : SERIES;
-    return { data: path.includes("monthly") ? series : TOTALS, error: null, loading: false, retry: () => {} };
+    const data = path.includes("monthly") ? series : path.endsWith("type=income") ? INCOME_TOTALS : TOTALS;
+    return { data, error: null, loading: false, retry: () => {} };
   },
 }));
 
@@ -90,13 +98,37 @@ describe("Analysis", () => {
     expect(state.paths.at(-1)).toBe("/api/me/analytics/categories?month=2026-01&type=income");
   });
 
-  it("shows exact values in the monthly list and legend, with text-only categories", () => {
+  it("shows exact monthly values and averages in their transaction colors, including zero", () => {
     render(<Analysis />);
     expect(screen.getByTestId("bar")).toBeTruthy();
-    expect(screen.getByText("฿12.34")).toBeTruthy();
-    expect(screen.getByText("฿0.01")).toBeTruthy();
+    const history = within(screen.getByRole("list", { name: "รายรับ รายจ่าย และคงเหลือรายเดือน" }));
+    for (const amount of ["฿12.34", "฿0.01"]) {
+      expect(history.getByText(amount, { selector: "span span" }).closest(".text-expense-ink")).not.toBeNull();
+    }
+    expect(history.getByText("฿500.00").closest(".text-income-ink")).not.toBeNull();
+    expect(history.getAllByText("฿0.00").some((node) => node.closest(".text-expense-ink"))).toBe(true);
+    for (const [label, amount, className] of [
+      ["รายจ่ายเฉลี่ย/เดือน", "฿6.18", "text-expense-ink"],
+      ["รายรับเฉลี่ย/เดือน", "฿250.00", "text-income-ink"],
+    ]) {
+      expect(screen.getByText(label).closest(`.${className}`)).not.toBeNull();
+      expect(screen.getByText(amount, { selector: "dd" }).closest(`.${className}`)).not.toBeNull();
+    }
+  });
+
+  it("uses the selected direction for the category total, amounts and bars", () => {
+    render(<Analysis />);
     expect(screen.getByText("<i>ของใช้</i>")).toBeTruthy();
-    expect(screen.getByText("฿6.00")).toBeTruthy();
+    expect(screen.getByText("฿6.00").closest(".text-expense-ink")).not.toBeNull();
+    for (const amount of screen.getAllByText("฿3.00")) {
+      expect(amount.classList.contains("text-expense-ink")).toBe(true);
+      expect(amount.closest("li")?.querySelector(".bg-expense")).not.toBeNull();
+    }
+    fireEvent.click(screen.getByRole("radio", { name: "รายรับ" }));
+    const [total, category] = screen.getAllByText("฿400.00");
+    expect(total.closest(".text-income-ink")).not.toBeNull();
+    expect(category.classList.contains("text-income-ink")).toBe(true);
+    expect(category.closest("li")?.querySelector(".bg-income")).not.toBeNull();
   });
 
   it("lists categories with their share instead of drawing a second chart", () => {

@@ -68,11 +68,11 @@ function Totals({ data }: { data: SummaryData }) {
       <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
       <div className="grid grid-cols-2 gap-2">
         <InsetTile>
-          <p className="text-sm font-semibold">รายจ่าย</p>
+          <p className="text-sm font-semibold text-expense-ink">รายจ่าย</p>
           <Amount kind="expense" value={data.expense_baht} fit="1.25rem, 16cqi" className="text-base" />
         </InsetTile>
         <InsetTile>
-          <p className="text-sm font-semibold">รายรับ</p>
+          <p className="text-sm font-semibold text-income-ink">รายรับ</p>
           <Amount kind="income" value={data.income_baht} fit="1.25rem, 16cqi" className="text-base" />
         </InsetTile>
       </div>
@@ -88,7 +88,7 @@ function TopCategories({ data }: { data: SummaryData }) {
   const { data: totals, error, loading, retry } = useMe<CategoryTotals>(path);
   return (
     <Card className="rise" style={step(1)}>
-      <CardTitle>รายจ่ายตามหมวด</CardTitle>
+      <CardTitle><span className="text-expense-ink">รายจ่ายตามหมวด</span></CardTitle>
       {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
       {error && <InlineError onRetry={retry} />}
       {totals && totals.items.length === 0 && (

@@ -1,5 +1,6 @@
 import type { TransactionItem } from "../api";
 import { baht, calendarDate } from "../money";
+import { transactionColors } from "../theme";
 import { Amount } from "./Amount";
 import { CategoryIcon } from "./CategoryIcon";
 
@@ -14,6 +15,7 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
   onSelect?: () => void;
 }) {
   const income = item.transaction_type === "income";
+  const amountColor = transactionColors[item.transaction_type].text;
   const content = (
     <>
       {categoryStyle && <CategoryIcon category={item.category} />}
@@ -27,10 +29,10 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
       {categoryStyle ? (
         <div className="shrink-0 text-end text-sm">
           <Amount kind={item.transaction_type} value={item.amount_baht} />
-          <p className="text-xs text-muted">{income ? "รายรับ" : "รายจ่าย"}</p>
+          <p className={`text-xs ${amountColor}`}>{income ? "รายรับ" : "รายจ่าย"}</p>
         </div>
       ) : (
-        <p className={`shrink-0 tabular-nums font-medium ${income ? "text-income-ink" : "text-expense-ink"}`}>
+        <p className={`shrink-0 tabular-nums font-medium ${amountColor}`}>
           <span className="sr-only">{income ? "รายรับ " : "รายจ่าย "}</span>
           {income ? "+" : "−"}{baht(item.amount_baht)}
         </p>
