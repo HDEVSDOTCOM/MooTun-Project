@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from "react";
 import { normalizeAmount } from "../amount";
 import {
   ApiError,
@@ -21,8 +21,6 @@ import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
 import { useDataVersion } from "../add_sheet";
 
-const RADIUS = 52;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const MAX_SAVINGS_TITLE = 200;
 
 export function Savings() {
@@ -30,6 +28,7 @@ export function Savings() {
   const [editingGoal, setEditingGoal] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const goal = data?.goal ?? null;
+  const progressInput = useRef<HTMLInputElement>(null);
 
   const handleGoalSaved = (isUpdate: boolean) => {
     setEditingGoal(false);
@@ -68,6 +67,7 @@ export function Savings() {
           <Goal
             goal={goal}
             editing={editingGoal}
+            onAddSavings={() => progressInput.current?.focus()}
             onToggleEdit={() => {
               setStatusMessage(null);
               setEditingGoal((current) => !current);
@@ -85,19 +85,24 @@ export function Savings() {
           )}
         </>
       )}
-      <Card>
-        <CardTitle>เพิ่มเงินออม</CardTitle>
-        <ProgressForm hasGoal={Boolean(goal)} onSaved={handleProgressSaved} />
-      </Card>
+      {/* Keep in-flight progress and its retry ID when the resource reloads. */}
+      <div hidden={!goal}>
+        <Card>
+          <CardTitle>เพิ่มเงินออม</CardTitle>
+          <ProgressForm hasGoal={Boolean(goal)} inputRef={progressInput} onSaved={handleProgressSaved} />
+        </Card>
+      </div>
     </div>
   );
 }
 
-// Whole percent for the ring label. Floor, so it never reads 100% before the goal is met.
-export function wholePercent(progress: string, done: boolean): string {
-  if (done) return "100";
-  const value = Number(progress);
-  return String(Number.isFinite(value) ? Math.min(99, Math.max(0, Math.floor(value))) : 0);
+// Ten thousand steps for the bar. Floor so the display never rounds up to 100%.
+// Savings can be stored up to BIGINT satang, so parse the exact decimal strings as BigInts.
+function goalProgress(goal: SavingsGoal): bigint {
+  if (goal.remaining_baht === "0.00") return 10_000n;
+  const saved = BigInt(goal.saved_baht.replace(".", ""));
+  const target = BigInt(goal.target_baht.replace(".", ""));
+  return saved * 10_000n / target;
 }
 
 // What it takes to meet the deadline: the rest split over the months left, this one included.
@@ -116,70 +121,74 @@ export function pacePlan(goal: SavingsGoal, today = bangkokToday()): string | nu
 function Goal({
   goal,
   editing,
+  onAddSavings,
   onToggleEdit,
 }: {
   goal: SavingsGoal;
   editing: boolean;
+  onAddSavings: () => void;
   onToggleEdit: () => void;
 }) {
-  // Ring geometry only; every visible number is the exact string from the API.
-  const ratio = Math.min(100, Math.max(0, Number(goal.progress_percent))) / 100;
   const done = goal.remaining_baht === "0.00";
-  const pace = pacePlan(goal);
+  const progress = goalProgress(goal);
+  const today = bangkokToday();
+  const pace = pacePlan(goal, today);
+  const overdue = !done && goal.deadline !== null && goal.deadline < today;
   return (
     <Card>
-      <CardTitle
-        action={(
-          <button
-            type="button"
-            onClick={onToggleEdit}
-            className={`${btnSecondary} text-sm`}
-          >
-            {editing ? "ปิดฟอร์มแก้ไข" : "แก้ไขเป้าหมาย"}
-          </button>
-        )}
-      >
-        {goal.title}
-      </CardTitle>
-      <div className="flex flex-col items-center">
-        <div className="relative size-40">
-          <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
-            <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="10" className="stroke-track" />
-            <circle
-              cx="60"
-              cy="60"
-              r={RADIUS}
-              fill="none"
-              strokeWidth="10"
-              strokeLinecap="round"
-              className={done ? "stroke-income" : "stroke-brand"}
-              strokeDasharray={CIRCUMFERENCE}
-              strokeDashoffset={CIRCUMFERENCE * (1 - ratio)}
-            />
+      <div className="mb-5 flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-income-soft text-income-ink">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" />
+            <circle cx="12" cy="12" r="1" />
           </svg>
-          <div className="absolute inset-0 grid place-content-center text-center">
-            <span className="text-2xl font-medium tabular-nums">{wholePercent(goal.progress_percent, done)}%</span>
-            <span className="text-sm text-muted">{done ? "ถึงเป้าแล้ว" : "ความคืบหน้า"}</span>
-          </div>
+        </span>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <p className="text-xs font-medium text-muted">เป้าหมายการออม</p>
+          <h2 className="text-lg font-semibold">{goal.title}</h2>
         </div>
       </div>
-      {/* Ledger rows instead of three tinted tiles: amounts keep their full width at any size. */}
-      <dl className="mt-5 divide-y divide-dashed divide-line">
-        <div className="flex items-baseline justify-between gap-3 py-2">
+
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+        <span className="text-muted">{goal.deadline ? `กำหนด ${calendarDate(goal.deadline)}` : "ไม่มีกำหนด"}</span>
+        <span className="font-semibold tabular-nums text-income-ink">{String(progress / 100n)}%</span>
+      </div>
+      {/* Numeric attribute only: native progress is styled through theme tokens, not inline CSS. */}
+      <progress className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม" max={10_000} value={Number(progress)} />
+
+      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 tabular-nums [overflow-wrap:anywhere]">
+        <div>
           <dt className="text-sm text-muted">ออมแล้ว</dt>
-          <dd className="text-lg font-medium tabular-nums">{baht(goal.saved_baht)}</dd>
+          <dd className="text-lg font-semibold text-income-ink">{baht(goal.saved_baht)}</dd>
         </div>
-        <div className="flex items-baseline justify-between gap-3 py-2">
-          <dt className="text-sm text-muted">เป้าหมาย</dt>
-          <dd className="tabular-nums">{baht(goal.target_baht)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 py-2">
+        <div className="border-s border-line ps-3">
           <dt className="text-sm text-muted">เหลือ</dt>
-          <dd className="tabular-nums">{baht(goal.remaining_baht)}</dd>
+          <dd className="text-lg font-semibold">{baht(goal.remaining_baht)}</dd>
+        </div>
+        <div className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+          <dt>ยอดเป้าหมาย</dt>
+          <dd>{baht(goal.target_baht)}</dd>
         </div>
       </dl>
-      {goal.deadline && <p className="mt-2 text-sm text-muted">กำหนด {calendarDate(goal.deadline)}</p>}
-      {pace && <p className="mt-1 text-sm font-medium text-ink">{pace}</p>}
+
+      {(done || pace) && (
+        <p className={`mt-4 rounded-xl px-3 py-2 text-sm font-medium ${done ? "bg-income-soft text-income-ink" : overdue ? "bg-expense-soft text-negative" : "bg-inset text-ink"}`}>
+          {done ? "ถึงเป้าแล้ว" : pace}
+        </p>
+      )}
+
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+        <button type="button" onClick={onAddSavings} className={`${btnPrimary} gap-1.5 text-sm`}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-4">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          ออมเพิ่ม
+        </button>
+        <button type="button" onClick={onToggleEdit} aria-expanded={editing} className={`${btnSecondary} text-sm`}>
+          {editing ? "ปิดฟอร์มแก้ไข" : "แก้ไขเป้าหมาย"}
+        </button>
+      </div>
     </Card>
   );
 }
@@ -367,7 +376,7 @@ function GoalForm({
   );
 }
 
-function ProgressForm({ hasGoal, onSaved }: { hasGoal: boolean; onSaved: () => void }) {
+function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputRef: Ref<HTMLInputElement>; onSaved: () => void }) {
   const { token, requireAuth } = useSession();
   const amountId = useId();
   const [amount, setAmount] = useState("");
@@ -431,14 +440,10 @@ function ProgressForm({ hasGoal, onSaved }: { hasGoal: boolean; onSaved: () => v
       <p className="text-sm text-muted">
         ยอดออมแยกจากรายรับรายจ่ายของเดือน ทำที่นี่ได้ทันทีหรือพิมพ์ <span className="font-medium text-ink">“ออม 100”</span> ในแชต
       </p>
-      {!hasGoal && (
-        <p className="text-sm text-muted">
-          ตั้งเป้าหมายการออมด้านบนก่อน จึงจะเพิ่มเงินออมได้
-        </p>
-      )}
       <div>
         <label htmlFor={amountId} className="text-sm text-muted">จำนวนเงินที่ต้องการออม (บาท)</label>
         <input
+          ref={inputRef}
           id={amountId}
           inputMode="decimal"
           autoComplete="off"

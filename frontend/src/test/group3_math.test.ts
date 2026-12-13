@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MonthlySeries, SavingsGoal } from "../api";
 import { dayTotals } from "../routes/Transactions";
 import { monthBalance, monthlyAverages } from "../routes/Analysis";
-import { pacePlan, wholePercent } from "../routes/Savings";
+import { pacePlan } from "../routes/Savings";
 import { fromSatang, toSatang } from "../money";
 
 const row = (month: number, expense: string, income: string): MonthlySeries["items"][number] => ({
@@ -53,12 +53,6 @@ describe("day totals", () => {
 });
 
 describe("savings", () => {
-  it("floors the ring percent and only shows 100 once the goal is met", () => {
-    expect(wholePercent("41.67", false)).toBe("41");
-    expect(wholePercent("99.99", false)).toBe("99");
-    expect(wholePercent("100.00", true)).toBe("100");
-  });
-
   it("splits what is left over the months to the deadline, rounded up", () => {
     // December to March: four months for an April deadline.
     expect(pacePlan(goal("17500.00", "2027-04-01"), "2026-12-12")).toBe("ออมเดือนละ ฿4,375.00 จะถึงเป้าทันกำหนด");

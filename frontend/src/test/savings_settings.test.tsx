@@ -65,7 +65,8 @@ describe("Savings forms", () => {
     render(<Savings />);
 
     const progressInput = screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)") as HTMLInputElement;
-    const progressButton = screen.getByRole("button", { name: "เพิ่มเงินออม" }) as HTMLButtonElement;
+    const progressButton = screen.getByText("เพิ่มเงินออม", { selector: "button" }) as HTMLButtonElement;
+    expect(screen.queryByRole("button", { name: "เพิ่มเงินออม" })).toBeNull();
     expect(progressInput.disabled).toBe(true);
     expect(progressButton.disabled).toBe(true);
 
