@@ -242,7 +242,7 @@ function FeedbackCard() {
                   // Stars fill up to the choice; the chosen one also takes the accent border.
                   className={`grid min-h-11 place-items-center rounded-[10px] border transition-[transform,color,border-color] duration-150 active:scale-[0.96] ${
                     selected ? "border-brand" : "border-line"
-                  } ${filled ? "text-brand" : "text-ink-2"} bg-canvas`}
+                  } ${filled ? "text-rating-star" : "text-ink-2"} bg-canvas`}
                 >
                   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="1.5"
                     strokeLinejoin="round" fill={filled ? "currentColor" : "none"} aria-hidden="true">
