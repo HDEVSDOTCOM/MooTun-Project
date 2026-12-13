@@ -1,3 +1,5 @@
+import { previewMode } from "./dev/mode";
+
 export type ErrorCode =
   | "UNAUTHORIZED"
   | "AUTH_UNAVAILABLE"
@@ -199,6 +201,11 @@ function toError(response: Response, body: unknown): ApiError {
 
 // Every financial read carries the LINE ID token; no cookies, no HTTP cache.
 export async function getMe<T>(path: string, token: string, signal: AbortSignal): Promise<T> {
+  if (import.meta.env.DEV && previewMode) {
+    const { previewRead } = await import("./dev/fixtures");
+    signal.throwIfAborted();
+    return previewRead(path) as T;
+  }
   const response = await fetch(path, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
@@ -218,6 +225,9 @@ export async function sendMe<T = TransactionItem>(
   token: string,
   body?: WriteBody,
 ): Promise<T | null> {
+  if (import.meta.env.DEV && previewMode) {
+    throw new ApiError(409, "CONFLICT", undefined, "โหมดตัวอย่างไม่บันทึกข้อมูล");
+  }
   const hasBody = body !== undefined;
   const response = await fetch(path, {
     method,

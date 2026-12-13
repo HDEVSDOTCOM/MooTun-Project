@@ -17,6 +17,7 @@ import {
 import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "../components/ui";
 import { canSendToChat, openExternalUrl, sendChatMessage } from "../liff";
 import { useSession } from "../session";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 const MAX_FEEDBACK_COMMENT = 1000;
 // Mirrors the bot's limit for "แจ้งปัญหา <ข้อความ>" (1–1000 characters, rejected, never cut).
@@ -45,6 +46,10 @@ const COMMANDS: [string, string][] = [
 export function Settings() {
   return (
     <div className="space-y-6">
+      <Card>
+        <CardTitle>ธีม</CardTitle>
+        <ThemeToggle />
+      </Card>
       <ExportCard />
       <FeedbackCard />
       <ProblemReportCard />
@@ -67,7 +72,7 @@ export function Settings() {
         <CardTitle>ความเป็นส่วนตัว</CardTitle>
         <ul className="list-disc space-y-2 pl-5 text-sm text-ink-2">
           <li>ใช้การยืนยันตัวตน LINE เพื่อเรียกดูเฉพาะข้อมูลของคุณ ไม่ขอชื่อ รูปโปรไฟล์ หรืออีเมล</li>
-          <li>หน้านี้ไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวรของเบราว์เซอร์ การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
+          <li>Mini App จำเฉพาะธีมที่คุณเลือกในเบราว์เซอร์ โดยไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวร การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
           <li>ออกจากหน้านี้แล้ว ข้อมูลที่แสดงจะถูกล้าง กลับมาเมื่อไรจะโหลดใหม่ การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE</li>
           <li>ยอดสุทธิของเดือนไม่ใช่ยอดเงินในธนาคาร และการออมแยกจากรายรับรายจ่าย</li>
         </ul>
@@ -549,7 +554,7 @@ function DeleteAllCard() {
           {busyAction === "start" ? "กำลังตรวจสอบข้อมูล…" : "ลบข้อมูลทั้งหมด"}
         </button>
       ) : (
-        <div role="alert" className="space-y-3 rounded-xl border border-negative/40 bg-negative/5 p-4">
+        <div role="alert" className="space-y-3 rounded-xl border border-expense-ink bg-expense-soft p-4">
           <p className="font-medium text-negative">
             ยืนยันการลบข้อมูลทั้งหมดอย่างถาวร
           </p>

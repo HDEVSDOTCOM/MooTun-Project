@@ -13,19 +13,24 @@ import { baht, monthLabel } from "./money";
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 Chart.defaults.font.family = '"IBM Plex Sans Thai", system-ui, sans-serif';
 Chart.defaults.font.size = 12;
-Chart.defaults.color = "#766b70";
 
-// Canvas cannot read CSS variables; keep in step with @theme in index.css.
-// Spending leads in the brand accent; income stays a quiet green beside it.
-export const COLORS = { income: "#a9d6c2", expense: "#d81b72", line: "rgba(43, 34, 38, 0.1)" };
+// Canvas needs the computed value. Read it again when the resolved theme changes.
+export function chartColors() {
+  const styles = getComputedStyle(document.documentElement);
+  const token = (name: string) => styles.getPropertyValue(`--color-${name}`).trim();
+  return {
+    income: token("income"), expense: token("expense"), line: token("line"),
+    ink: token("ink"), muted: token("muted"), card: token("card"),
+  };
+}
 
 // Satang only sizes bars. Every label and tooltip uses the API's decimal strings.
-export function barData(series: MonthlySeries) {
+export function barData(series: MonthlySeries, colors = chartColors()) {
   return {
     labels: series.items.map((row) => monthLabel(row.month, row.year_be)),
     datasets: [
-      { label: "รายจ่าย", data: series.items.map((row) => row.expense_satang), backgroundColor: COLORS.expense, borderRadius: 4 },
-      { label: "รายรับ", data: series.items.map((row) => row.income_satang), backgroundColor: COLORS.income, borderRadius: 4 },
+      { label: "รายจ่าย", data: series.items.map((row) => row.expense_satang), backgroundColor: colors.expense, borderRadius: 4 },
+      { label: "รายรับ", data: series.items.map((row) => row.income_satang), backgroundColor: colors.income, borderRadius: 4 },
     ],
   };
 }

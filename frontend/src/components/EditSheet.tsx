@@ -316,7 +316,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
           disabled={sending}
           aria-live="polite"
           className={`min-h-11 w-full rounded-[10px] text-sm font-medium transition-colors duration-150 disabled:opacity-60 ${
-            armed ? "bg-negative text-white" : "text-negative"
+            armed ? "bg-expense-ink text-on-expense" : "text-expense-ink"
           }`}
         >
           {armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}

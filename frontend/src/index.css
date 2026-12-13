@@ -1,31 +1,72 @@
 @import "tailwindcss";
 
-@theme {
-  /* One Thai family. The display name stays so screens not yet redesigned keep working. */
+@theme static {
   --font-display: "IBM Plex Sans Thai", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Thai", system-ui, sans-serif;
 
-  /* Paper-warm neutrals. Surfaces stay near grey; the world shows in ink and the one accent. */
-  --color-canvas: #f8f5f1;
-  --color-card: #fffdfb;
+  --color-canvas: #f3eee9;
+  --color-card: #ffffff;
+  --color-inset: #f8f4f0;
   --color-ink: #2b2226;
   --color-ink-2: #5f5459;
-  --color-muted: #766b70;
-  --color-line: rgb(43 34 38 / 0.1);
-  --color-track: rgb(43 34 38 / 0.08);
-  --color-bar: rgb(43 34 38 / 0.24);
-
-  /* Brand pink is the single accent: primary action, selected tab, the leading category. */
-  --color-brand: #d81b72;
+  --color-muted: #685c62;
+  --color-line: #eadfe3;
+  --color-control-line: #9b7e89;
+  --color-track: #efe6e9;
+  --color-bar: #826970;
+  --color-scrim: rgb(28 18 24 / 0.6);
+  --color-brand: #cc1766;
+  --color-on-brand: #ffffff;
   --color-brand-soft: #fde7f0;
-
-  /* Money. Text-sized shades pass 4.5:1; the lighter ones stay for fills and charts. */
-  --color-income: #1f9e74;
-  --color-income-ink: #167a4e;
+  --color-income: #208961;
+  --color-income-ink: #136d46;
   --color-income-soft: #e3f6ef;
-  --color-negative: #b42318;
-  --color-expense: #d81b72;
-  --color-expense-soft: #fde7f0;
+  --color-expense: #e5484d;
+  --color-expense-ink: #b72a32;
+  --color-on-expense: #ffffff;
+  --color-expense-soft: #fceaea;
+  --color-negative: var(--color-expense-ink);
+  --color-hero-summary: #aa1457;
+  --color-on-hero-summary: #ffffff;
+  --color-hero-analysis: #4a2340;
+  --color-on-hero-analysis: #ffffff;
+  --color-hero-savings: #cdefe0;
+  --color-on-hero-savings: #12402f;
+  --color-hero-tile: #ffffff;
+  --color-on-hero-tile: #2b2226;
+
+  --color-food: #a84a16;
+  --color-food-soft: #ffead8;
+  --color-transport: #245db8;
+  --color-transport-soft: #e5eeff;
+  --color-housing: #16716f;
+  --color-housing-soft: #def4f1;
+  --color-bills: #4b6177;
+  --color-bills-soft: #e7edf4;
+  --color-education: #5547b7;
+  --color-education-soft: #ede9ff;
+  --color-health: #176c88;
+  --color-health-soft: #e1f3fa;
+  --color-shopping: #7e419d;
+  --color-shopping-soft: #f4e7fd;
+  --color-entertainment: #8d5b0d;
+  --color-entertainment-soft: #fff1cb;
+  --color-other: #66616c;
+  --color-other-soft: #eeebef;
+  --color-salary: #216a40;
+  --color-salary-soft: #e4f3df;
+  --color-sales: #21795a;
+  --color-sales-soft: #dff5e9;
+  --color-freelance: #127265;
+  --color-freelance-soft: #d9f4ec;
+  --color-received: #526d22;
+  --color-received-soft: #edf3d7;
+  --color-other-income: #366c60;
+  --color-other-income-soft: #e1f1ed;
+
+  --shadow-card: 0 2px 5px rgb(43 34 38 / 0.07);
+  --shadow-sheet: 0 -8px 32px -12px rgb(43 34 38 / 0.25);
+  --shadow-action: 0 6px 16px -4px rgb(204 23 102 / 0.45);
 
   /* Thai needs room for stacked vowels and tone marks: 1.6 or more everywhere. */
   --text-xs: 0.75rem;
@@ -46,6 +87,72 @@
   --text-4xl--line-height: 1.6;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #1a1216;
+  --color-card: #251a20;
+  --color-inset: #30232a;
+  --color-ink: #f3e9ee;
+  --color-ink-2: #cdbfc6;
+  --color-muted: #b8a9b0;
+  --color-line: #49353f;
+  --color-control-line: #917583;
+  --color-track: #3f2e37;
+  --color-bar: #c1a9b7;
+  --color-scrim: rgb(10 6 8 / 0.72);
+  --color-brand: #ff5a9e;
+  --color-on-brand: #321323;
+  --color-brand-soft: #4b2337;
+  --color-income: #4fd1a1;
+  --color-income-ink: #65dbad;
+  --color-income-soft: #233d35;
+  --color-expense: #ff6b6b;
+  --color-expense-ink: #ff9290;
+  --color-on-expense: #41181b;
+  --color-expense-soft: #48292e;
+  --color-hero-summary: #66223f;
+  --color-on-hero-summary: #ffe7f2;
+  --color-hero-analysis: #43273e;
+  --color-on-hero-analysis: #f6e5f2;
+  --color-hero-savings: #194137;
+  --color-on-hero-savings: #def8ec;
+  --color-hero-tile: #382a32;
+  --color-on-hero-tile: #f3e9ee;
+
+  --color-food: #f9ad77;
+  --color-food-soft: #462f27;
+  --color-transport: #a1bfff;
+  --color-transport-soft: #28344f;
+  --color-housing: #78d5cb;
+  --color-housing-soft: #263e3e;
+  --color-bills: #afc6de;
+  --color-bills-soft: #303a48;
+  --color-education: #bab0fc;
+  --color-education-soft: #39304e;
+  --color-health: #91d2e9;
+  --color-health-soft: #283e48;
+  --color-shopping: #dfa9f7;
+  --color-shopping-soft: #402d49;
+  --color-entertainment: #f3ca73;
+  --color-entertainment-soft: #493921;
+  --color-other: #c6bccb;
+  --color-other-soft: #38323b;
+  --color-salary: #8ed5a2;
+  --color-salary-soft: #293d32;
+  --color-sales: #74dfb0;
+  --color-sales-soft: #253d34;
+  --color-freelance: #6cdbcd;
+  --color-freelance-soft: #233e3b;
+  --color-received: #c1d77f;
+  --color-received-soft: #363e29;
+  --color-other-income: #9ccdc0;
+  --color-other-income-soft: #2b3c36;
+
+  --shadow-card: 0 2px 5px rgb(0 0 0 / 0.18);
+  --shadow-sheet: 0 -8px 32px -12px rgb(0 0 0 / 0.55);
+  --shadow-action: 0 6px 16px -4px rgb(0 0 0 / 0.55);
 }
 
 html,

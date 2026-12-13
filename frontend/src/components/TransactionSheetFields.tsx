@@ -78,13 +78,13 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
-      <div aria-hidden="true" onClick={onClose} className="sheet-backdrop absolute inset-0 bg-ink/40" />
+      <div aria-hidden="true" onClick={onClose} className="sheet-backdrop absolute inset-0 bg-scrim" />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_-12px_rgba(43,34,38,0.25)]"
+        className="sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
       >
         <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" />
         <div className="mb-4 flex items-center justify-between gap-3">

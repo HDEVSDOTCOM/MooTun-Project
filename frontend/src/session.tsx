@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, getMe, type Summary } from "./api";
+import { previewMode } from "./dev/mode";
 import { idToken, initLiff, isInitialized, login as liffLogin } from "./liff";
 
 export type Phase = "connecting" | "ready" | "auth" | "error" | "hidden";
@@ -89,9 +90,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     controller.current = active;
     const isCurrent = () => controller.current === active && !active.signal.aborted;
     try {
-      await initLiff();
+      const preview = import.meta.env.DEV && previewMode;
+      if (!preview) await initLiff();
       if (!isCurrent()) return;
-      const token = idToken();
+      const token = preview ? "mootun-local-fixture" : idToken();
       if (!token) {
         requireAuth();
         return;

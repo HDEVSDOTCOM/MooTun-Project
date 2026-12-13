@@ -60,11 +60,20 @@ describe("chart helpers", () => {
     expect(charts.barTooltip(SERIES, 1, 0)).toBe("รายรับ ฿500.00");
   });
 
-  it("keeps spending in the accent and income quieter", () => {
-    const bars = charts.barData(SERIES);
-    expect(bars.datasets[0].backgroundColor).toBe(charts.COLORS.expense);
-    expect(bars.datasets[1].backgroundColor).toBe(charts.COLORS.income);
-    expect(charts.COLORS.expense).not.toBe(charts.COLORS.income);
+  it("reads the income and expense fills from the current CSS tokens", () => {
+    const style = document.documentElement.style;
+    style.setProperty("--color-expense", "#b72a32");
+    style.setProperty("--color-income", "#208961");
+    try {
+      const bars = charts.barData(SERIES);
+      expect(bars.datasets[0].backgroundColor).toBe("#b72a32");
+      expect(bars.datasets[1].backgroundColor).toBe("#208961");
+      style.setProperty("--color-expense", "#ff9290");
+      expect(charts.barData(SERIES).datasets[0].backgroundColor).toBe("#ff9290");
+    } finally {
+      style.removeProperty("--color-expense");
+      style.removeProperty("--color-income");
+    }
   });
 });
 

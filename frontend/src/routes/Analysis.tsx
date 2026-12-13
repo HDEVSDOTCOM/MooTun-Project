@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
-import { barData, barTooltip, COLORS } from "../charts";
+import { barData, barTooltip, chartColors } from "../charts";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
+import { useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
 type Kind = "expense" | "income";
@@ -37,6 +38,8 @@ export function monthBalance(row: MonthlySeries["items"][number]): string {
 }
 
 function MonthlyHistory() {
+  const theme = useResolvedTheme();
+  const colors = chartColors();
   const [range, setRange] = useState<Range>("6");
   const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`);
   const averages = data ? monthlyAverages(data) : null;
@@ -54,7 +57,8 @@ function MonthlyHistory() {
           <>
             <div className="h-60" aria-hidden="true">
               <Bar
-                data={barData(data)}
+                key={theme}
+                data={barData(data, colors)}
                 options={{
                   maintainAspectRatio: false,
                   animation: false,
@@ -64,6 +68,7 @@ function MonthlyHistory() {
                       grid: { display: false },
                       border: { display: false },
                       ticks: {
+                        color: colors.muted,
                         maxRotation: 0,
                         callback(value) {
                           return String(this.getLabelForValue(Number(value))).split(" ")[0];
@@ -71,17 +76,21 @@ function MonthlyHistory() {
                       },
                     },
                     // Axis numbers would be float-derived; exact values live in tooltips and the table.
-                    y: { ticks: { display: false }, grid: { color: COLORS.line }, border: { display: false } },
+                    y: { ticks: { display: false }, grid: { color: colors.line }, border: { display: false } },
                   },
                   plugins: {
-                    tooltip: { callbacks: { label: (context) => barTooltip(data, context.datasetIndex, context.dataIndex) } },
+                    tooltip: {
+                      backgroundColor: colors.card, titleColor: colors.ink, bodyColor: colors.ink,
+                      borderColor: colors.line, borderWidth: 1,
+                      callbacks: { label: (context) => barTooltip(data, context.datasetIndex, context.dataIndex) },
+                    },
                   },
                 }}
               />
             </div>
             <div className="mt-3 flex gap-5 text-sm text-ink-2">
-              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{ backgroundColor: COLORS.expense }} />รายจ่าย</span>
-              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{ backgroundColor: COLORS.income }} />รายรับ</span>
+              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-expense" />รายจ่าย</span>
+              <span className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-income" />รายรับ</span>
             </div>
             {averages && (
               // Label and amount on one row each, so a five-digit average never splits at 320px.

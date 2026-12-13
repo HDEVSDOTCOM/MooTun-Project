@@ -158,7 +158,7 @@ export function Transactions() {
         type="button"
         aria-label="เพิ่มรายการ"
         onClick={() => setAdding(true)}
-        className="fixed right-[max(1.25rem,calc((100vw-36rem)/2+1.25rem))] bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)] z-20 grid size-14 place-items-center rounded-full bg-brand text-white shadow-[0_6px_16px_-4px_rgba(216,27,114,0.5)] transition-transform duration-150 active:scale-[0.94]"
+        className="fixed right-[max(1.25rem,calc((100vw-36rem)/2+1.25rem))] bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)] z-20 grid size-14 place-items-center rounded-full bg-brand text-on-brand shadow-action transition-transform duration-150 active:scale-[0.94]"
       >
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2"
           strokeLinecap="round" aria-hidden="true">
