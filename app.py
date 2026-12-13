@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
+from dashboard import DashboardCategory, GoalProgress, dashboard_carousel
 from database import init_db, session_scope
 from flex import (
     MonthTotal,
@@ -36,6 +37,7 @@ from flex import (
     help_quick_reply,
     transaction_card,
 )
+from insights import advice, greeting
 from line_api import (
     LineAPIError,
     LineRequestError,
@@ -104,6 +106,7 @@ from parser import (
     InvalidFeedbackCommand,
     InvalidOnboardingCommand,
     InvalidProblemReportCommand,
+    MONTHLY_SUMMARY_PHRASES,
     PartialEditLatestCommand,
     ProblemReportError,
     SavingsGoalCommand,
@@ -133,10 +136,12 @@ from repository import (
     add_transaction,
     add_user_feedback,
     category_month_total,
+    category_totals,
     confirm_delete_transaction,
     create_export_token,
     create_pending_action,
     create_pending_transaction,
+    daily_totals,
     delete_pending_action,
     delete_pending_transaction,
     delete_transaction_with_undo,
@@ -155,12 +160,15 @@ from repository import (
     peek_undo_delete_action,
     purge_expired_records,
     monthly_summary,
+    month_to_date_comparison,
     recent_edit_before,
+    recording_streak,
     replace_pending_action_with_confirm,
     replace_pending_action_with_delete_all,
     restore_deleted_transaction,
     set_savings_goal,
     set_webhook_response,
+    top_expense_comparison,
     invalidate_pending_action,
     update_latest_transaction,
     update_latest_transaction_fields,
@@ -363,6 +371,34 @@ def _thai_month_label(moment: datetime) -> str:
     return format_buddhist_month(local)
 
 
+def _dashboard_reply(line_user_id: str, event_time: datetime, session: Session) -> Reply:
+    today = event_time.astimezone(BANGKOK).date()
+    month = _thai_month_label(event_time)
+    summary = monthly_summary(line_user_id, today.year, today.month, session=session)
+    daily = daily_totals(line_user_id, today.year, today.month, session=session)
+    categories = [
+        DashboardCategory(row["category"], row["satang"], kind)
+        for kind in ("expense", "income")
+        for row in category_totals(line_user_id, today.year, today.month, kind, session=session)
+    ]
+    streak = recording_streak(line_user_id, now=event_time, session=session)
+    goal = get_savings_goal(line_user_id, session=session)
+    tips = advice(
+        today, daily.current, streak,
+        top_category=top_expense_comparison(line_user_id, today, session=session),
+        remaining_satang=goal.target_satang - goal.saved_satang if goal else 0,
+        deadline=goal.deadline if goal else None,
+    )
+    card = dashboard_carousel(
+        month=month, income=int(summary["income"] * 100), expense=int(summary["expense"] * 100),
+        comparison=month_to_date_comparison(daily, today), categories=categories,
+        streak=streak, salutation=greeting(event_time), advice=tips,
+        goal=GoalProgress(goal.title, goal.saved_satang, goal.target_satang, goal.deadline) if goal else None,
+        daily=daily.current, today=today, liff_id=_liff_id(), icons=_chat_icons(),
+    )
+    return Reply(format_monthly_summary({**summary, "month": month}), flex=card)
+
+
 # Sent by the Mini App (as the user) after an edit or delete opened from a chat card, so
 # the chat gets a fresh card. Nine digits at most keeps the id inside a 32-bit integer.
 EDIT_RECEIPT = re.compile(r"แก้รายการ #([1-9][0-9]{0,8}) แล้ว")
@@ -420,6 +456,9 @@ def handle_text_message(
         return _delete_receipt_reply(
             line_user_id, int(delete_receipt.group(1)), processing_time, session
         )
+
+    if normalized_text in MONTHLY_SUMMARY_PHRASES:
+        return _dashboard_reply(line_user_id, event_time, session)
 
     # Export must not touch draft/action reads that can perform expiry cleanup.
     if normalized_text == "ส่งออกข้อมูล":
@@ -984,17 +1023,6 @@ def handle_text_message(
             return PENDING_ACTION_RETRY_REPLY
         record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
         return Reply(format_delete_confirmation_prompt(_transaction_data(item)), quick_reply=confirm_quick_reply())
-
-    if command.kind == CommandKind.MONTHLY_SUMMARY:
-        local = event_time.astimezone(BANGKOK)
-        summary = monthly_summary(
-            line_user_id,
-            local.year,
-            local.month,
-            session=session,
-        )
-        summary["month"] = _thai_month_label(event_time)
-        return format_monthly_summary(summary)
 
     if command.kind == CommandKind.SAVINGS_STATUS:
         goal = get_savings_goal(line_user_id, session=session)

@@ -102,7 +102,7 @@ def build_pages(active_liff_id: str | None = None) -> dict[str, dict[str, dict]]
             # As in the ref: the bot answers with the "จดเลย" card, whose button opens the keyboard.
             "BIG": _postback("จดรายรับรายจ่าย", COMPOSE_DATA),
             "WIDE": _switch("เพิ่มเติม", "page2"),
-            "R1A": _liff("สรุป", "summary", active_liff_id=resolved),
+            "R1A": _message("สรุป", "สรุปเดือนนี้"),
             "R1B": _liff("วิเคราะห์", "analysis", active_liff_id=resolved),
             # Until budgets exist (Phase 2D), open analysis with the category card first.
             "R2A": _liff("หมวด/งบ", "analysis", "section=categories", active_liff_id=resolved),

@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import asyncio
 from types import SimpleNamespace
@@ -28,10 +28,12 @@ from messages import (
     format_card_datetime,
     format_compose_prompt,
     format_help_message,
+    format_monthly_summary,
     format_undo_button_expired,
 )
-from models import PendingTransaction, ProcessedWebhookEvent, Transaction
+from models import PendingTransaction, ProcessedWebhookEvent, SavingsGoal, Transaction
 from postback import COMPOSE_DATA, COMPOSE_KEYBOARD_DATA
+from richmenu_config import build_pages
 
 SECRET = "cards-secret"
 
@@ -238,6 +240,88 @@ def test_redelivery_replays_cached_flex(bot, monkeypatch):
     assert failing.messages[-1][-1]["type"] == "flex"
     assert failing.replies[-1][1] == first[1]
     assert len(_only_tx(engine)) == 1
+
+
+@pytest.mark.parametrize("summary_command", ["สรุป", build_pages()["page1"]["R1A"]["text"]])
+def test_summary_replies_with_carousel_and_the_original_alt_text(bot, summary_command):
+    client, engine, line = bot
+    assert _post(client, text("entry", "ข้าว 50"), text("draft", "ของขวัญ 10")).status_code == 200
+    with Session(engine) as session:
+        draft = session.get(PendingTransaction, "U-a")
+        before = (draft.draft_id, draft.version, draft.expires_at)
+    assert _post(client, text("summary", summary_command)).status_code == 200
+    card = _last(line)
+    assert card["type"] == "flex" and card["contents"]["type"] == "carousel"
+    assert card["altText"] == format_monthly_summary({
+        "month": app_module._thai_month_label(app_module._event_datetime(text("summary", summary_command)["timestamp"])),
+        "income": 0, "expense": 50, "transaction_count": 1,
+    })
+    assert _help_datas(card) == HELP_DATAS
+    assert all(len(item["action"]["label"].encode("utf-16-le")) <= 40 for item in card["quickReply"]["items"])
+    assert len(_only_tx(engine)) == 1
+    with Session(engine) as session:
+        draft = session.get(PendingTransaction, "U-a")
+        assert (draft.draft_id, draft.version, draft.expires_at) == before
+
+
+def test_summary_redelivery_replays_original_carousel_after_ledger_changes(bot, monkeypatch):
+    client, engine, _ = bot
+    failing = LineRecorder(fail_times=1, error=LineTransportError("down")).install(monkeypatch, app_module)
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.com")
+    event = text("dash", "สรุป")
+    assert _post(client, event).status_code == 502
+    with Session(engine) as session:
+        cached = json.loads(session.get(ProcessedWebhookEvent, "dash").response_messages)
+    assert cached[0]["contents"]["type"] == "carousel"
+    assert "รายจ่าย 0 บาท" in cached[0]["altText"]
+
+    assert _post(client, text("new", "ข้าว 50")).status_code == 200
+    monkeypatch.setattr(app_module, "_dashboard_reply", lambda *_: pytest.fail("recomputed cached reply"))
+    assert _post(client, event).status_code == 200
+    assert failing.messages[-1] == app_module._with_help_chips(cached)
+    assert failing.loading.count("U-a") == 2  # initial request and new entry
+    with Session(engine) as session:
+        row = session.get(ProcessedWebhookEvent, "dash")
+        assert row.reply_sent and row.response_messages is None
+
+
+def test_summary_prefix_cannot_become_a_transaction_or_draft(bot):
+    client, engine, line = bot
+    assert _post(client, text("dash-prefix", "สรุป จ่ายค่าข้าว 50")).status_code == 200
+    assert _last(line)["type"] == "text"
+    assert not _only_tx(engine)
+    with Session(engine) as session:
+        assert session.get(PendingTransaction, "U-a") is None
+
+
+def test_dashboard_reads_bangkok_month_and_owner_streak_and_savings(bot):
+    client, engine, line = bot
+    event = text("dash", "สรุป")
+    bangkok_midnight = datetime(2026, 4, 30, 17, tzinfo=timezone.utc)
+    event["timestamp"] = int(bangkok_midnight.timestamp() * 1000)
+    with Session(engine) as session:
+        for owner, occurred_on, created_at, amount in (
+            ("U-a", date(2026, 4, 1), datetime(2026, 4, 28, 17, tzinfo=timezone.utc), 1000),
+            ("U-a", date(2026, 4, 30), datetime(2026, 4, 29, 17, tzinfo=timezone.utc), 1200),
+            ("U-a", date(2026, 5, 1), bangkok_midnight, 3000),
+            ("U-b", date(2026, 5, 1), bangkok_midnight, 9900),
+        ):
+            session.add(Transaction(line_user_id=owner, transaction_type="expense", category="อาหาร",
+                                    amount_satang=amount, occurred_on=occurred_on, created_at=created_at))
+        session.add(SavingsGoal(line_user_id="U-a", title="ทริป", target_satang=30001, saved_satang=10000,
+                                deadline=date(2026, 7, 1)))
+        session.commit()
+
+    assert _post(client, event).status_code == 200
+    message = _last(line)
+    assert "สรุปเดือนพฤษภาคม 2569" in message["altText"]
+    hero, categories, pig, goal, calendar = message["contents"]["contents"]
+    assert "↗ รายจ่ายเพิ่ม ฿20\nเทียบถึงวันเดียวกันของเดือนก่อน" in _card_texts(hero)
+    assert "−฿30" in _card_texts(categories)
+    assert "จดต่อเนื่อง 3 วัน" in _card_texts(pig)
+    assert "จดติดกันครบ 3 วันแล้วครับ!" in _card_texts(pig)
+    assert "ออมเดือนละ 100.01 บาท จะถึงเป้าทันกำหนด" in _card_texts(goal)
+    assert "สีเข้มขึ้นเมื่อใช้จ่ายมากขึ้น" in _card_texts(calendar)
 
 
 def test_legacy_row_without_messages_replays_text(bot):
