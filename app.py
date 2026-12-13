@@ -10,9 +10,11 @@ import os
 import re
 import threading
 import time
+from collections.abc import Iterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import cached_property
 from hashlib import sha256
 from types import SimpleNamespace
 from typing import Any
@@ -155,6 +157,7 @@ from repository import (
     get_user_data_summary,
     get_webhook_event,
     list_recent_transactions,
+    load_lexicon,
     mark_webhook_processed,
     mark_webhook_replied,
     peek_undo_delete_action,
@@ -435,6 +438,27 @@ def _delete_receipt_reply(
     return format_already_deleted()
 
 
+class _ChatLexicon(Mapping[str, tuple[str, str]]):
+    """Read once per message, only when the parser classifies an item."""
+
+    def __init__(self, owner: str, session: Session) -> None:
+        self._owner = owner
+        self._session = session
+
+    @cached_property
+    def _words(self) -> dict[str, tuple[str, str]]:
+        return load_lexicon(self._owner, session=self._session)
+
+    def __getitem__(self, keyword: str) -> tuple[str, str]:
+        return self._words[keyword]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._words)
+
+    def __len__(self) -> int:
+        return len(self._words)
+
+
 def handle_text_message(
     line_user_id: str,
     text: str,
@@ -662,7 +686,8 @@ def handle_text_message(
             return PENDING_ACTION_RETRY_REPLY
         return "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
 
-    batch = parse_batch(text, now=event_time)
+    lexicon = _ChatLexicon(line_user_id, session)
+    batch = parse_batch(text, now=event_time, lexicon=lexicon)
     if isinstance(batch, BatchError):
         return format_batch_error(batch.line_number, batch.line_text, batch.reason)
     if isinstance(batch, BatchCommand):
@@ -699,7 +724,7 @@ def handle_text_message(
             record_pilot_event(session, line_user_id, "save", at=event_time)
         return format_batch_confirmation([_transaction_data(item) for item in saved_items])
 
-    command = parse_command(text, now=event_time)
+    command = parse_command(text, now=event_time, lexicon=lexicon)
 
     # Recognized feedback, including errors, never enters draft follow-up logic.
     if isinstance(command, InvalidFeedbackCommand):
@@ -818,7 +843,7 @@ def handle_text_message(
             pending.inference_rule,
             occurred_time=pending.occurred_time,
         )
-        followup = parse_followup(draft, text, now=event_time)
+        followup = parse_followup(draft, text, now=event_time, lexicon=lexicon)
         if isinstance(followup, TransactionCommand):
             if pending_delete_confirmation is not None:
                 if not invalidate_pending_action(

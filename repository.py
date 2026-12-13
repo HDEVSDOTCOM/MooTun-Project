@@ -19,7 +19,7 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, insert, or_, select, update
+from sqlalchemy import delete, func, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -36,8 +36,11 @@ from models import (
     SavingsGoal,
     Transaction,
     UserFeedback,
+    UserKeyword,
 )
+from taxonomy import normalize_keyword
 
+MAX_USER_KEYWORDS = 500
 PROBLEM_REPORT_MAX_CHARS = 1000
 PROBLEM_REPORT_LIST_LIMIT = 100
 
@@ -130,6 +133,7 @@ class UserDataSummary:
     has_live_export_token: bool
     has_feedback: bool
     has_problem_reports: bool = False
+    has_keywords: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -141,6 +145,7 @@ class UserDataSummary:
             or self.has_live_export_token
             or self.has_feedback
             or self.has_problem_reports
+            or self.has_keywords
         )
 
 
@@ -170,6 +175,75 @@ def _validate_user_id(line_user_id: str) -> str:
 
 def _session_context(session: Session | None):
     return nullcontext(session) if session is not None else session_scope()
+
+
+def _lock_keyword_writes(db: Session, user_id: str) -> str:
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        # Serialize upsert + eviction for one owner, including their first keyword.
+        # SQLite already serializes writers at the database level.
+        key = int.from_bytes(sha256(f"user_keywords:{user_id}".encode()).digest()[:8], "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+    return dialect
+
+
+def remember_keyword(
+    line_user_id: str,
+    description: str | None,
+    transaction_type: str,
+    category: str,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> None:
+    """Upsert the corrected label and evict older labels in the same transaction."""
+    user_id = _validate_user_id(line_user_id)
+    keyword = normalize_keyword(description or "")
+    if not keyword or keyword == "ไม่ระบุรายการ" or len(keyword) > 500:
+        return
+    _validate_transaction_type(transaction_type)
+    with _session_context(session) as db:
+        dialect = _lock_keyword_writes(db, user_id)
+        insert_keyword = postgresql_insert if dialect == "postgresql" else sqlite_insert
+        values = {
+            "transaction_type": transaction_type,
+            "category": category,
+            "updated_at": now or datetime.now(timezone.utc),
+        }
+        statement = insert_keyword(UserKeyword).values(line_user_id=user_id, keyword=keyword, **values)
+        db.execute(statement.on_conflict_do_update(index_elements=["line_user_id", "keyword"], set_=values))
+        overflow = (
+            select(UserKeyword.keyword)
+            .where(UserKeyword.line_user_id == user_id)
+            .order_by(UserKeyword.updated_at.desc(), UserKeyword.keyword.desc())
+            .offset(MAX_USER_KEYWORDS)
+        )
+        db.execute(
+            delete(UserKeyword)
+            .where(UserKeyword.line_user_id == user_id, UserKeyword.keyword.in_(overflow))
+            .execution_options(synchronize_session=False)
+        )
+
+
+def load_lexicon(
+    line_user_id: str, *, session: Session | None = None
+) -> dict[str, tuple[str, str]]:
+    """Return only the owner's learned words as data for the pure parser."""
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        rows = db.execute(
+            select(UserKeyword.keyword, UserKeyword.transaction_type, UserKeyword.category)
+            .where(UserKeyword.line_user_id == user_id)
+        )
+        return {keyword: (kind, category) for keyword, kind, category in rows}
+
+
+def clear_keywords(line_user_id: str, *, session: Session | None = None) -> None:
+    """Remove only the owner's learned words, preserving the transactions."""
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        _lock_keyword_writes(db, user_id)
+        db.execute(delete(UserKeyword).where(UserKeyword.line_user_id == user_id))
 
 
 def add_transaction(
@@ -517,6 +591,7 @@ def update_latest_transaction(
         item = db.scalar(statement)
         if item is None:
             return None
+        category_changed = item.category != category_value
         _remember_before_edit(item, now)
         item.transaction_type = kind
         item.amount_satang = amount_satang
@@ -529,6 +604,8 @@ def update_latest_transaction(
         if occurred_time is not None:
             item.occurred_time = occurred_time
         db.flush()
+        if category_changed:
+            remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
         return item
 
 
@@ -1605,7 +1682,7 @@ def execute_delete_all(
     never consume the other's confirmation.  The confirmation row is deleted
     with identity/version/type/expiry OCC guards.  Only when that succeeds are
     the user's transactions, savings goal, pending draft, export capabilities,
-    and feedback removed, all in the same transaction and every statement scoped
+    feedback and learned keywords removed, in the same transaction and every statement scoped
     by ``line_user_id``.  Global webhook-idempotency records are deliberately
     never touched.
     """
@@ -1646,6 +1723,7 @@ def execute_delete_all(
                 .where(model.line_user_id == user_id)
                 .execution_options(synchronize_session=False)
             )
+        clear_keywords(user_id, session=db)
         # Pseudonymous pilot telemetry (no-op when PILOT_SALT is unset).
         delete_pilot_events_for_user(db, user_id)
         db.flush()
@@ -1697,6 +1775,9 @@ def get_user_data_summary(
             .where(ProblemReport.line_user_id == user_id)
             .limit(1)
         ) is not None
+        has_keywords = db.scalar(
+            select(UserKeyword.keyword).where(UserKeyword.line_user_id == user_id).limit(1)
+        ) is not None
     return UserDataSummary(
         transaction_count=transaction_count,
         has_savings_goal=has_goal,
@@ -1705,6 +1786,7 @@ def get_user_data_summary(
         has_live_export_token=has_live_export_token,
         has_feedback=has_feedback,
         has_problem_reports=has_problem_reports,
+        has_keywords=has_keywords,
     )
 
 
@@ -1847,6 +1929,7 @@ def update_transaction(
         item = get_transaction(user_id, transaction_id, session=db)
         if item is None:
             return None
+        category_changed = item.category != category_value
         _remember_before_edit(item, now)
         item.transaction_type = kind
         item.amount_satang = amount_satang
@@ -1856,6 +1939,8 @@ def update_transaction(
         item.occurred_time = occurred_time
         _drop_confirm_delete_for(user_id, transaction_id, db)
         db.flush()
+        if category_changed:
+            remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
         return item
 
 

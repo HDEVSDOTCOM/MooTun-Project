@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -17,12 +18,14 @@ from typing import TypeAlias
 from zoneinfo import ZoneInfo
 
 from taxonomy import (
+    Classification,
     SEMANTIC_ACTION_PHRASES,
     TransactionType,
     classify_fee_expense,
     classify_item,
     fallback_category,
     has_supported_item_prefix,
+    normalize_keyword,
 )
 
 
@@ -634,7 +637,32 @@ def parse_onboarding(text: str) -> SimpleCommand | InvalidOnboardingCommand | No
     return None
 
 
-def parse_command(text: str, now: datetime | date | None = None) -> ParsedCommand:
+Lexicon: TypeAlias = Mapping[str, tuple[str, str]]
+_LEARNED_RULE = "user.keyword"
+
+
+def _classify_description(
+    description: str,
+    explicit_type: TransactionType | None,
+    lexicon: Lexicon | None,
+) -> Classification | None:
+    if (
+        lexicon is not None
+        and description
+        and not _is_unsafe_draft_description(description)
+        and not any(marker in description for marker in ("?", "？", "เท่าไหร่", "เท่าไร"))
+    ):
+        learned = lexicon.get(normalize_keyword(description))
+        if learned is not None:
+            kind, category = learned
+            if kind in ("income", "expense") and (explicit_type is None or explicit_type == kind):
+                return Classification(kind, category, _LEARNED_RULE)
+    return classify_item(description, explicit_type=explicit_type)
+
+
+def parse_command(
+    text: str, now: datetime | date | None = None, *, lexicon: Lexicon | None = None,
+) -> ParsedCommand:
     """Parse one Thai chat message into a typed command.
 
     Edit prefixes (``แก้ `` / ``แก้ไข ``) are intercepted here and parsed with the
@@ -646,8 +674,8 @@ def parse_command(text: str, now: datetime | date | None = None) -> ParsedComman
 
     edit_text = text.lstrip()
     if _EDIT_PREFIX_PATTERN.match(edit_text):
-        return _parse_edit_command(edit_text, now)
-    return _parse_command_core(text, now)
+        return _parse_edit_command(edit_text, now, lexicon)
+    return _parse_command_core(text, now, lexicon)
 
 
 def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCommand | None:
@@ -701,7 +729,9 @@ def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCo
     )
 
 
-def _parse_edit_command(text: str, now: datetime | date | None) -> ParsedCommand:
+def _parse_edit_command(
+    text: str, now: datetime | date | None, lexicon: Lexicon | None,
+) -> ParsedCommand:
     """Build an ``EditLatestCommand`` or ``PartialEditLatestCommand`` from a validated edit prefix."""
 
     match = _EDIT_PREFIX_PATTERN.match(text)
@@ -714,7 +744,7 @@ def _parse_edit_command(text: str, now: datetime | date | None) -> ParsedCommand
     if partial is not None:
         return partial
 
-    evidence = _parse_command_core(remainder, now)
+    evidence = _parse_command_core(remainder, now, lexicon)
     if isinstance(evidence, UnresolvedCommand):
         return _unresolved_edit(evidence.reason)
     if (
@@ -788,7 +818,9 @@ def parse_problem_report(
     return ProblemReportCommand(CommandKind.PROBLEM_REPORT, body)
 
 
-def _parse_command_core(text: str, now: datetime | date | None = None) -> ParsedCommand:
+def _parse_command_core(
+    text: str, now: datetime | date | None, lexicon: Lexicon | None,
+) -> ParsedCommand:
     """Parse one Thai chat message into a typed command.
 
     ``now`` may be a date or datetime for deterministic callers/tests. Aware
@@ -928,7 +960,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
             display_without_time,
             expense_word or income_word,
         )
-        semantic = classify_item(item_without_command, explicit_type=explicit_type)
+        semantic = _classify_description(item_without_command, explicit_type, lexicon)
         if expense or income or semantic is not None:
             item_label = item_without_command.strip(" :-")
             if len(item_label) > 500:
@@ -960,7 +992,7 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
     leading_word = expense_word or income_word
     description = _strip_transaction_words(display_without_amount, leading_word)
 
-    semantic = classify_item(description, explicit_type=explicit_type)
+    semantic = _classify_description(description, explicit_type, lexicon)
     if (
         explicit_type is None
         and semantic is None
@@ -1037,10 +1069,11 @@ def parse_followup(
     text: str,
     *,
     now: datetime | date,
+    lexicon: Lexicon | None = None,
 ) -> TransactionCommand | IncompleteCommand | UnresolvedCommand:
     """Safety-check and merge structured evidence into an incomplete transaction."""
 
-    evidence = parse_command(text, now=now)
+    evidence = parse_command(text, now=now, lexicon=lexicon)
     if isinstance(
         evidence,
         (
@@ -1094,14 +1127,18 @@ def parse_followup(
         and draft.occurred_time != evidence_time
     ):
         return _unresolved(FOLLOWUP_CONFLICT_REASON)
+    draft_explicit = (draft.inference_rule or "").startswith("explicit.")
+    evidence_explicit = (evidence_rule or "").startswith("explicit.")
+    replaces_learned_type = (
+        draft.inference_rule == _LEARNED_RULE and evidence_explicit
+        and draft.transaction_type != evidence_type
+    )
     if (
         draft.transaction_type is not None
         and evidence_type is not None
         and draft.transaction_type != evidence_type
-        and not (
-            (draft.inference_rule or "").startswith("explicit.")
-            and not (evidence_rule or "").startswith("explicit.")
-        )
+        and not (draft_explicit and not evidence_explicit)
+        and not replaces_learned_type
     ):
         return _unresolved(FOLLOWUP_CONFLICT_REASON)
     if (
@@ -1117,7 +1154,7 @@ def parse_followup(
     ):
         return _unresolved(FOLLOWUP_CONFLICT_REASON)
 
-    transaction_type = draft.transaction_type or evidence_type
+    transaction_type = evidence_type if replaces_learned_type else draft.transaction_type or evidence_type
     amount = draft.amount or evidence_amount
     description = draft.description or evidence_description
     occurred_time = draft.occurred_time or evidence_time
@@ -1130,10 +1167,17 @@ def parse_followup(
     if not changed:
         return _unresolved("ยังไม่มีข้อมูลใหม่ที่ใช้เติมรายการ")
 
-    category = draft.category or evidence_category
-    inference_rule = draft.inference_rule or evidence_rule
+    # Reuse a category only if its evidence agrees with the final direction.
+    # Preserve legacy merging when there was no conflicting learned evidence.
+    if replaces_learned_type:
+        category, inference_rule = evidence_category, evidence_rule
+    elif evidence_rule == _LEARNED_RULE and evidence_type != transaction_type:
+        category, inference_rule = draft.category, draft.inference_rule
+    else:
+        category = draft.category or evidence_category
+        inference_rule = draft.inference_rule or evidence_rule
     if transaction_type is not None and description:
-        classification = classify_item(description, explicit_type=transaction_type)
+        classification = _classify_description(description, transaction_type, lexicon)
         if classification is not None:
             category = classification.category
             inference_rule = inference_rule or classification.rule_id
@@ -1231,6 +1275,8 @@ def _batch_incomplete_reason(command: IncompleteCommand) -> str:
 def parse_batch(
     text: str,
     now: datetime | date | None = None,
+    *,
+    lexicon: Lexicon | None = None,
 ) -> BatchCommand | BatchError | None:
     """Parse a multi-line message into an atomic batch, or return ``None`` for legacy handling."""
 
@@ -1279,7 +1325,7 @@ def parse_batch(
             if _has_explicit_date(normalized_line):
                 return BatchError(line_num, line_text, "พบวันที่มากกว่าหนึ่งค่า")
 
-        parsed = parse_command(line_text, now=now)
+        parsed = parse_command(line_text, now=now, lexicon=lexicon)
         if isinstance(parsed, TransactionCommand):
             if len(parsed.description) > 500:
                 return BatchError(line_num, line_text, "ชื่อรายการยาวเกิน 500 ตัวอักษร")

@@ -73,6 +73,23 @@ class Transaction(Base):
         return Decimal(self.amount_satang) / Decimal(100)
 
 
+class UserKeyword(Base):
+    """An owner-scoped exact description learned from a category correction."""
+
+    __tablename__ = "user_keywords"
+    __table_args__ = (
+        CheckConstraint(
+            "transaction_type IN ('income', 'expense')", name="ck_user_keywords_valid_type"
+        ),
+    )
+
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    keyword: Mapped[str] = mapped_column(String(500), primary_key=True)
+    transaction_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    category: Mapped[str] = mapped_column(String(100), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ExportToken(Base):
     """Revocable export capability; only its SHA-256 hash is stored here."""
 

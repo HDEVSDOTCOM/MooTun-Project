@@ -8,10 +8,16 @@ as ``ข้าว`` in ``ขายข้าว 50``.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
 TransactionType = Literal["expense", "income"]
+
+
+def normalize_keyword(text: str) -> str:
+    """Canonicalize a complete learned description without matching substrings."""
+    return unicodedata.normalize("NFC", " ".join(text.split()).casefold())
 
 @dataclass(frozen=True)
 class CategoryRule:
