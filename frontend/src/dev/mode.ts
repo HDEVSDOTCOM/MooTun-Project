@@ -1,3 +1,8 @@
 // Read once so in-app navigation keeps the fixture session even as links change the query.
-export const previewMode = import.meta.env.DEV && typeof window !== "undefined"
-  && new URLSearchParams(window.location.search).get("preview") === "1";
+export type PreviewScenario = "empty" | "new" | "full";
+
+const params = import.meta.env.DEV && typeof window !== "undefined"
+  ? new URLSearchParams(window.location.search) : null;
+export const previewMode = params?.get("preview") === "1";
+const scenario = previewMode ? params?.get("scenario") : null;
+export const previewScenario: PreviewScenario = scenario === "empty" || scenario === "new" ? scenario : "full";

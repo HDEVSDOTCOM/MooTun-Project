@@ -1,4 +1,4 @@
-import { previewMode } from "./dev/mode";
+import { previewMode, previewScenario } from "./dev/mode";
 
 export type ErrorCode =
   | "UNAUTHORIZED"
@@ -84,6 +84,63 @@ export interface MonthlySeries {
     expense_satang: number;
   }[];
   as_of: string;
+}
+
+export interface DailyTotal {
+  date: string;
+  income_baht: string;
+  expense_baht: string;
+  // For charts and calendar shading only; display the decimal strings above.
+  income_satang: number;
+  expense_satang: number;
+}
+
+export interface DailyAnalytics {
+  currency: "THB";
+  timezone: "Asia/Bangkok";
+  month: string;
+  previous_month: string;
+  today: string;
+  days: DailyTotal[];
+  previous_days: DailyTotal[];
+  comparison: {
+    as_of_day: number;
+    current_expense_baht: string;
+    previous_expense_baht: string;
+    difference_baht: string;
+    direction: "more" | "less" | "same";
+  };
+  as_of: string;
+}
+
+export type ChecklistKey = "first_transaction" | "savings_goal" | "three_day_streak";
+
+export interface Insights {
+  greeting: string;
+  advice: string[];
+  streak: { days: number; last_recorded_on: string | null };
+  checklist: {
+    items: { key: ChecklistKey; done: boolean }[];
+    done_count: number;
+    total: 3;
+    complete: boolean;
+  };
+  as_of: string;
+}
+
+export const INSIGHTS_PATH = "/api/me/insights";
+
+export function dailyPath(month?: string): string {
+  const path = "/api/me/analytics/daily";
+  return month === undefined ? path : `${path}?${new URLSearchParams({ month })}`;
+}
+
+export function fetchDaily(token: string, signal: AbortSignal, month?: string): Promise<DailyAnalytics> {
+  return getMe<DailyAnalytics>(dailyPath(month), token, signal);
+}
+
+export function fetchInsights(token: string, signal: AbortSignal): Promise<Insights> {
+  return getMe<Insights>(INSIGHTS_PATH, token, signal);
 }
 
 export interface CategoryTotals {
@@ -204,7 +261,7 @@ export async function getMe<T>(path: string, token: string, signal: AbortSignal)
   if (import.meta.env.DEV && previewMode) {
     const { previewRead } = await import("./dev/fixtures");
     signal.throwIfAborted();
-    return previewRead(path) as T;
+    return previewRead(path, previewScenario) as T;
   }
   const response = await fetch(path, {
     headers: { Authorization: `Bearer ${token}` },

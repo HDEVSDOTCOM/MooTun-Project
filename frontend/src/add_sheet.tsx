@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { AddSheet } from "./components/AddSheet";
 import { useSession } from "./session";
+import { DataVersionContext } from "./data_version";
+
+export { useDataVersion } from "./data_version";
 
 type AddOptions = { type?: "expense" | "income" };
 interface AddSheetControls {
@@ -8,7 +11,6 @@ interface AddSheetControls {
 }
 
 const AddSheetContext = createContext<AddSheetControls | null>(null);
-const DataVersionContext = createContext(0);
 
 export function AddSheetProvider({ children }: { children: ReactNode }) {
   const { phase, signal } = useSession();
@@ -38,9 +40,4 @@ export function useAddSheet(): AddSheetControls {
   const controls = useContext(AddSheetContext);
   if (!controls) throw new Error("useAddSheet outside AddSheetProvider");
   return controls;
-}
-
-// Pass to useMe for reads affected by creating a transaction; only mounted reads re-run.
-export function useDataVersion(): number {
-  return useContext(DataVersionContext);
 }

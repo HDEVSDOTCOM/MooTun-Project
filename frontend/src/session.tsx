@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, getMe, type Summary } from "./api";
+import { ApiError, dailyPath, getMe, INSIGHTS_PATH, type DailyAnalytics, type Insights, type Summary } from "./api";
+import { useDataVersion } from "./data_version";
 import { previewMode } from "./dev/mode";
 import { idToken, initLiff, isInitialized, login as liffLogin } from "./liff";
 
@@ -230,4 +231,13 @@ export function useMe<T>(path: string | null, version = 0): Resource<T> {
   }, [phase, token, signal, path, requireAuth, attempt, version]);
 
   return { ...resource, retry: () => setAttempt((value) => value + 1) };
+}
+
+// Omit month to use the server's current Bangkok month.
+export function useDaily(month?: string): Resource<DailyAnalytics> {
+  return useMe<DailyAnalytics>(dailyPath(month), useDataVersion());
+}
+
+export function useInsights(): Resource<Insights> {
+  return useMe<Insights>(INSIGHTS_PATH, useDataVersion());
 }
