@@ -426,6 +426,7 @@ class OtherCommandTests(unittest.TestCase):
             "ช่วยเหลือ": CommandKind.HELP,
             "ล่าสุด": CommandKind.RECENT,
             "สรุปเดือนนี้": CommandKind.MONTHLY_SUMMARY,
+            "สรุป": CommandKind.MONTHLY_SUMMARY,
             "ลบล่าสุด": CommandKind.DELETE_LATEST,
             "ลบข้อมูลทั้งหมด": CommandKind.DELETE_ALL,
             "เป้าหมาย": CommandKind.SAVINGS_STATUS,
@@ -1023,6 +1024,11 @@ def test_doubtful_text_never_becomes_a_draft(text):
     assert not isinstance(
         parse_command(text, now=TODAY), (IncompleteCommand, TransactionCommand)
     )
+
+
+@pytest.mark.parametrize("text", ["สรุป!", "สรุปข้าว50", "สรุป ค่าอาหาร", "สรุป จ่ายค่าข้าว 50", "สรุปเดือนนี้ 50"])
+def test_summary_keyword_must_match_the_whole_message(text):
+    assert isinstance(parse_command(text, now=TODAY), UnresolvedCommand)
 
 
 def test_edit_with_unknown_item_is_rejected_not_drafted():

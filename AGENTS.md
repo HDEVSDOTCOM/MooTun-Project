@@ -141,13 +141,28 @@ Rich menu (separate from the web deploy): `richmenu_config.py` is pure data (are
 actions, aliases `mootoon-page1/2`); `richmenu_deploy.py` publishes it with the
 committed `richmenu/page*.jpg`. Message buttons must stay valid parser commands
 (`test_richmenu.py` enforces it). Page 2 labels are drawn by Pillow without raqm, so
-avoid stacked Thai marks such as "ตั้ง". Page 1's grid tiles open Mini App tabs; its "จด"
-tile sends `a=compose`. The webhook ignores the menu's other (`richmenu=…`) postbacks.
+avoid stacked Thai marks such as "ตั้ง". Page 1's "จด" tile sends `a=compose` and its
+"สรุป" tile (`R1A`) sends `สรุปเดือนนี้`. The tab links and Help tile remain available.
+The webhook ignores the menu's other (`richmenu=…`) postbacks.
 Config changes reach users only after the "Deploy rich menu" workflow runs with `dry_run`
 unticked (it defaults to a dry run, which changes nothing at LINE). The menu's LIFF ID and
 `MINIAPP_DEVELOPING_LIFF_ID` on Vercel must name the same internal channel (Developing
 `2011960945-…` or Published `2011960948-…`): otherwise `liff.init` fails inside LINE and the
 Mini App shows only "เชื่อมต่อ LINE ไม่สำเร็จ" with a retry button.
+
+`สรุป` and `สรุปเดือนนี้` return a Flex carousel (`dashboard.py`) with the original
+`format_monthly_summary` text as altText. The cards show the month's balance, a same-date
+expense comparison, the top five income/expense categories by amount, recording streak and
+advice, a conditional savings goal, and a spending calendar. Cards link to the matching
+Mini App tab when the LIFF ID is configured and provide chat commands otherwise.
+The 14 `category-*.svg` files also render to chat PNGs in `media/` via `icons/render.py`.
+The dashboard uses the Mini App's light theme tokens and omits images for unavailable PNGs.
+`repository.daily_totals` groups by `occurred_on` and fills every day in both months with
+integer satang values. `month_to_date_comparison` uses matching day numbers and caps the
+prior period at month end. `recording_streak` counts distinct Bangkok `created_at` dates
+back from today or yesterday. `insights.py` provides the Bangkok-time greeting, savings pace,
+and up to two deterministic tips. Spending estimates start on day seven with at least
+three days of spending, and compare only elapsed dates.
 
 Single-bot setup with TripFund (group trip bills, a separate Next.js repo that lives in
 `./TripFund/`: gitignored here, its own git (private GitHub repo HDEVSDOTCOM/TripFund), its own `AGENTS.md`/`STATUS.md`;

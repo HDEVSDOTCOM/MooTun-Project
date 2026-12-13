@@ -44,6 +44,7 @@ def test_pages_share_geometry_and_limit():
 @pytest.mark.parametrize(
     ("page", "area", "kind"),
     [
+        ("page1", "R1A", CommandKind.MONTHLY_SUMMARY),
         ("page1", "R3B", CommandKind.HELP),
         ("page2", "R2A", CommandKind.DELETE_LATEST),
         ("page2", "R2B", CommandKind.EXPORT),
@@ -78,11 +79,14 @@ def test_compose_tile_asks_for_the_jot_card_without_opening_the_keyboard():
 
 
 def test_page1_tiles_open_mini_app_tabs_like_the_ref():
-    tabs = {area: _action("page1", area) for area in ("R1A", "R1B", "R2A", "R2B", "R3A")}
+    tabs = {area: _action("page1", area) for area in ("R1B", "R2A", "R2B", "R3A")}
     assert all(action["type"] == "uri" for action in tabs.values())
-    assert tabs["R1A"] == {"type": "uri", "label": "สรุป", "uri": f"https://liff.line.me/{config.LIFF_ID}/summary"}
     assert tabs["R2B"] == {"type": "uri", "label": "รายการ",
                            "uri": f"https://liff.line.me/{config.LIFF_ID}/transactions"}
+
+
+def test_page1_summary_tile_requests_the_chat_dashboard():
+    assert _action("page1", "R1A") == {"type": "message", "label": "สรุป", "text": "สรุปเดือนนี้"}
 
 
 def test_uri_buttons_target_our_liff_tabs():

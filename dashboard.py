@@ -1,0 +1,210 @@
+"""LINE Flex dashboard builders, using the Mini App's light theme colors."""
+
+from __future__ import annotations
+
+from calendar import Calendar
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Mapping, Sequence
+
+from flex import MonthTotal
+from insights import savings_pace
+from messages import _clean, format_amount
+from repository import DailyTotal, MonthComparison, RecordingStreak
+
+CARD = "#FFFFFF"
+INK = "#2B2226"
+INK_2 = "#5F5459"
+INSET = "#F8F4F0"
+TRACK = "#EFE6E9"
+BRAND = "#CC1766"
+BRAND_SOFT = "#FDE7F0"
+INCOME = "#208961"
+INCOME_INK = "#136D46"
+EXPENSE_INK = "#B72A32"
+EXPENSE_SOFT = "#FCEAEA"
+HERO = "#AA1457"
+
+# Names, icon keys and colors follow CategoryIcon.tsx and index.css.
+CATEGORY_COLORS = {
+    "อาหาร": ("food", "#A84A16"),
+    "เดินทาง": ("transport", "#245DB8"),
+    "ที่พัก": ("housing", "#16716F"),
+    "บิลและบริการ": ("bills", "#4B6177"),
+    "การศึกษา": ("education", "#5547B7"),
+    "สุขภาพ": ("health", "#176C88"),
+    "ชอปปิง": ("shopping", "#7E419D"),
+    "บันเทิง": ("entertainment", "#8D5B0D"),
+    "อื่นๆ": ("other", "#66616C"),
+    "เงินเดือน": ("salary", "#216A40"),
+    "ขายของ": ("sales", "#21795A"),
+    "งานพิเศษ": ("freelance", "#127265"),
+    "เงินได้รับ": ("received", "#526D22"),
+    "รายรับอื่นๆ": ("other-income", "#366C60"),
+}
+
+
+@dataclass(frozen=True)
+class DashboardCategory:
+    name: str
+    satang: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class GoalProgress:
+    title: str
+    saved_satang: int
+    target_satang: int
+    deadline: date | None
+
+
+def _text(text: str, size: str = "sm", color: str = INK, **props) -> dict:
+    return {"type": "text", "text": text, "size": size, "color": color, "wrap": True, **props}
+
+
+def _box(contents: list[dict], layout: str = "vertical", **props) -> dict:
+    return {"type": "box", "layout": layout, "contents": contents, **props}
+
+
+def _amount(satang: int) -> str:
+    return f"฿{format_amount(Decimal(satang) / 100)}"
+
+
+def _bar(percent: int, color: str) -> dict:
+    return _box([
+        _box([{"type": "filler"}], flex=percent, backgroundColor=color),
+        _box([{"type": "filler"}], flex=100 - percent, backgroundColor=TRACK),
+    ], "horizontal", height="6px", cornerRadius="3px")
+
+
+def _bubble(title: str, content: list[dict], liff_id: str | None, *, tab: str,
+            label: str, fallback: str, fallback_label: str | None = None, hero: dict | None = None) -> dict:
+    action = {"type": "uri", "label": label, "uri": f"https://liff.line.me/{liff_id}/{tab}"} if liff_id else {
+        "type": "message", "label": fallback_label or fallback, "text": fallback,
+    }
+    return {
+        "type": "bubble",
+        "size": "mega",
+        "header": hero or _box([_text(title, "lg", weight="bold")], paddingAll="16px", backgroundColor=CARD),
+        "body": _box(content, paddingAll="16px", spacing="md", backgroundColor=CARD),
+        "footer": _box([{"type": "button", "style": "primary", "height": "sm", "color": BRAND, "action": action}],
+                       paddingAll="16px", paddingTop="0px", backgroundColor=CARD),
+    }
+
+
+def _monthly_card(month: str, income: int, expense: int, comparison: MonthComparison,
+                  salutation: str, liff_id: str | None) -> dict:
+    delta = comparison.current.expense_satang - comparison.previous.expense_satang
+    period = "เทียบถึงวันเดียวกันของเดือนก่อน"
+    if not comparison.previous.income_satang and not comparison.previous.expense_satang:
+        change = _text("ยังไม่มีข้อมูลช่วงเดียวกันเดือนก่อน", "xs", INK_2)
+    elif delta == 0:
+        change = _text(f"รายจ่ายเท่าเดิม · {period}", "xs", INK_2)
+    else:
+        arrow, direction, color = ("↗", "เพิ่ม", EXPENSE_INK) if delta > 0 else ("↘", "ลด", INCOME_INK)
+        change = _text(f"{arrow} รายจ่าย{direction} {_amount(abs(delta))}\n{period}", "xs", color)
+
+    balance = income - expense
+    hero = _box([
+        _text(salutation, "sm", CARD),
+        _text(f"สรุป{month}", "lg", CARD, weight="bold"),
+        _text("คงเหลือ", "xs", CARD, margin="lg"),
+        _text(("−" if balance < 0 else "") + _amount(abs(balance)), "xxl", CARD, weight="bold"),
+    ], paddingAll="16px", spacing="xs", backgroundColor=HERO)
+
+    money_rows = _box([
+        _money_row("รายรับ", "+" + _amount(income), INCOME_INK),
+        _money_row("รายจ่าย", "−" + _amount(expense), EXPENSE_INK),
+    ], backgroundColor=INSET, cornerRadius="12px", spacing="sm", paddingAll="12px")
+    return _bubble("สรุป", [money_rows, change], liff_id, tab="summary", label="เปิดหน้าสรุป",
+                   fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด", hero=hero)
+
+
+def _money_row(label: str, amount: str, color: str) -> dict:
+    return _box([_text(label, "xs", flex=1), _text(amount, "sm", color, flex=0, weight="bold")],
+                "horizontal", spacing="sm", alignItems="center")
+
+
+def _category_card(categories: Sequence[DashboardCategory], liff_id: str | None, icons: Mapping[str, str]) -> dict:
+    ranked = sorted((row for row in categories if row.satang > 0), key=lambda row: (-row.satang, row.name, row.kind))
+    total = sum(row.satang for row in ranked)
+    rows = []
+    for row in ranked[:5]:
+        key, color = CATEGORY_COLORS.get(row.name, CATEGORY_COLORS["อื่นๆ"])
+        image = icons.get(f"category-{key}")
+        income = row.kind == "income"
+        sign = "+" if income else "−"
+        title = _box([
+            *([{"type": "image", "url": image, "size": "18px", "aspectMode": "fit", "flex": 0}] if image else []),
+            _text(_clean(row.name, "ไม่ระบุหมวด"), "xs", flex=1, maxLines=2),
+            _text(sign + _amount(row.satang), "xs", INCOME_INK if income else EXPENSE_INK, flex=0, weight="bold"),
+        ], "horizontal", spacing="sm", alignItems="center")
+        share = min(99, max(1, MonthTotal(row.satang, total).percent)) if row.satang < total else 100
+        rows.append(_box([title, _bar(share, color)], spacing="xs"))
+    return _bubble("ยอดตามหมวด", rows or [_text("เดือนนี้ยังไม่มีรายการครับ", "sm", INK_2)], liff_id,
+                   tab="analysis?section=categories", label="ดูหมวดทั้งหมด", fallback="ช่วยเหลือ", fallback_label="ดูวิธีใช้")
+
+
+def _insight_card(streak: RecordingStreak, advice: Sequence[str], liff_id: str | None) -> dict:
+    run = f"จดต่อเนื่อง {streak.days:,} วัน" if streak.days else "ยังไม่มีสตรีคในตอนนี้"
+    chip = _box([_text(run, "sm", HERO, weight="bold")], backgroundColor=BRAND_SOFT,
+                cornerRadius="12px", paddingAll="12px")
+    return _bubble("หมูตุ๋นบอก", [chip, *[_text(line, maxLines=4) for line in advice]], liff_id,
+                   tab="summary", label="เปิดหน้าสรุป", fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด")
+
+
+def _savings_card(goal: GoalProgress, today: date, liff_id: str | None) -> dict:
+    percent = min(100, goal.saved_satang * 100 // goal.target_satang)
+    content = [
+        _text(_clean(goal.title, "เป้าหมายการออม"), weight="bold", maxLines=2),
+        _text(f"ออมแล้ว {_amount(goal.saved_satang)}", "lg", weight="bold"),
+        _text(f"{percent}% ของเป้า {_amount(goal.target_satang)}", "xs", INK_2),
+        _bar(percent, INCOME),
+    ]
+    if percent == 100:
+        content.append(_text("ออมถึงเป้าแล้วครับ", "sm", INCOME_INK))
+    elif pace := savings_pace(goal.target_satang - goal.saved_satang, goal.deadline, today):
+        content.append(_text(pace))
+    else:
+        content.append(_text("ตั้งวันครบกำหนดเพื่อดูยอดออมต่อเดือน", "xs", INK_2))
+    return _bubble("เป้าหมายการออม", content, liff_id, tab="savings", label="ดูเป้าหมาย", fallback="เป้าหมาย")
+
+
+def _calendar_card(daily: Sequence[DailyTotal], today: date, liff_id: str | None) -> dict:
+    amounts = {day.day.day: day.expense_satang for day in daily}
+    peak = max(amounts.values(), default=0)
+
+    def cell(day: int) -> dict:
+        spending = amounts.get(day, 0)
+        strong = spending > 0 and spending * 2 >= peak
+        fill = EXPENSE_INK if strong else EXPENSE_SOFT if spending else INSET
+        text = _text(str(day), "13px", CARD if strong else INK, align="center", weight="bold")
+        return _box([text] if day else [{"type": "filler"}], flex=1, height="27px", justifyContent="center",
+                    backgroundColor=fill if day else CARD, cornerRadius="6px")
+
+    weekdays = _box([_text(label, "12px", INK_2, align="center", flex=1) for label in
+                     ("จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา.")], "horizontal", spacing="xs")
+    weeks = [_box([cell(day) for day in week], "horizontal", spacing="xs")
+             for week in Calendar().monthdayscalendar(today.year, today.month)]
+    grid = _box([weekdays, *weeks], spacing="xs")
+    caption = "สีเข้มขึ้นเมื่อใช้จ่ายมากขึ้น" if peak else "เดือนนี้ยังไม่มีรายจ่ายครับ"
+    return _bubble("ปฏิทินรายจ่าย", [grid, _text(caption, "xs", INK_2)], liff_id, tab="transactions",
+                   label="ดูรายการรายวัน", fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด")
+
+
+def dashboard_carousel(
+    *, month: str, income: int, expense: int, comparison: MonthComparison, categories: Sequence[DashboardCategory],
+    streak: RecordingStreak, salutation: str, advice: Sequence[str], goal: GoalProgress | None,
+    daily: Sequence[DailyTotal], today: date, liff_id: str | None, icons: Mapping[str, str],
+) -> dict:
+    cards = [
+        _monthly_card(month, income, expense, comparison, salutation, liff_id),
+        _category_card(categories, liff_id, icons),
+        _insight_card(streak, advice, liff_id),
+    ]
+    if goal is not None:
+        cards.append(_savings_card(goal, today, liff_id))
+    cards.append(_calendar_card(daily, today, liff_id))
+    return {"type": "carousel", "contents": cards}

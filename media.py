@@ -14,6 +14,9 @@ ICONS: Final = (
     "done", "pencil", "restore", "delete",        # card titles
     "btn-edit", "btn-delete", "btn-undo",         # card buttons
     "expense", "income", "chart", "lock", "help",  # Help chips
+    "category-food", "category-transport", "category-housing", "category-bills", "category-education",
+    "category-health", "category-shopping", "category-entertainment", "category-other", "category-salary",
+    "category-sales", "category-freelance", "category-received", "category-other-income",
 )
 MEDIA_NAME = re.compile(rf"(?:pig-(?:record|edit|delete|restore)|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
 # A pose without its own file borrows another one.

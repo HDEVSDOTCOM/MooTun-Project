@@ -27,6 +27,7 @@ from taxonomy import (
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
+MONTHLY_SUMMARY_PHRASES = frozenset({"สรุป", "สรุปเดือนนี้", "ดูสรุปเดือนนี้", "รายงานเดือนนี้"})
 
 
 class CommandKind(str, Enum):
@@ -715,8 +716,10 @@ def _parse_command_core(text: str, now: datetime | date | None = None) -> Parsed
         return SimpleCommand(CommandKind.DELETE_LATEST)
     if normalized in {"ล่าสุด", "รายการล่าสุด", "ดูรายการล่าสุด"}:
         return SimpleCommand(CommandKind.RECENT)
-    if normalized in {"สรุปเดือนนี้", "ดูสรุปเดือนนี้", "รายงานเดือนนี้"}:
+    if normalized in MONTHLY_SUMMARY_PHRASES:
         return SimpleCommand(CommandKind.MONTHLY_SUMMARY)
+    if normalized.startswith("สรุป"):
+        return _unresolved("คำสั่งสรุปมีคำต่อท้าย", ambiguous=False)
     if normalized in {"ช่วยเหลือ", "ช่วยด้วย", "วิธีใช้", "help", "เมนู"}:
         return SimpleCommand(CommandKind.HELP)
     if normalized in {"เป้าหมาย", "เป้าหมายการออม", "ดูเป้าหมาย"}:
