@@ -28,6 +28,9 @@ from sqlalchemy.orm import Session
 from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
+    AiConsent,
+    AiUsage,
+    AiUsageMonthly,
     ExportToken,
     PendingAction,
     PendingTransaction,
@@ -69,6 +72,14 @@ DELETE_ALL_TARGET_SENTINEL = 0
 CHAT_DELETE_ALL_ACTION = "confirm_delete_all"
 WEB_DELETE_ALL_ACTION = "web_delete_all"
 DELETE_ALL_ACTION_TYPES = frozenset({CHAT_DELETE_ALL_ACTION, WEB_DELETE_ALL_ACTION})
+
+# Phase 4B: an AI-read transaction waiting for the user's [บันทึก].  It lives in
+# the single pending_actions slot (not pending_transactions, which is the chat
+# follow-up draft parse_followup completes) and is confirmable ONLY by its own
+# postback via ``confirm_ai_proposal`` -- never by the chat word "ยืนยัน".
+AI_PROPOSAL_ACTION = "confirm_ai_tx"
+AI_PROPOSAL_TTL = timedelta(minutes=10)
+AI_PROPOSAL_TARGET_SENTINEL = 0
 
 
 class PendingTransactionConflictError(RuntimeError):
@@ -134,6 +145,7 @@ class UserDataSummary:
     has_feedback: bool
     has_problem_reports: bool = False
     has_keywords: bool = False
+    has_ai_data: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -146,6 +158,7 @@ class UserDataSummary:
             or self.has_feedback
             or self.has_problem_reports
             or self.has_keywords
+            or self.has_ai_data
         )
 
 
@@ -1427,7 +1440,8 @@ def invalidate_pending_action(
     """Discard an unrelated deletion confirmation action.
 
     ``confirm_delete`` and both delete-all types are dropped by unrelated
-    state mutations.  An active ``undo_delete`` snapshot is intentionally
+    state mutations; a ``confirm_ai_tx`` proposal may also be dropped this way
+    when a caller chooses to.  An active ``undo_delete`` snapshot is intentionally
     preserved: unrelated transactions, edits, draft completions, and stateless
     commands must not consume the user's pending undo opportunity.
     """
@@ -1444,7 +1458,7 @@ def invalidate_pending_action(
                 PendingAction.action_id == expected_action_id,
                 PendingAction.version == expected_version,
                 PendingAction.action_type.in_(
-                    ["confirm_delete", *DELETE_ALL_ACTION_TYPES]
+                    ["confirm_delete", *DELETE_ALL_ACTION_TYPES, AI_PROPOSAL_ACTION]
                 ),
                 PendingAction.expires_at > current_time,
             )
@@ -1668,6 +1682,417 @@ def replace_pending_action_with_delete_all(
         return result.rowcount == 1
 
 
+# ---------------------------------------------------------------------------
+# Phase 4B: AI consent, usage limits and the ``confirm_ai_tx`` proposal.
+#
+# None of these functions sees message text or AI output text beyond the
+# already-validated proposal fields; they never log.
+
+
+class AiReserveStatus(str, Enum):
+    ALLOWED = "allowed"
+    USER_LIMIT = "user_limit"
+    GLOBAL_LIMIT = "global_limit"
+
+
+@dataclass(frozen=True)
+class AiReservation:
+    status: AiReserveStatus
+    # True at most once per Bangkok day per user, on the first refused reservation.
+    notify_limit: bool = False
+
+    @property
+    def allowed(self) -> bool:
+        return self.status == AiReserveStatus.ALLOWED
+
+
+class AiProposalOutcome(str, Enum):
+    SAVED = "saved"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+    NOT_FOUND = "not_found"
+
+
+@dataclass(frozen=True)
+class AiProposalResult:
+    outcome: AiProposalOutcome
+    transaction: Transaction | None = None
+
+
+def _aware_utc(now: datetime | None) -> datetime:
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+    return current_time
+
+
+def _dialect_insert(db: Session):
+    return postgresql_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+
+
+def get_ai_consent(
+    line_user_id: str, *, session: Session | None = None
+) -> bool | None:
+    """True/False for a recorded decision, ``None`` when the user was never asked."""
+
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        row = db.get(AiConsent, user_id, populate_existing=True)
+        return None if row is None else bool(row.consented)
+
+
+def set_ai_consent(
+    line_user_id: str,
+    consented: bool,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> None:
+    """Record (or change) the user's AI decision with its timestamp; latest wins."""
+
+    user_id = _validate_user_id(line_user_id)
+    if not isinstance(consented, bool):
+        raise TypeError("consented must be a bool")
+    current_time = _aware_utc(now)
+    with _session_context(session) as db:
+        values = {"consented": consented, "decided_at": current_time, "updated_at": current_time}
+        statement = _dialect_insert(db)(AiConsent).values(line_user_id=user_id, **values)
+        db.execute(statement.on_conflict_do_update(index_elements=["line_user_id"], set_=values))
+        db.flush()
+
+
+def _validate_limit(value: int, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative int")
+    return value
+
+
+def reserve_ai_call(
+    line_user_id: str,
+    *,
+    daily_limit: int,
+    monthly_limit: int,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> AiReservation:
+    """Atomically count one AI call BEFORE it is made, or refuse it.
+
+    The per-user counter covers one Bangkok calendar day and the system-wide
+    counter one Bangkok calendar month.  Each increment is a single guarded
+    ``UPDATE ... SET call_count = call_count + 1 WHERE call_count < limit`` so
+    concurrent webhooks can never exceed a limit.  If the user is under their
+    limit but the global one is hit, the user's increment is undone in the
+    same transaction.  A refusal sets ``notify_limit`` only the first time per
+    Bangkok day (``last_limit_notice_on``).
+    """
+
+    user_id = _validate_user_id(line_user_id)
+    _validate_limit(daily_limit, "daily_limit")
+    _validate_limit(monthly_limit, "monthly_limit")
+    day = _aware_utc(now).astimezone(BANGKOK).date()
+    month = f"{day.year:04d}-{day.month:02d}"
+    with _session_context(session) as db:
+        insert_row = _dialect_insert(db)
+        db.execute(
+            insert_row(AiUsage)
+            .values(line_user_id=user_id, day=day, call_count=0, last_limit_notice_on=None)
+            .on_conflict_do_nothing(index_elements=["line_user_id"])
+        )
+        # A new Bangkok day starts a fresh per-user count.
+        db.execute(
+            update(AiUsage)
+            .where(AiUsage.line_user_id == user_id, AiUsage.day != day)
+            .values(day=day, call_count=0)
+            .execution_options(synchronize_session=False)
+        )
+        user_ok = db.execute(
+            update(AiUsage)
+            .where(
+                AiUsage.line_user_id == user_id,
+                AiUsage.day == day,
+                AiUsage.call_count < daily_limit,
+            )
+            .values(call_count=AiUsage.call_count + 1)
+            .execution_options(synchronize_session=False)
+        ).rowcount == 1
+        if not user_ok:
+            status = AiReserveStatus.USER_LIMIT
+        else:
+            db.execute(
+                insert_row(AiUsageMonthly)
+                .values(month=month, call_count=0)
+                .on_conflict_do_nothing(index_elements=["month"])
+            )
+            global_ok = db.execute(
+                update(AiUsageMonthly)
+                .where(AiUsageMonthly.month == month, AiUsageMonthly.call_count < monthly_limit)
+                .values(call_count=AiUsageMonthly.call_count + 1)
+                .execution_options(synchronize_session=False)
+            ).rowcount == 1
+            if global_ok:
+                db.flush()
+                return AiReservation(AiReserveStatus.ALLOWED)
+            db.execute(
+                update(AiUsage)
+                .where(
+                    AiUsage.line_user_id == user_id,
+                    AiUsage.day == day,
+                    AiUsage.call_count > 0,
+                )
+                .values(call_count=AiUsage.call_count - 1)
+                .execution_options(synchronize_session=False)
+            )
+            status = AiReserveStatus.GLOBAL_LIMIT
+        notify = db.execute(
+            update(AiUsage)
+            .where(
+                AiUsage.line_user_id == user_id,
+                or_(AiUsage.last_limit_notice_on.is_(None), AiUsage.last_limit_notice_on != day),
+            )
+            .values(last_limit_notice_on=day)
+            .execution_options(synchronize_session=False)
+        ).rowcount == 1
+        db.flush()
+        return AiReservation(status, notify_limit=notify)
+
+
+def _proposal_snapshot(proposal: Any) -> dict[str, Any]:
+    """Re-check a validated proposal before it is stored (defence in depth)."""
+
+    kind = proposal.transaction_type
+    if kind not in ("income", "expense"):
+        raise ValueError("transaction_type must be 'income' or 'expense'")
+    satang = proposal.amount_satang
+    if isinstance(satang, bool) or not isinstance(satang, int) or not 0 < satang <= 99_999_999_999:
+        raise ValueError("amount_satang out of range")
+    if baht_to_satang(proposal.amount) != satang:
+        raise ValueError("amount and amount_satang disagree")
+    category = proposal.category
+    if not isinstance(category, str) or not category.strip():
+        raise ValueError("category is required")
+    description = proposal.description
+    if description is not None and (not isinstance(description, str) or len(description) > 500):
+        raise ValueError("description is invalid")
+    occurred_on = proposal.occurred_on
+    if isinstance(occurred_on, datetime) or not isinstance(occurred_on, date):
+        raise ValueError("occurred_on must be a date")
+    occurred_time = proposal.occurred_time
+    if occurred_time is not None and not isinstance(occurred_time, time):
+        raise ValueError("occurred_time must be a time or None")
+    return {
+        "snapshot_transaction_id": None,
+        "snapshot_transaction_type": kind,
+        "snapshot_amount_satang": satang,
+        "snapshot_category": category.strip(),
+        "snapshot_description": description,
+        "snapshot_occurred_on": occurred_on,
+        "snapshot_occurred_time": occurred_time,
+    }
+
+
+def _load_action(db: Session, user_id: str) -> PendingAction | None:
+    return db.scalar(
+        select(PendingAction)
+        .where(PendingAction.line_user_id == user_id)
+        .execution_options(populate_existing=True)
+    )
+
+
+def create_ai_proposal(
+    line_user_id: str,
+    proposal: Any,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> PendingAction | None:
+    """Store a validated AI proposal as a ``confirm_ai_tx`` action (10-minute TTL).
+
+    Same slot rules as ``create_pending_action``: an expired action is cleaned
+    first; another ACTIVE action (confirm_delete, undo_delete, delete-all) is
+    never displaced and ``None`` is returned.  An active earlier
+    ``confirm_ai_tx`` is replaced in place under its id/version guard with a
+    fresh ``action_id`` and ``version + 1``, so the old card's buttons stop
+    working.  Returns the stored action (its ``action_id`` goes on the card).
+    """
+
+    user_id = _validate_user_id(line_user_id)
+    snapshot = _proposal_snapshot(proposal)
+    current_time = _aware_utc(now)
+    new_values = {
+        "action_id": uuid4().hex,
+        "action_type": AI_PROPOSAL_ACTION,
+        "target_transaction_id": AI_PROPOSAL_TARGET_SENTINEL,
+        "created_at": current_time,
+        "expires_at": current_time + AI_PROPOSAL_TTL,
+        "snapshot_created_at": current_time,
+        **snapshot,
+    }
+    with _session_context(session) as db:
+        existing = _load_action(db, user_id)
+        if existing is not None:
+            expires_at = existing.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at <= current_time:
+                cleaned = db.execute(
+                    delete(PendingAction)
+                    .where(
+                        PendingAction.line_user_id == user_id,
+                        PendingAction.action_id == existing.action_id,
+                        PendingAction.version == existing.version,
+                        PendingAction.expires_at <= existing.expires_at,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+                db.flush()
+                if cleaned.rowcount == 0:
+                    raise PendingActionConflictError("pending action changed during expiry cleanup")
+                db.expunge(existing)
+            elif existing.action_type == AI_PROPOSAL_ACTION:
+                replaced = db.execute(
+                    update(PendingAction)
+                    .where(
+                        PendingAction.line_user_id == user_id,
+                        PendingAction.action_id == existing.action_id,
+                        PendingAction.version == existing.version,
+                        PendingAction.action_type == AI_PROPOSAL_ACTION,
+                        PendingAction.expires_at > current_time,
+                    )
+                    .values(version=existing.version + 1, **new_values)
+                    .execution_options(synchronize_session=False)
+                )
+                db.flush()
+                if replaced.rowcount != 1:
+                    raise PendingActionConflictError("pending action changed during AI proposal")
+                return _load_action(db, user_id)
+            else:
+                return None
+        try:
+            with db.begin_nested():
+                db.execute(insert(PendingAction).values(line_user_id=user_id, version=1, **new_values))
+                db.flush()
+        except IntegrityError:
+            return None
+        return _load_action(db, user_id)
+
+
+def _find_ai_proposal(
+    db: Session, user_id: str, action_id: str, version: int | None
+) -> PendingAction | None:
+    action = db.scalar(
+        select(PendingAction)
+        .where(
+            PendingAction.line_user_id == user_id,
+            PendingAction.action_id == action_id,
+            PendingAction.action_type == AI_PROPOSAL_ACTION,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if action is None or (version is not None and action.version != version):
+        return None
+    return action
+
+
+def _consume_ai_proposal(
+    db: Session, user_id: str, action: PendingAction, current_time: datetime
+) -> AiProposalOutcome | None:
+    """Delete the proposal under OCC; ``None`` means it was consumed now."""
+
+    expires_at = action.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    guard = [
+        PendingAction.line_user_id == user_id,
+        PendingAction.action_id == action.action_id,
+        PendingAction.version == action.version,
+        PendingAction.action_type == AI_PROPOSAL_ACTION,
+    ]
+    if expires_at <= current_time:
+        db.execute(
+            delete(PendingAction)
+            .where(*guard, PendingAction.expires_at <= action.expires_at)
+            .execution_options(synchronize_session=False)
+        )
+        db.flush()
+        db.expunge(action)
+        return AiProposalOutcome.EXPIRED
+    consumed = db.execute(
+        delete(PendingAction)
+        .where(*guard, PendingAction.expires_at > current_time)
+        .execution_options(synchronize_session=False)
+    )
+    db.flush()
+    db.expunge(action)
+    return None if consumed.rowcount == 1 else AiProposalOutcome.NOT_FOUND
+
+
+def confirm_ai_proposal(
+    line_user_id: str,
+    expected_action_id: str,
+    expected_version: int | None = None,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> AiProposalResult:
+    """[บันทึก]: consume the exact proposal and write its Transaction atomically.
+
+    The action row is deleted first under its id/version/type/expiry guard and
+    only then is the transaction inserted through ``add_transaction`` in the
+    SAME session transaction, so a second (or concurrent) press finds nothing
+    and writes nothing.  ``action_id`` is rotated on every replacement, so it
+    alone identifies one proposal; ``expected_version`` is checked when given.
+    """
+
+    user_id = _validate_user_id(line_user_id)
+    current_time = _aware_utc(now)
+    with _session_context(session) as db:
+        action = _find_ai_proposal(db, user_id, expected_action_id, expected_version)
+        if action is None:
+            return AiProposalResult(AiProposalOutcome.NOT_FOUND)
+        kind = action.snapshot_transaction_type
+        satang = action.snapshot_amount_satang
+        category = action.snapshot_category
+        description = action.snapshot_description
+        occurred_on = action.snapshot_occurred_on
+        occurred_time = action.snapshot_occurred_time
+        outcome = _consume_ai_proposal(db, user_id, action, current_time)
+        if outcome is not None:
+            return AiProposalResult(outcome)
+        if kind is None or satang is None or category is None or occurred_on is None:
+            return AiProposalResult(AiProposalOutcome.NOT_FOUND)
+        item = add_transaction(
+            user_id,
+            kind,
+            Decimal(int(satang)).scaleb(-2),
+            category,
+            description=description,
+            occurred_on=occurred_on,
+            occurred_time=occurred_time,
+            session=db,
+        )
+        return AiProposalResult(AiProposalOutcome.SAVED, item)
+
+
+def cancel_ai_proposal(
+    line_user_id: str,
+    expected_action_id: str,
+    expected_version: int | None = None,
+    *,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> AiProposalOutcome:
+    """[ยกเลิก]: drop the exact proposal; nothing is written."""
+
+    user_id = _validate_user_id(line_user_id)
+    current_time = _aware_utc(now)
+    with _session_context(session) as db:
+        action = _find_ai_proposal(db, user_id, expected_action_id, expected_version)
+        if action is None:
+            return AiProposalOutcome.NOT_FOUND
+        outcome = _consume_ai_proposal(db, user_id, action, current_time)
+        return AiProposalOutcome.CANCELLED if outcome is None else outcome
+
+
 def execute_delete_all(
     line_user_id: str,
     expected_version: int,
@@ -1683,7 +2108,8 @@ def execute_delete_all(
     never consume the other's confirmation.  The confirmation row is deleted
     with identity/version/type/expiry OCC guards.  Only when that succeeds are
     the user's transactions, savings goal, pending draft, export capabilities,
-    feedback and learned keywords removed, in the same transaction and every statement scoped
+    feedback, learned keywords, AI consent and per-user AI usage removed, in the same
+    transaction and every statement scoped
     by ``line_user_id``.  Global webhook-idempotency records are deliberately
     never touched.
     """
@@ -1718,12 +2144,15 @@ def execute_delete_all(
             ExportToken,
             UserFeedback,
             ProblemReport,
+            AiConsent,
+            AiUsage,
         ):
             db.execute(
                 delete(model)
                 .where(model.line_user_id == user_id)
                 .execution_options(synchronize_session=False)
             )
+        # The system-wide AiUsageMonthly counter holds no user ID and stays.
         clear_keywords(user_id, session=db)
         # Pseudonymous pilot telemetry (no-op when PILOT_SALT is unset).
         delete_pilot_events_for_user(db, user_id)
@@ -1779,6 +2208,9 @@ def get_user_data_summary(
         has_keywords = db.scalar(
             select(UserKeyword.keyword).where(UserKeyword.line_user_id == user_id).limit(1)
         ) is not None
+        has_ai_data = (
+            db.get(AiConsent, user_id) is not None or db.get(AiUsage, user_id) is not None
+        )
     return UserDataSummary(
         transaction_count=transaction_count,
         has_savings_goal=has_goal,
@@ -1788,6 +2220,7 @@ def get_user_data_summary(
         has_feedback=has_feedback,
         has_problem_reports=has_problem_reports,
         has_keywords=has_keywords,
+        has_ai_data=has_ai_data,
     )
 
 

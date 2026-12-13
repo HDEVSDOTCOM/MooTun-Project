@@ -152,8 +152,10 @@ class PendingAction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
-    # Phase 1E undo snapshot. All NULL for ``confirm_delete`` and populated only
-    # for ``undo_delete`` so a deleted transaction can be restored byte-for-byte.
+    # Phase 1E undo snapshot. All NULL for ``confirm_delete``; populated for
+    # ``undo_delete`` so a deleted transaction can be restored byte-for-byte,
+    # and for ``confirm_ai_tx`` (Phase 4B) to hold the AI-proposed values
+    # (``snapshot_transaction_id`` NULL, ``target_transaction_id`` = 0).
     snapshot_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     snapshot_transaction_type: Mapped[str | None] = mapped_column(
         String(16), nullable=True
@@ -166,6 +168,53 @@ class PendingAction(Base):
     snapshot_created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class AiConsent(Base):
+    """The owner's opt-in decision for AI-assisted reading (Phase 4B).
+
+    One row per user, written only when the user presses [ยินยอม] / [ไม่ใช้]
+    or toggles it in Settings.  No row means "never asked".  Removed by
+    Delete All.
+    """
+
+    __tablename__ = "ai_consent"
+
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    consented: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AiUsage(Base):
+    """Per-user AI call counter for one Bangkok day, plus the limit-notice day.
+
+    A single row per user: when ``day`` is not today (Bangkok) the counter is
+    reset before the next reservation.  Holds no message text.  Removed by
+    Delete All.
+    """
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (
+        CheckConstraint("call_count >= 0", name="ck_ai_usage_nonnegative_count"),
+    )
+
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    call_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_limit_notice_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class AiUsageMonthly(Base):
+    """System-wide AI call counter per Bangkok month ('YYYY-MM'); no user ID."""
+
+    __tablename__ = "ai_usage_monthly"
+    __table_args__ = (
+        CheckConstraint("call_count >= 0", name="ck_ai_usage_monthly_nonnegative_count"),
+    )
+
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    call_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class SavingsGoal(Base):
