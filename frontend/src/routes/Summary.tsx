@@ -7,11 +7,15 @@ import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
+import { Checklist } from "../components/Checklist";
+import { InsightCard } from "../components/InsightCard";
 import { ShareBar } from "../components/ShareBar";
+import { Shortcuts } from "../components/Shortcuts";
+import { StreakChip } from "../components/StreakChip";
 import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton } from "../components/ui";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { isNegative, monthLabel, monthParam } from "../money";
-import { useMe, useSession } from "../session";
+import { useInsights, useMe, useSession } from "../session";
 
 // Each block enters a little after the one above it (see .rise in index.css).
 const step = (index: number) => ({ "--i": index }) as CSSProperties;
@@ -19,6 +23,7 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 export function Summary() {
   const { summary, summaryError, reload, refreshSummary } = useSession();
   const version = useDataVersion();
+  const { data: insights, error: insightsError, retry: retryInsights } = useInsights();
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
   // Bumped after an edit or delete so the category and recent cards load again.
@@ -32,6 +37,21 @@ export function Summary() {
   return (
     <div className="space-y-6">
       {summary ? <Totals data={summary} /> : summaryError && <InlineError onRetry={reload} />}
+      {insights && (
+        <section className="space-y-3" aria-label="จากหมูตุ๋น">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div>
+              <h2 className="text-lg font-semibold text-ink">{insights.greeting}</h2>
+              <p className="text-sm text-muted">มาจดเงินกับหมูตุ๋นกันครับ</p>
+            </div>
+            <StreakChip days={insights.streak.days} />
+          </div>
+          <InsightCard advice={insights.advice} />
+        </section>
+      )}
+      {insightsError && <InlineError message="โหลดข้อมูลจากหมูตุ๋นไม่สำเร็จ" onRetry={retryInsights} />}
+      <Shortcuts />
+      <Checklist checklist={insights?.checklist ?? null} />
       {summary && <TopCategories key={`categories-${revision}`} data={summary} />}
       <Recent key={`recent-${revision}`} onSelect={setEditing} />
       {editing !== null && (

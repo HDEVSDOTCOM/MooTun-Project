@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../session", () => ({
+  useInsights: () => ({ data: null, error: null, loading: false, retry: () => {} }),
   useSession: () => ({
     phase: state.phase,
     signal: null,
@@ -218,7 +219,7 @@ describe("Transactions edit entry", () => {
 describe("Summary", () => {
   it("refreshes summary totals when mounted so totals are never stale after writes", () => {
     state.resource.data = { items: [] };
-    renderAt(<Summary />, "/summary");
+    renderAt(<AddSheetProvider><Summary /></AddSheetProvider>, "/summary");
     expect(state.refreshSummary).toHaveBeenCalledOnce();
     expect(screen.getByText("+฿950").textContent).toBe("+฿950.00");
   });
@@ -227,7 +228,7 @@ describe("Summary", () => {
     const row = item("2026-01-03", "50.00");
     state.resource.data = { items: [row] };
     state.paths = [];
-    renderAt(<Summary />, "/summary");
+    renderAt(<AddSheetProvider><Summary /></AddSheetProvider>, "/summary");
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /50\.00/ }));
     expect(screen.getByRole("dialog", { name: "แก้ไขรายการ" })).toBeTruthy();
