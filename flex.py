@@ -9,9 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Final, Mapping
+from typing import TYPE_CHECKING, Final, Mapping
+from urllib.parse import urlencode
 
 from messages import (
+    AI_CONSENT_LINES,
+    AI_CONSENT_TITLE,
+    AI_PROPOSAL_TITLE,
     COMPOSE_PROMPT_LINES,
     _clean,
     edit_changes,
@@ -20,6 +24,9 @@ from messages import (
     signed_amount,
 )
 from postback import COMPOSE_KEYBOARD_DATA, HELP_TOPICS
+
+if TYPE_CHECKING:
+    from ai_parser import Proposal
 
 BRAND: Final = "#D81B72"
 INCOME: Final = "#1F9E74"
@@ -152,6 +159,79 @@ def compose_card() -> dict:
                            "inputOption": "openKeyboard"},
             }],
         },
+    }
+
+
+def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS) -> dict:
+    """Explain the external data transfer before asking for opt-in."""
+
+    return _ai_bubble(
+        AI_CONSENT_TITLE, icons.get("lock"), AI_CONSENT_LINES,
+        [
+            _ai_button("ยินยอม", data="a=aic&v=1", primary=True),
+            _ai_button("ไม่ใช้", data="a=aic&v=0"),
+        ],
+    )
+
+
+def ai_proposal_card(
+    proposal: Proposal,
+    *,
+    action_id: str,
+    liff_id: str | None,
+    icons: Mapping[str, str] = _NO_ICONS,
+) -> dict:
+    """Show a validated proposal, not a receipt; only the save postback can confirm it.
+
+    AddSheet deep link contract: /transactions?ai=<action_id>. The Mini App looks up the
+    live proposal by this opaque ID as the LIFF-verified owner. Do not put the proposal
+    values or LINE user ID in the URI (privacy and LINE's URI length limit).
+    """
+
+    income = proposal.transaction_type == "income"
+    kind = "รายรับ" if income else "รายจ่าย"
+    when = format_card_datetime(proposal.occurred_on, proposal.occurred_time)
+    buttons = [_ai_button("บันทึก", data=f"a=ais&id={action_id}", primary=True)]
+    if liff_id:
+        query = urlencode({"ai": action_id})
+        buttons.append(_ai_button("แก้", uri=f"https://liff.line.me/{liff_id}/transactions?{query}"))
+    buttons.append(_ai_button("ยกเลิก", data=f"a=aix&id={action_id}"))
+    return _ai_bubble(
+        AI_PROPOSAL_TITLE, icons.get("bulb"),
+        (
+            f"{kind} {format_amount(proposal.amount)} บาท",
+            f"หมวดหมู่: {proposal.category}",
+            f"รายการ: {proposal.description or 'ไม่ระบุ'}",
+            f"วันที่: {when}",
+            "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ 10 นาที",
+        ),
+        buttons,
+    )
+
+
+def _ai_button(label: str, *, data: str = "", uri: str = "", primary: bool = False) -> dict:
+    action = {"type": "uri", "label": label, "uri": uri} if uri else {
+        "type": "postback", "label": label, "data": data,
+    }
+    button = {"type": "button", "height": "sm", "style": "primary" if primary else "secondary",
+              "action": action}
+    if primary:
+        button["color"] = BRAND
+    return button
+
+
+def _ai_bubble(title: str, icon: str | None, lines: tuple[str, ...], buttons: list[dict]) -> dict:
+    return {
+        "type": "bubble",
+        "size": "mega",
+        "header": {"type": "box", "layout": "vertical", "backgroundColor": HEADER_BG, "paddingAll": "16px",
+                   "contents": [_with_icon({"type": "text", "text": title, "size": "md", "weight": "bold",
+                                            "color": INK, "wrap": True}, icon, before=True)]},
+        "body": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "16px",
+                 "contents": [{"type": "text", "text": line, "size": "sm", "color": INK, "wrap": True}
+                              for line in lines]},
+        "footer": {"type": "box", "layout": "horizontal", "spacing": "sm", "paddingTop": "none",
+                   "contents": buttons},
     }
 
 

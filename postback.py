@@ -43,7 +43,22 @@ class ComposePrompt:
     """The rich menu's "จด" tile: answer with the "จดเลย" card."""
 
 
-PostbackCommand = DeleteTx | Undo | HelpTopic | ComposePrompt
+@dataclass(frozen=True)
+class AiConsent:
+    consented: bool
+
+
+@dataclass(frozen=True)
+class AiSave:
+    action_id: str
+
+
+@dataclass(frozen=True)
+class AiCancel:
+    action_id: str
+
+
+PostbackCommand = DeleteTx | Undo | HelpTopic | ComposePrompt | AiConsent | AiSave | AiCancel
 
 
 def parse_postback(data: object) -> PostbackCommand | None:
@@ -65,4 +80,8 @@ def parse_postback(data: object) -> PostbackCommand | None:
         return HelpTopic(values["t"])
     if data == COMPOSE_DATA:
         return ComposePrompt()
+    if action == "aic" and set(values) == {"a", "v"} and values["v"] in {"0", "1"}:
+        return AiConsent(values["v"] == "1")
+    if action in {"ais", "aix"} and set(values) == {"a", "id"} and _ACTION_ID.fullmatch(values["id"]):
+        return AiSave(values["id"]) if action == "ais" else AiCancel(values["id"])
     return None
