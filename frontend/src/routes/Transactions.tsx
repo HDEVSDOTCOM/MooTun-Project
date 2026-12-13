@@ -157,14 +157,14 @@ export function Transactions() {
               <div key={day} id={`transactions-${day}`} data-day={day}
                 ref={day === targetDay ? targetGroup : undefined} tabIndex={day === targetDay ? -1 : undefined}
                 className={`scroll-mt-4 ${day === targetDay ? "rounded-lg bg-brand-soft ring-2 ring-brand-soft" : ""}`}>
-                <div className="flex items-baseline justify-between gap-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
-                  <p className="flex gap-3 text-sm tabular-nums">
+                  <p className="ml-auto flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm tabular-nums">
                     {totals.expense && (
-                      <span className="text-expense-ink"><span className="sr-only">รายจ่ายของวัน </span>−{baht(totals.expense)}</span>
+                      <span className="whitespace-nowrap text-expense-ink"><span className="sr-only">รายจ่ายของวัน </span>−{baht(totals.expense)}</span>
                     )}
                     {totals.income && (
-                      <span className="text-income-ink"><span className="sr-only">รายรับของวัน </span>+{baht(totals.income)}</span>
+                      <span className="whitespace-nowrap text-income-ink"><span className="sr-only">รายรับของวัน </span>+{baht(totals.income)}</span>
                     )}
                   </p>
                 </div>

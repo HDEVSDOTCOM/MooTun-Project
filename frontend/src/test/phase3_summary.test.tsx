@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Insights } from "../api";
@@ -83,8 +83,8 @@ it("hides the complete checklist and remembers it across remounts after the stre
   expect(ready.checklist.complete).toBe(true);
   const mounted = showSummary(ready);
   await screen.findByText(`จดติดกัน ${ready.streak.days} วัน`);
+  await waitFor(() => expect(localStorage.getItem(storageKey)).toBe("1"));
   expect(screen.queryByRole("region", { name: "เริ่มต้นกับหมูตุ๋น" })).toBeNull();
-  expect(localStorage.getItem(storageKey)).toBe("1");
   mounted.unmount();
   showSummary({ ...empty, greeting: "สวัสดีหลังสตรีคขาด" });
   await screen.findByRole("heading", { name: "สวัสดีหลังสตรีคขาด" });
