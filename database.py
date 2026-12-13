@@ -89,7 +89,7 @@ def init_db(db_engine: Engine | None = None) -> None:
 
 
 def _upgrade_transaction_table(db_engine: Engine | Connection) -> None:
-    """Add the edit snapshot columns behind the struck-through "แก้แล้ว" card."""
+    """Add edit history and explicit transaction time to existing tables."""
 
     table_name = "transactions"
     columns = {column["name"] for column in inspect(db_engine).get_columns(table_name)}
@@ -98,7 +98,7 @@ def _upgrade_transaction_table(db_engine: Engine | Connection) -> None:
         if db_engine.dialect.name == "postgresql"
         else "DATETIME"
     )
-    additions = {"edited_from": "TEXT", "edited_at": timestamp_type}
+    additions = {"edited_from": "TEXT", "edited_at": timestamp_type, "occurred_time": "TIME"}
     statements = [
         f"ALTER TABLE {table_name} ADD COLUMN {name} {sql_type}"
         for name, sql_type in additions.items()
@@ -137,14 +137,16 @@ def _upgrade_pending_transaction_table(db_engine: Engine | Connection) -> None:
 
     table_name = "pending_transactions"
     columns = {column["name"] for column in inspect(db_engine).get_columns(table_name)}
-    if "inference_rule" not in columns:
+    additions = {"inference_rule": "VARCHAR(100)", "occurred_time": "TIME"}
+    statements = [
+        f"ALTER TABLE {table_name} ADD COLUMN {name} {sql_type}"
+        for name, sql_type in additions.items()
+        if name not in columns
+    ]
+    if statements:
         with _ddl_connection(db_engine) as connection:
-            connection.execute(
-                text(
-                    f"ALTER TABLE {table_name} "
-                    "ADD COLUMN inference_rule VARCHAR(100)"
-                )
-            )
+            for statement in statements:
+                connection.execute(text(statement))
 
 
 def _upgrade_pending_action_table(db_engine: Engine | Connection) -> None:
@@ -164,6 +166,7 @@ def _upgrade_pending_action_table(db_engine: Engine | Connection) -> None:
         "snapshot_category": "VARCHAR(100)",
         "snapshot_description": "VARCHAR(500)",
         "snapshot_occurred_on": "DATE",
+        "snapshot_occurred_time": "TIME",
         "snapshot_created_at": timestamp_type,
     }
     statements = [

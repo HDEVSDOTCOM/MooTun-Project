@@ -717,6 +717,7 @@ def test_init_db_creates_pending_action_table(tmp_path):
         "snapshot_category",
         "snapshot_description",
         "snapshot_occurred_on",
+        "snapshot_occurred_time",
         "snapshot_created_at",
     }
     engine.dispose()
@@ -1043,6 +1044,7 @@ def test_init_db_upgrades_legacy_pending_action_table(tmp_path):
         "snapshot_category",
         "snapshot_description",
         "snapshot_occurred_on",
+        "snapshot_occurred_time",
         "snapshot_created_at",
     }.issubset(columns)
     engine.dispose()

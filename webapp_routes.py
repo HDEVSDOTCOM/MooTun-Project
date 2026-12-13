@@ -215,6 +215,7 @@ def _transaction_item(item) -> dict:
         "category": item.category,
         "description": item.description,
         "occurred_on": item.occurred_on.isoformat(),
+        "occurred_time": item.occurred_time.isoformat(timespec="minutes") if item.occurred_time else None,
         "created_at": bangkok_timestamp(item.created_at),
     }
 
@@ -546,7 +547,8 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
                 owner, tx_id,
                 transaction_type=fields.transaction_type, amount=fields.amount_baht,
                 category=fields.category, description=fields.description,
-                occurred_on=fields.occurred_on, session=session, now=now,
+                occurred_on=fields.occurred_on, occurred_time=fields.occurred_time,
+                session=session, now=now,
             )
             if item is None:
                 raise WebAppError(404, "NOT_FOUND")
@@ -625,6 +627,7 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
                 fields.category,
                 description=fields.description,
                 occurred_on=fields.occurred_on,
+                occurred_time=fields.occurred_time,
                 session=session,
             )
             claim = get_webhook_event(key, session=session)
@@ -934,6 +937,7 @@ async def post_delete_all_cancel(owner: Owner, request: Request):
     return Response(status_code=204)
 
 
+@router.put("/api/me/transactions/{tx_id:int}")
 @router.patch("/api/me/transactions/{tx_id:int}")
 async def edit_transaction(tx_id: int, owner: Owner, request: Request):
     target = _tx_id(request, tx_id)

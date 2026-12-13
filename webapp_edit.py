@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from taxonomy import categories
@@ -19,7 +19,7 @@ MAX_INTEGER_DIGITS = 9
 MAX_ACTION_VERSION = 2_147_483_647
 EARLIEST = date(2000, 1, 1)
 EMPTY_FIELDS: frozenset[str] = frozenset()
-FIELDS = frozenset({"transaction_type", "amount_baht", "category", "description", "occurred_on"})
+FIELDS = frozenset({"transaction_type", "amount_baht", "category", "description", "occurred_on", "occurred_time"})
 ADD_TRANSACTION_FIELDS = frozenset({"request_id", *FIELDS})
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
 SAVINGS_PROGRESS_FIELDS = frozenset({"request_id", "amount_baht"})
@@ -32,6 +32,7 @@ PLAIN_AMOUNT = re.compile(r"[0-9]+(?:\.[0-9]{1,2})?")
 GROUPED_AMOUNT = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?")
 TOO_MANY_DECIMALS = re.compile(r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{3,}")
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+ISO_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 HEX32 = re.compile(r"[0-9a-f]{32}")
 REQUEST_ID = HEX32
 # PostgreSQL text cannot hold NUL, and a lone UTF-16 surrogate (JSON "\ud800") cannot be encoded
@@ -46,6 +47,7 @@ class EditFields:
     category: str
     description: str | None
     occurred_on: date
+    occurred_time: time | None
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class AddTransactionFields:
     category: str
     description: str | None
     occurred_on: date
+    occurred_time: time | None
 
 
 @dataclass(frozen=True)
@@ -129,6 +132,14 @@ def parse_occurred_on(raw: object, *, today: date, field: str = "occurred_on") -
     if occurred_on < EARLIEST:
         raise _invalid(field, "เลือกได้ตั้งแต่วันที่ 1 ม.ค. 2543 เป็นต้นไป")
     return occurred_on
+
+
+def parse_occurred_time(raw: object) -> time | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or ISO_TIME.fullmatch(raw) is None:
+        raise _invalid("occurred_time", "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30 ครับ")
+    return time.fromisoformat(raw)
 
 
 def _parse_json_object(raw: bytes, expected_fields: frozenset[str]) -> dict[str, object]:
@@ -211,8 +222,9 @@ def parse_edit_body(raw: bytes, *, today: date, current_type: str, current_categ
 
     description = _parse_description(body["description"])
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
+    occurred_time = parse_occurred_time(body["occurred_time"])
 
-    return EditFields(kind, amount, category, description, occurred_on)
+    return EditFields(kind, amount, category, description, occurred_on, occurred_time)
 
 
 def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFields:
@@ -238,8 +250,9 @@ def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFiel
 
     description = _parse_description(body["description"])
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
+    occurred_time = parse_occurred_time(body["occurred_time"])
 
-    return AddTransactionFields(request_id, kind, amount, category, description, occurred_on)
+    return AddTransactionFields(request_id, kind, amount, category, description, occurred_on, occurred_time)
 
 
 def parse_savings_goal_body(raw: bytes) -> SavingsGoalFields:

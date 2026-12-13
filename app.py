@@ -269,6 +269,7 @@ def _transaction_data(item: Any) -> dict[str, Any]:
         "amount": item.amount,
         "category": item.category,
         "date": item.occurred_on,
+        "occurred_time": item.occurred_time,
         "note": item.description,
     }
 
@@ -299,16 +300,13 @@ def _help_chips() -> tuple[dict, ...]:
 
 
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
-    """Card fields plus this category's total for the Bangkok month of ``occurred_on``.
-
-    ``created_at`` gives the card its recorded time; without it the card shows the date alone.
-    """
+    """Card fields plus this category's total for the Bangkok month of ``occurred_on``."""
 
     day = item.occurred_on
     category_satang, type_total = category_month_total(
         line_user_id, item.transaction_type, item.category, day.year, day.month, session=session
     )
-    fields = {**_transaction_data(item), "id": item.id, "created_at": getattr(item, "created_at", None)}
+    fields = {**_transaction_data(item), "id": item.id}
     return fields, MonthTotal(category_satang, type_total)
 
 
@@ -428,6 +426,7 @@ def _delete_receipt_reply(
             category=action.snapshot_category,
             description=action.snapshot_description,
             occurred_on=action.snapshot_occurred_on,
+            occurred_time=action.snapshot_occurred_time,
             created_at=action.snapshot_created_at,
         )
         return _deleted_reply(line_user_id, snapshot, action.action_id, session)
@@ -691,6 +690,7 @@ def handle_text_message(
                 entry.category,
                 description=entry.description,
                 occurred_on=entry.transaction_date,
+                occurred_time=entry.occurred_time,
                 session=session,
             )
             for entry in batch.items
@@ -744,6 +744,7 @@ def handle_text_message(
             line_user_id,
             amount=command.amount,
             occurred_on=command.transaction_date,
+            occurred_time=command.occurred_time,
             session=session,
             now=_utc_now(),
         )
@@ -774,6 +775,7 @@ def handle_text_message(
             occurred_on=(
                 command.transaction_date if command.explicit_occurred_on else None
             ),
+            occurred_time=command.occurred_time,
             session=session,
             now=_utc_now(),
         )
@@ -814,6 +816,7 @@ def handle_text_message(
             pending.occurred_on,
             pending.description,
             pending.inference_rule,
+            occurred_time=pending.occurred_time,
         )
         followup = parse_followup(draft, text, now=event_time)
         if isinstance(followup, TransactionCommand):
@@ -847,6 +850,7 @@ def handle_text_message(
                 category=followup.category,
                 description=followup.description,
                 inference_rule=followup.inference_rule,
+                occurred_time=followup.occurred_time,
                 now=_utc_now(),
                 session=session,
             ):
@@ -868,6 +872,7 @@ def handle_text_message(
             category=command.category,
             description=command.description,
             occurred_on=command.transaction_date,
+            occurred_time=command.occurred_time,
             inference_rule=command.inference_rule,
             now=processing_time,
             session=session,
@@ -895,6 +900,7 @@ def handle_text_message(
             command.category,
             description=command.description,
             occurred_on=command.transaction_date,
+            occurred_time=command.occurred_time,
             session=session,
         )
         record_pilot_event(
@@ -1066,7 +1072,7 @@ def download_export(token: str) -> Response:
             return not_found()
         output = io.StringIO(newline="")
         writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
-        writer.writerow(["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ"])
+        writer.writerow(["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ"])
         for item in items:
             created_at = item.created_at
             if created_at.tzinfo is None:
@@ -1078,6 +1084,7 @@ def download_export(token: str) -> Response:
                 _safe_csv_text(item.description),
                 f"{item.amount:.2f}",
                 created_at.astimezone(BANGKOK).isoformat(),
+                item.occurred_time.isoformat(timespec="minutes") if item.occurred_time else "",
             ])
         content = output.getvalue().encode("utf-8-sig")
 

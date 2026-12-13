@@ -29,6 +29,7 @@ BASE_TX = {
     "category": "อาหาร",
     "description": "ข้าวมันไก่",
     "occurred_on": "2026-10-10",
+    "occurred_time": None,
 }
 
 BASE_GOAL = {

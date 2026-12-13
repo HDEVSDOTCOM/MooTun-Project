@@ -6,7 +6,7 @@ occur when a database or Python represents money as a floating-point number.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from uuid import uuid4
 
@@ -20,6 +20,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Time,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -57,6 +58,7 @@ class Transaction(Base):
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False, default=date.today)
+    occurred_time: Mapped[time | None] = mapped_column(Time, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -105,6 +107,7 @@ class PendingTransaction(Base):
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     inference_rule: Mapped[str | None] = mapped_column(String(100), nullable=True)
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False)
+    occurred_time: Mapped[time | None] = mapped_column(Time, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -142,6 +145,7 @@ class PendingAction(Base):
     snapshot_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     snapshot_description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     snapshot_occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    snapshot_occurred_time: Mapped[time | None] = mapped_column(Time, nullable=True)
     snapshot_created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

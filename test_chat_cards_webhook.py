@@ -570,17 +570,13 @@ def test_record_card_matches_ref_and_uses_created_at(bot):
     texts = _card_texts(_last(line))
     assert texts[:2] == ["จดสำเร็จ", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"]
     assert "- อาหาร" in texts and "✕" in texts and "✎" in texts
-    assert format_card_datetime(tx.occurred_on, tx.created_at) in texts
+    assert format_card_datetime(tx.occurred_on, tx.occurred_time) in texts
 
 
-def test_edit_and_delete_cards_show_bangkok_time_when_recorded_that_day(bot):
+def test_edit_and_delete_cards_show_explicit_time(bot):
     client, engine, line = bot
-    _post(client, text("e1", "ข้าวมันไก่ 50"))  # the event falls on 1 Nov 2026 in Bangkok
+    _post(client, text("e1", "ข้าวมันไก่ 50 22:42"))  # the event falls on 1 Nov 2026 in Bangkok
     tx_id = _only_tx(engine)[0].id
-    with Session(engine) as session:
-        # 15:42 UTC is 22:42 in Bangkok: the ref card's "1 พ.ย. 2569 22:42".
-        session.get(Transaction, tx_id).created_at = datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)
-        session.commit()
     _post(client, text("e2", f"แก้รายการ #{tx_id} แล้ว"))
     edited = _card_texts(_last(line))
     assert edited[0] == "แก้ไขสำเร็จ" and "1 พ.ย. 2569 22:42" in edited

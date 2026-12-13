@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
 import pytest
@@ -14,12 +14,10 @@ from messages import COMPOSE_PROMPT_LINES, HELP_TOPIC_TEXT, HELP_TOPIC_TITLES
 from parser import IncompleteCommand, TransactionCommand, UnresolvedCommand, parse_command
 from postback import COMPOSE_KEYBOARD_DATA, HELP_TOPICS, parse_postback
 
-# 15:42 UTC is 22:42 in Bangkok, the ref card's "1 พ.ย. 2569 22:42".
-RECORDED = datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)
 EXPENSE = {"id": 7, "type": "expense", "amount": Decimal("50"), "category": "อาหาร", "note": "ข้าวมันไก่",
-           "date": date(2026, 11, 1), "created_at": RECORDED}
+           "date": date(2026, 11, 1), "occurred_time": time(22, 42)}
 INCOME = {"id": 8, "type": "income", "amount": Decimal("20000"), "category": "เงินเดือน", "note": "เงินเดือน",
-          "date": date(2026, 11, 1), "created_at": RECORDED}
+          "date": date(2026, 11, 1)}
 TOTAL = MonthTotal(125000, 312500)
 
 
@@ -125,19 +123,22 @@ def test_edit_card_keeps_struck_old_values_line():
     assert struck == ["-฿40"]
 
 
-@pytest.mark.parametrize(("created_at", "expected"), [
+@pytest.mark.parametrize(("occurred_time", "expected"), [
     (None, "1 พ.ย. 2569"),
-    (datetime(2026, 11, 1, 15, 42), "1 พ.ย. 2569 22:42"),          # naive means UTC
-    (datetime(2026, 10, 31, 17, 5, tzinfo=timezone.utc), "1 พ.ย. 2569 00:05"),  # Bangkok is already Nov 1
-    (datetime(2026, 11, 3, 2, 0, tzinfo=timezone.utc), "1 พ.ย. 2569"),  # back-dated: no other day's clock
+    (time(22, 42), "1 พ.ย. 2569 22:42"),
+    (time(0, 5), "1 พ.ย. 2569 00:05"),
+    (time(0), "1 พ.ย. 2569 00:00"),
 ])
-def test_card_date_line(created_at, expected):
-    tx = {**EXPENSE, "created_at": created_at}
-    assert expected in _texts(transaction_card("record", tx, TOTAL, liff_id=None, image_url=None))
+def test_card_date_line_uses_only_explicit_time(occurred_time, expected):
+    tx = {**EXPENSE, "occurred_time": occurred_time,
+          "created_at": datetime(2026, 11, 1, 15, 42, tzinfo=timezone.utc)}
+    for card in (transaction_card("record", tx, TOTAL, liff_id=None, image_url=None),
+                 deleted_card(tx, TOTAL, action_id="0" * 32, image_url=None)):
+        assert expected in _texts(card)
 
 
-def test_card_without_created_at_key_shows_date_alone():
-    tx = {key: value for key, value in EXPENSE.items() if key != "created_at"}
+def test_card_without_occurred_time_key_shows_date_alone():
+    tx = {key: value for key, value in EXPENSE.items() if key != "occurred_time"}
     for card in (transaction_card("record", tx, TOTAL, liff_id=None, image_url=None),
                  deleted_card(tx, TOTAL, action_id="0" * 32, image_url=None)):
         assert "1 พ.ย. 2569" in _texts(card)

@@ -9,7 +9,7 @@ line between blocks, and commands the user can type in straight double quotes.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from typing import Final, Iterable, Mapping, NotRequired, TypedDict
 from zoneinfo import ZoneInfo
@@ -66,6 +66,7 @@ class Transaction(TypedDict):
     type: str
     category: NotRequired[str]
     date: NotRequired[date | datetime | str]
+    occurred_time: NotRequired[time | None]
     note: NotRequired[str]
 
 
@@ -110,28 +111,19 @@ def format_buddhist_date(value: date | datetime) -> str:
     return f"{value.day} {THAI_MONTHS_SHORT[value.month - 1]} {buddhist_year(value.year) % 100:02d}"
 
 
-def format_card_datetime(day: object, created_at: object = None) -> str:
-    """Card date line with the full B.E. year and Bangkok time, e.g. ``1 พ.ย. 2569 22:42``.
+def format_card_datetime(day: object, occurred_time: object = None) -> str:
+    """Show the full B.E. date and only an explicitly recorded local time."""
 
-    ``day`` is the transaction's own date; ``created_at`` is when it was recorded (naive
-    means UTC). The time shows only when the recording fell on that same Bangkok day, so a
-    back-dated entry never pairs one day with another day's clock. Without ``created_at``
-    the line is the date alone.
-    """
+    if isinstance(day, date):
+        text = f"{day.day} {THAI_MONTHS_SHORT[day.month - 1]} {buddhist_year(day.year)}"
+    else:
+        text = _clean(day, "ไม่ระบุวันที่")
+    return _with_time(text, occurred_time)
 
-    moment: datetime | None = None
-    if isinstance(created_at, datetime):
-        aware = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=timezone.utc)
-        moment = aware.astimezone(BANGKOK)
-    if isinstance(day, datetime):
-        day = day.date()
-    if not isinstance(day, date):
-        if moment is None:
-            return _clean(day, "") or "ไม่ระบุวันที่"
-        day = moment.date()
-    text = f"{day.day} {THAI_MONTHS_SHORT[day.month - 1]} {buddhist_year(day.year)}"
-    if moment is not None and moment.date() == day:
-        text += f" {moment:%H:%M}"
+
+def _with_time(text: str, occurred_time: object) -> str:
+    if isinstance(occurred_time, time):
+        return f"{text} {occurred_time:%H:%M}".strip()
     return text
 
 
@@ -188,7 +180,7 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
         note = _note(item)
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         label = f"{note} · {category}" if note else category
-        happened_on = _format_date(item.get("date"))
+        happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time"))
         date_suffix = f" · {happened_on}" if happened_on else ""
         item_lines.append(f"{icon} {label} · {sign}{format_amount(amount)} บาท{date_suffix}")
 
@@ -260,6 +252,8 @@ def edit_changes(before: Mapping[str, object] | None, after: Mapping[str, object
         changes.append(_note(before) or "ไม่มีรายการ")
     if _format_date(before.get("date")) != _format_date(after.get("date")):
         changes.append(_format_date(before.get("date")) or "ไม่ระบุวันที่")
+    if before.get("occurred_time") != after.get("occurred_time"):
+        changes.append(_with_time("", before.get("occurred_time")) or "ไม่ระบุเวลา")
     return changes
 
 
@@ -368,7 +362,7 @@ def format_recent_transactions(
         icon = "🟢" if kind == "รายรับ" else "🔴"
         amount = format_amount(abs(_decimal(item.get("amount", 0))))
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
-        happened_on = _format_date(item.get("date")) or "ไม่ระบุวันที่"
+        happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time")) or "ไม่ระบุวันที่"
         lines.append(f"{icon} {happened_on} · {category} · {sign}{amount} บาท")
 
     return limit_line_text("\n".join(lines))
@@ -666,7 +660,7 @@ def _details(transaction: Mapping[str, object], *, missing_date: str = "") -> st
     if note and note != "ไม่ระบุรายการ":
         parts.append(note)
     parts.append(_clean(transaction.get("category"), "ไม่ระบุหมวด"))
-    happened_on = _format_date(transaction.get("date")) or missing_date
+    happened_on = _with_time(_format_date(transaction.get("date")) or missing_date, transaction.get("occurred_time"))
     if happened_on:
         parts.append(happened_on)
     return " · ".join(parts)
@@ -675,7 +669,7 @@ def _details(transaction: Mapping[str, object], *, missing_date: str = "") -> st
 def _short_line(transaction: Mapping[str, object]) -> str:
     amount = abs(_decimal(transaction.get("amount", 0)))
     category = _clean(transaction.get("category"), "ไม่ระบุหมวด")
-    happened_on = _format_date(transaction.get("date")) or "ไม่ระบุวันที่"
+    happened_on = _with_time(_format_date(transaction.get("date")) or "ไม่ระบุวันที่", transaction.get("occurred_time"))
     return f"{category} · {format_amount(amount)} บาท · {happened_on}"
 
 

@@ -63,7 +63,7 @@ def test_by_id_edit_keeps_what_it_replaced(db):
                                            "description": "ชานม", "occurred_on": "2026-11-15"}
     assert recent_edit_before(row, now=NOW + timedelta(minutes=3)) == {
         "type": "expense", "amount": Decimal("50"), "category": "เครื่องดื่ม", "note": "ชานม",
-        "date": date(2026, 11, 15)}
+        "date": date(2026, 11, 15), "occurred_time": None}
 
 
 def test_chat_edit_keeps_what_it_replaced(db):

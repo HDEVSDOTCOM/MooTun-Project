@@ -14,7 +14,7 @@ from taxonomy import categories
 from test_webapp import A, B, TOKEN_B, headers, seed, web  # noqa: F401 - web is a fixture
 
 BODY = {"transaction_type": "income", "amount_baht": "99.50", "category": "รายรับอื่นๆ",
-        "description": "แก้", "occurred_on": "2026-10-03"}
+        "description": "แก้", "occurred_on": "2026-10-03", "occurred_time": None}
 
 
 def _ids(engine, owner):
@@ -119,7 +119,7 @@ def test_patch_accepts_today_and_keeps_legacy_category(web):
     seed(engine)
     tx_id = _ids(engine, A)[1]  # expense "อาหาร A" is not a taxonomy category
     body = {**BODY, "transaction_type": "expense", "category": "อาหาร A", "description": "",
-            "occurred_on": "2026-10-10"}
+            "occurred_on": "2026-10-10", "occurred_time": None}
     response = _patch(client, tx_id, body)
     assert response.status_code == 200
     assert response.json()["category"] == "อาหาร A" and response.json()["description"] is None

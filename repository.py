@@ -11,7 +11,7 @@ import secrets
 from calendar import monthrange
 from contextlib import nullcontext
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from hashlib import sha256
@@ -180,6 +180,7 @@ def add_transaction(
     *,
     description: str | None = None,
     occurred_on: date | datetime | None = None,
+    occurred_time: time | None = None,
     session: Session | None = None,
 ) -> Transaction:
     user_id = _validate_user_id(line_user_id)
@@ -199,6 +200,7 @@ def add_transaction(
         category=category_value,
         description=description.strip() if description and description.strip() else None,
         occurred_on=occurred_on or date.today(),
+        occurred_time=occurred_time,
     )
     with _session_context(session) as db:
         db.add(item)
@@ -479,14 +481,15 @@ def update_latest_transaction(
     *,
     description: str | None = None,
     occurred_on: date | datetime | None = None,
+    occurred_time: time | None = None,
     session: Session | None = None,
     now: datetime | None = None,
 ) -> Transaction | None:
     """Replace every field of the user's most recently entered transaction.
 
     The row is selected by entry order (``created_at DESC, id DESC``) so the
-    transaction the user just recorded is the one that changes; ``occurred_on``
-    is only overwritten when the caller supplies an explicit date.  Returns
+    transaction the user just recorded is the one that changes; date and time
+    are only overwritten when the caller explicitly supplies them.  Returns
     ``None`` when the user has no transactions to edit.
     """
 
@@ -523,6 +526,8 @@ def update_latest_transaction(
         )
         if occurred_on is not None:
             item.occurred_on = occurred_on
+        if occurred_time is not None:
+            item.occurred_time = occurred_time
         db.flush()
         return item
 
@@ -532,6 +537,7 @@ def update_latest_transaction_fields(
     *,
     amount: MoneyInput | None = None,
     occurred_on: date | datetime | None = None,
+    occurred_time: time | None = None,
     session: Session | None = None,
     now: datetime | None = None,
 ) -> Transaction | None:
@@ -543,7 +549,7 @@ def update_latest_transaction_fields(
     """
 
     user_id = _validate_user_id(line_user_id)
-    if amount is None and occurred_on is None:
+    if amount is None and occurred_on is None and occurred_time is None:
         raise ValueError("at least one field must be provided")
     if isinstance(occurred_on, datetime):
         occurred_on = occurred_on.date()
@@ -567,6 +573,8 @@ def update_latest_transaction_fields(
             item.amount_satang = amount_satang
         if occurred_on is not None:
             item.occurred_on = occurred_on
+        if occurred_time is not None:
+            item.occurred_time = occurred_time
         db.flush()
         return item
 
@@ -583,6 +591,8 @@ def _remember_before_edit(item: Transaction, now: datetime | None) -> None:
             "category": item.category,
             "description": item.description,
             "occurred_on": item.occurred_on.isoformat(),
+            **({"occurred_time": item.occurred_time.isoformat(timespec="minutes")}
+               if item.occurred_time is not None else {}),
         },
         ensure_ascii=False,
     )
@@ -601,12 +611,14 @@ def recent_edit_before(item: Transaction, *, now: datetime) -> dict[str, Any] | 
         return None
     try:
         data = json.loads(item.edited_from)
+        old_time = data.get("occurred_time")
         return {
             "type": str(data["type"]),
             "amount": Decimal(int(data["amount_satang"])) / Decimal(100),
             "category": str(data["category"]),
             "note": data.get("description"),
             "date": date.fromisoformat(data["occurred_on"]),
+            "occurred_time": time.fromisoformat(old_time) if old_time is not None else None,
         }
     except (ValueError, TypeError, KeyError):
         return None
@@ -1057,6 +1069,7 @@ def create_pending_transaction(
     description: str | None,
     occurred_on: date,
     inference_rule: str | None = None,
+    occurred_time: time | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
@@ -1075,6 +1088,7 @@ def create_pending_transaction(
         "description": description,
         "inference_rule": inference_rule,
         "occurred_on": occurred_on,
+        "occurred_time": occurred_time,
         "created_at": current_time,
         "expires_at": current_time + PENDING_TRANSACTION_TTL,
         "version": 1,
@@ -1099,6 +1113,7 @@ def update_pending_transaction(
     category: str | None,
     description: str | None,
     inference_rule: str | None = None,
+    occurred_time: time | None = None,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> bool:
@@ -1122,6 +1137,7 @@ def update_pending_transaction(
                 category=category,
                 description=description,
                 inference_rule=inference_rule,
+                **({"occurred_time": occurred_time} if occurred_time is not None else {}),
                 expires_at=current_time + PENDING_TRANSACTION_TTL,
                 version=expected_version + 1,
             )
@@ -1445,6 +1461,7 @@ def confirm_delete_transaction(
                 snapshot_category=item.category,
                 snapshot_description=item.description,
                 snapshot_occurred_on=item.occurred_on,
+                snapshot_occurred_time=item.occurred_time,
                 snapshot_created_at=item.created_at,
                 expires_at=current_time + UNDO_DELETE_TTL,
             )
@@ -1503,6 +1520,7 @@ def replace_pending_action_with_confirm(
                 snapshot_category=None,
                 snapshot_description=None,
                 snapshot_occurred_on=None,
+                snapshot_occurred_time=None,
                 snapshot_created_at=None,
                 created_at=current_time,
                 expires_at=current_time + CONFIRM_DELETE_TTL,
@@ -1562,6 +1580,7 @@ def replace_pending_action_with_delete_all(
                 snapshot_category=None,
                 snapshot_description=None,
                 snapshot_occurred_on=None,
+                snapshot_occurred_time=None,
                 snapshot_created_at=None,
                 created_at=current_time,
                 expires_at=current_time + effective_ttl,
@@ -1760,6 +1779,7 @@ def restore_deleted_transaction(
             "category": action.snapshot_category,
             "description": action.snapshot_description,
             "occurred_on": action.snapshot_occurred_on,
+            "occurred_time": action.snapshot_occurred_time,
             "created_at": action.snapshot_created_at,
         }
         restored = Transaction(**values)
@@ -1809,6 +1829,7 @@ def update_transaction(
     category: str,
     description: str | None,
     occurred_on: date,
+    occurred_time: time | None = None,
     session: Session | None = None,
     now: datetime | None = None,
 ) -> Transaction | None:
@@ -1832,6 +1853,7 @@ def update_transaction(
         item.category = category_value
         item.description = description.strip() if description and description.strip() else None
         item.occurred_on = occurred_on
+        item.occurred_time = occurred_time
         _drop_confirm_delete_for(user_id, transaction_id, db)
         db.flush()
         return item
@@ -1953,6 +1975,7 @@ def delete_transaction_with_undo(
                         snapshot_category=item.category,
                         snapshot_description=item.description,
                         snapshot_occurred_on=item.occurred_on,
+                        snapshot_occurred_time=item.occurred_time,
                         snapshot_created_at=item.created_at,
                     )
                 )

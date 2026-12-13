@@ -49,7 +49,7 @@ from test_webhook import SECRET, _post_text, _row_state
 NOW = datetime(2026, 10, 4, 3, 0, tzinfo=timezone.utc)
 USER = "U-alice"
 BASE_URL = "https://mootoon.example"
-CSV_HEADER = ["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ"]
+CSV_HEADER = ["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ"]
 
 
 @pytest.fixture()
@@ -378,9 +378,9 @@ def test_csv_round_trip_exact_values_and_ordering(export_client):
     response = client.get(url)
     rows = _csv_rows(response)
     assert rows[0] == CSV_HEADER
-    assert all(len(row) == 6 for row in rows)
-    assert rows[1] == ["2026-10-04", "รายรับ", "เงินเดือน", 'ไทย 🐷, "คำพูด"\nบรรทัดใหม่', "0.01", "2026-10-04T10:00:00+07:00"]
-    assert rows[2] == ["2026-10-04", "รายจ่าย", "อื่นๆ", "", "92233720368547758.07", "2026-10-04T10:00:00+07:00"]
+    assert all(len(row) == 7 for row in rows)
+    assert rows[1] == ["2026-10-04", "รายรับ", "เงินเดือน", 'ไทย 🐷, "คำพูด"\nบรรทัดใหม่', "0.01", "2026-10-04T10:00:00+07:00", ""]
+    assert rows[2] == ["2026-10-04", "รายจ่าย", "อื่นๆ", "", "92233720368547758.07", "2026-10-04T10:00:00+07:00", ""]
     assert rows[3][3:5] == ["ถัดไป", "19.99"]
     assert rows[3][5] == "2026-10-04T10:00:01+07:00"
     assert rows[4][3:5] == ["ท้าย", "50.00"]

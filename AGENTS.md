@@ -84,7 +84,7 @@ optional comma-grouped thousands, max 9 integer digits, `Decimal > 0`, `[0-9]` o
 commit via `database.session_scope()` inside `run_in_threadpool`; other users' and missing
 ids give the same 404. Write endpoints:
 - `POST /api/me/transactions` (`201` created item; idempotent replay `200` same item, or
-  `404` if since deleted), `PATCH /api/me/transactions/{id:int}`, `DELETE /api/me/transactions/{id:int}` (`204`)
+  `404` if since deleted), `PUT /api/me/transactions/{id:int}` (also `PATCH`), `DELETE /api/me/transactions/{id:int}` (`204`)
 - `PUT /api/me/savings` (`200` goal payload), `POST /api/me/savings/progress` (`200` goal payload, `404` if no goal)
 - `POST /api/me/feedback` (`204`, integer rating 1–5, optional comment ≤ 1000 chars)
 - `POST /api/me/export` (`200 {url}`, `404` if no transactions, `503` if the base URL (`PUBLIC_BASE_URL`, else `RENDER_EXTERNAL_URL`) is missing/invalid)
@@ -142,8 +142,8 @@ Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
 `match-the-ref-exactly`): `handle_text_message`/`handle_postback` return `str | Reply`
 (`replies.py`: text = altText, optional Flex card and quick replies). `flex.py` builds cards
 (pure JSON; visible amounts via `messages.format_amount`). The date line comes from
-`messages.format_card_datetime(occurred_on, created_at)` ("1 พ.ย. 2569 22:42"; the time only
-when `created_at` falls on that Bangkok day). `postback.py` accepts only `a=del&t=<id>`,
+`messages.format_card_datetime(occurred_on, occurred_time)` ("1 พ.ย. 2569 22:42"; the time only
+when explicitly recorded, never inferred from `created_at`). `postback.py` accepts only `a=del&t=<id>`,
 `a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics) and `a=compose` (rich menu "จด" tile →
 `flex.compose_card`); anything else, including `richmenu=…` (keyboard tiles and the card's
 [จดเลย] button), is claimed with no reply. Card ✕ calls

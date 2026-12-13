@@ -285,7 +285,7 @@ def test_post_export_mints_capability_url_and_downloads_csv_for_owner_only(web, 
     assert dl.headers["content-disposition"] == 'attachment; filename="mootoon_export.csv"'
     assert dl.content.startswith(b"\xef\xbb\xbf")
     rows = list(csv.reader(io.StringIO(dl.content.decode("utf-8-sig"), newline="")))
-    assert rows[0] == ["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ"]
+    assert rows[0] == ["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ"]
     assert len(rows) == 3  # header + 2 seeded transactions for A
     csv_text = dl.content.decode("utf-8-sig")
     assert "อาหาร A" in csv_text

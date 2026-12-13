@@ -181,6 +181,7 @@ def test_chat_writes_discard_miniapp_delete_all(channels, message):
                 "category": "เดินทาง",
                 "description": "วิน",
                 "occurred_on": "2026-10-10",
+                "occurred_time": None,
             },
         ),
         ("PUT", "/api/me/savings", {"title": "เที่ยว", "target_baht": "5000", "deadline": None}),
@@ -208,6 +209,7 @@ _EDIT_BODY = {
     "category": "รายรับ A",
     "description": "แก้จาก Mini App",
     "occurred_on": "2026-10-05",
+    "occurred_time": None,
 }
 
 

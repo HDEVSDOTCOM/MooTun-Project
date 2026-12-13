@@ -393,7 +393,7 @@ def test_recent_fixed_five_full_order_and_dates(web):
         "future date", "later date", "next date", "newer created", "tie newer ID",
     ]
     for item in data["items"]:
-        assert set(item) == {"id", "transaction_type", "amount_baht", "category", "description", "occurred_on", "created_at"}
+        assert set(item) == {"id", "transaction_type", "amount_baht", "category", "description", "occurred_on", "occurred_time", "created_at"}
         assert item["amount_baht"] == "123.45"
         assert item["created_at"].endswith("+07:00")
     assert data["items"][1]["created_at"] == "2026-10-10T17:30:00+07:00"

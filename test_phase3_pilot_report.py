@@ -343,6 +343,7 @@ def test_miniapp_writes_record_pilot_events_without_double_counting_replays(web,
         "category": "อาหาร",
         "description": "ข้าว",
         "occurred_on": "2026-10-10",
+        "occurred_time": None,
     }
     created = client.post("/api/me/transactions", json=tx_body, headers=json_headers)
     assert created.status_code == 201
@@ -358,6 +359,7 @@ def test_miniapp_writes_record_pilot_events_without_double_counting_replays(web,
             "category": "อาหาร",
             "description": "ข้าวพิเศษ",
             "occurred_on": "2026-10-10",
+            "occurred_time": None,
         },
         headers=json_headers,
     )

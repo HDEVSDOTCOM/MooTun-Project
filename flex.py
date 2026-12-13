@@ -247,7 +247,7 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons:
                  "wrap": True, "maxLines": 1},
             ],
         },
-        {"type": "text", "text": format_card_datetime(tx.get("date"), tx.get("created_at")), "size": "xs",
+        {"type": "text", "text": format_card_datetime(tx.get("date"), tx.get("occurred_time")), "size": "xs",
          "color": INK, "margin": "lg"},
         {
             "type": "box",

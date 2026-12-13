@@ -110,6 +110,7 @@ def test_miniapp_add_then_chat_partial_edit_and_web_delete_receipt_undo_flow(web
             "category": "อาหาร",
             "description": "ชาบูกับเพื่อน",
             "occurred_on": "2026-10-10",
+            "occurred_time": None,
         },
     )
     assert add_resp.status_code == 201
@@ -229,6 +230,7 @@ def test_mixed_chat_and_web_processed_events_under_retention_purge(web, monkeypa
             "category": "เดินทาง",
             "description": "วิน",
             "occurred_on": "2026-10-10",
+            "occurred_time": None,
         },
     )
     assert tx_resp.status_code == 201
@@ -270,6 +272,7 @@ def test_mixed_chat_and_web_processed_events_under_retention_purge(web, monkeypa
             "category": "เดินทาง",
             "description": "วิน",
             "occurred_on": "2026-10-10",
+            "occurred_time": None,
         },
     )
     assert replay.status_code == 200
