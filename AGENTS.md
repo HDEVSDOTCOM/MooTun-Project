@@ -9,7 +9,11 @@
   `npm run dev --prefix frontend` (proxies `/api` to :8000); `npm test --prefix frontend` (Vitest);
   `npm run build --prefix frontend` (typecheck + build into gitignored `webapp/dist/`)
   With Vite running, open `/app/summary?preview=1` (or any Mini App tab) to skip LIFF and
-  read the fake data in `frontend/src/dev/`. Preview is read-only and compiled out of production.
+  read the fake data in `frontend/src/dev/fixtures.ts`, including daily analytics for two months
+  and insights (greeting, advice, streak and checklist). Add `&scenario=empty`, `&scenario=new`,
+  or `&scenario=full`: no transactions or goal, one transaction and no goal, or sample history
+  and a goal with the checklist complete (default), respectively. Preview is read-only and
+  compiled out of production.
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
@@ -35,7 +39,7 @@ verifications are never cached. `webapp_routes.py` serves the APIs, the SPA shel
 `/app/` and the tab paths in `SPA_TABS`, and hashed files from `webapp/dist/assets`. Pytest
 uses a stand-in dist (see the `web` fixture), so backend tests never need a frontend build.
 
-The Mini App applies the theme in `main.tsx` before render. Settings saves only the
+The Mini App applies the theme in `main.tsx` before render. Settings saves the
 theme preference in browser storage (`mootun:theme`). System follows live device changes
 and defaults to light if the device preference is unavailable. `index.css` defines semantic
 surface, text, money, hero and category tokens, with overrides under `[data-theme="dark"]`.
@@ -43,7 +47,36 @@ surface, text, money, hero and category tokens, with overrides under `[data-them
 are shared visual components. Category icons reuse the paths from `icons/category-*.svg`.
 Use `money.ts` for amounts and CSS tokens for chart colors.
 
-GET routes use `ReadOnlySession` (SELECT-only guard). All `/api/me/*` write routes cap body
+The raised `+` in `TabBar.tsx` sits between the second and third tabs on all five
+`SPA_TABS` when the session is ready; the Transactions page no longer has its own FAB.
+`App.tsx` mounts one `AddSheetProvider` (`frontend/src/add_sheet.tsx`): call
+`useAddSheet().open({ type })` for a preselected `expense` or `income`, or `open()` for the
+normal sheet. After a successful save, `useDataVersion()` lets the current page refresh its
+reads. The Summary checklist hides once complete and remembers completion with only a
+`"1"` flag in `localStorage` (`mootun:checklist-done`); preview neither reads nor writes it.
+Analysis links a calendar day to `/app/transactions?date=YYYY-MM-DD`: Transactions loads
+that month and scrolls to the matching day group if present. Invalid or duplicate `date`
+parameters are ignored.
+
+GET routes use `ReadOnlySession` (SELECT-only guard). Both Phase 3 routes use
+`owner_with_query` and the verified LIFF owner, reuse the Phase 2 daily/streak/insights
+helpers, and perform no writes:
+- `GET /api/me/analytics/daily?month=YYYY-MM` allows only `month` (defaults to the current
+  Bangkok month; an invalid month returns `422 INVALID_FIELD` with a Thai message).
+  Returns `{currency, timezone, month, previous_month, today, days, previous_days,
+  comparison, as_of}`. Both day arrays include every day, even when there are no records.
+  Each entry is `{date, income_baht, expense_baht, income_satang, expense_satang}`;
+  `_baht` values are two-decimal strings for display and `_satang` values are integers for
+  charts and calendar shading only. `comparison` contains `as_of_day`,
+  `current_expense_baht`, `previous_expense_baht`, absolute `difference_baht`, and
+  `direction` (`more`, `less`, or `same`).
+- `GET /api/me/insights` allows no query parameters. Returns `{greeting, advice,
+  streak: {days, last_recorded_on}, checklist: {items, done_count, total, complete}, as_of}`.
+  `advice` is a list of zero to two strings (empty if the current month has no records).
+  `last_recorded_on` is an ISO date or `null`. The checklist has three `{key, done}` entries:
+  `first_transaction`, `savings_goal`, and `three_day_streak` (done when `days >= 3`).
+
+All `/api/me/*` write routes cap body
 size at `MAX_BODY_BYTES` (4096), enforce exact JSON key sets (`422 INVALID_FIELD` with
 specific Thai `message` per field), validate amounts as JSON strings via
 `webapp_edit.normalize_amount_baht` / `frontend/src/amount.ts` (Thai digits `๐-๙` → `0-9`,
