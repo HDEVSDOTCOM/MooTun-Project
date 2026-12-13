@@ -17,6 +17,7 @@ from enum import Enum
 from hashlib import sha256
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -51,6 +52,7 @@ UNDO_DELETE_TTL = timedelta(minutes=10)
 EXPORT_TOKEN_TTL = timedelta(minutes=10)
 PROCESSED_WEBHOOK_TTL_DAYS = 14
 MAX_BIGINT = 9_223_372_036_854_775_807
+BANGKOK = ZoneInfo("Asia/Bangkok")
 
 # ``PendingAction.target_transaction_id`` is a non-nullable INTEGER with no
 # positive-only constraint.  Delete-all has no single target, so it uses this
@@ -673,6 +675,13 @@ def monthly_totals_series(
     keys = [((index + offset) // 12, (index + offset) % 12 + 1) for offset in range(months)]
     start, _ = _month_bounds(*keys[0])
 
+    series = {key: {"year": key[0], "month": key[1], "income": 0, "expense": 0} for key in keys}
+    for occurred_on, transaction_type, total_satang in _daily_amounts(user_id, start, end, session):
+        series[(occurred_on.year, occurred_on.month)][transaction_type] += int(total_satang)
+    return [series[key] for key in keys]
+
+
+def _daily_amounts(user_id: str, start: date, end: date, session: Session | None):
     statement = (
         select(
             Transaction.occurred_on,
@@ -687,12 +696,119 @@ def monthly_totals_series(
         .group_by(Transaction.occurred_on, Transaction.transaction_type)
     )
     with _session_context(session) as db:
-        rows = db.execute(statement).all()
+        return db.execute(statement).all()
 
-    series = {key: {"year": key[0], "month": key[1], "income": 0, "expense": 0} for key in keys}
-    for occurred_on, transaction_type, total_satang in rows:
-        series[(occurred_on.year, occurred_on.month)][transaction_type] += int(total_satang)
-    return [series[key] for key in keys]
+
+@dataclass(frozen=True)
+class DailyTotal:
+    day: date
+    income_satang: int = 0
+    expense_satang: int = 0
+
+
+@dataclass(frozen=True)
+class DailyMonths:
+    previous: tuple[DailyTotal, ...]
+    current: tuple[DailyTotal, ...]
+
+
+@dataclass(frozen=True)
+class PeriodTotals:
+    income_satang: int
+    expense_satang: int
+
+
+@dataclass(frozen=True)
+class MonthComparison:
+    current: PeriodTotals
+    previous: PeriodTotals
+
+
+@dataclass(frozen=True)
+class CategoryComparison:
+    category: str
+    current_satang: int
+    previous_satang: int
+
+
+@dataclass(frozen=True)
+class RecordingStreak:
+    days: int
+    last_recorded_on: date | None
+
+
+def daily_totals(
+    line_user_id: str, year: int, month: int, *, session: Session | None = None
+) -> DailyMonths:
+    """Every local transaction date in the requested month and its predecessor."""
+
+    user_id = _validate_user_id(line_user_id)
+    start, end = _month_bounds(year, month)
+    previous_end = start - timedelta(days=1)
+    previous_start = previous_end.replace(day=1)
+    amounts = {
+        (day, kind): int(total)
+        for day, kind, total in _daily_amounts(user_id, previous_start, end, session)
+    }
+
+    def days(start: date, end: date) -> tuple[DailyTotal, ...]:
+        dates = (start + timedelta(days=offset) for offset in range((end - start).days + 1))
+        return tuple(DailyTotal(day, amounts.get((day, "income"), 0), amounts.get((day, "expense"), 0))
+                     for day in dates)
+
+    return DailyMonths(days(previous_start, previous_end), days(start, end))
+
+
+def month_to_date_comparison(daily: DailyMonths, as_of: date) -> MonthComparison:
+    """Compare matching inclusive day numbers, capped at the last day of each month."""
+
+    def totals(month: tuple[DailyTotal, ...]) -> PeriodTotals:
+        elapsed = month[:as_of.day]
+        return PeriodTotals(sum(day.income_satang for day in elapsed), sum(day.expense_satang for day in elapsed))
+
+    return MonthComparison(totals(daily.current), totals(daily.previous))
+
+
+def recording_streak(
+    line_user_id: str, *, now: datetime, session: Session | None = None
+) -> RecordingStreak:
+    """Consecutive Bangkok recording dates, with yesterday still eligible to continue."""
+
+    user_id = _validate_user_id(line_user_id)
+    now = now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now.astimezone(timezone.utc)
+    local = now.astimezone(BANGKOK)
+    today = local.date()
+    # Use the full local recording day: nearby webhook events can share a batch,
+    # and their database insertion times may be newer than their event timestamps.
+    next_midnight = (local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).astimezone(timezone.utc)
+    statement = (
+        select(Transaction.created_at)
+        .where(Transaction.line_user_id == user_id, Transaction.created_at < next_midnight)
+        .order_by(Transaction.created_at.desc())
+        .execution_options(yield_per=256)
+    )
+    last_recorded_on = last_counted = None
+    days = 0
+    with _session_context(session) as db:
+        timestamps = db.scalars(statement)
+        try:
+            for created_at in timestamps:
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+                day = created_at.astimezone(BANGKOK).date()
+                if last_recorded_on is None:
+                    last_recorded_on = day
+                    if (today - day).days > 1:
+                        break
+                elif day == last_counted:
+                    continue
+                elif (last_counted - day).days != 1:
+                    break
+                last_counted = day
+                days += 1
+        finally:
+            timestamps.close()
+    return RecordingStreak(days, last_recorded_on)
 
 
 def category_totals(
@@ -710,6 +826,12 @@ def category_totals(
         raise ValueError("transaction_type is required")
     _validate_transaction_type(transaction_type)
     start, end = _month_bounds(year, month)
+    return _category_totals(user_id, start, end, transaction_type, session)
+
+
+def _category_totals(
+    user_id: str, start: date, end: date, transaction_type: str, session: Session | None,
+) -> list[dict[str, Any]]:
     total = func.sum(Transaction.amount_satang)
     statement = (
         select(Transaction.category, total, func.count(Transaction.id))
@@ -728,6 +850,26 @@ def category_totals(
         {"category": category, "satang": int(satang), "transaction_count": int(count)}
         for category, satang, count in rows
     ]
+
+
+def top_expense_comparison(
+    line_user_id: str, as_of: date, *, session: Session | None = None
+) -> CategoryComparison | None:
+    """This period's top expense category and its matching prior-period total."""
+
+    user_id = _validate_user_id(line_user_id)
+    start = as_of.replace(day=1)
+    previous_end = start - timedelta(days=1)
+    previous_start = previous_end.replace(day=1)
+    cutoff = previous_end.replace(day=min(as_of.day, previous_end.day))
+    with _session_context(session) as db:
+        current = _category_totals(user_id, start, as_of, "expense", db)
+        if not current:
+            return None
+        top = current[0]
+        previous = _category_totals(user_id, previous_start, cutoff, "expense", db)
+    prior_amount = next((row["satang"] for row in previous if row["category"] == top["category"]), 0)
+    return CategoryComparison(top["category"], top["satang"], prior_amount)
 
 
 def monthly_summary(

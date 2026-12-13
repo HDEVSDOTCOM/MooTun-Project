@@ -22,12 +22,18 @@ from repository import (
     PendingActionState,
     PendingTransactionConflictError,
     RestoreOutcome,
+    CategoryComparison,
+    DailyTotal,
+    MonthComparison,
+    PeriodTotals,
+    RecordingStreak,
     add_savings_progress,
     add_transaction,
     baht_to_satang,
     confirm_delete_transaction,
     create_pending_action,
     create_pending_transaction,
+    daily_totals,
     delete_latest_transaction,
     delete_pending_action,
     delete_pending_transaction,
@@ -42,11 +48,15 @@ from repository import (
     list_recent_transactions,
     mark_webhook_processed,
     mark_webhook_replied,
+    month_to_date_comparison,
     monthly_summary,
+    monthly_totals_series,
+    recording_streak,
     replace_pending_action_with_delete_all,
     restore_deleted_transaction,
     set_savings_goal,
     set_webhook_response,
+    top_expense_comparison,
     update_latest_transaction,
     update_pending_transaction,
 )
@@ -73,6 +83,86 @@ def test_money_is_stored_as_exact_integer_satang(db_session):
         baht_to_satang("1.001")
     with pytest.raises(TypeError):
         baht_to_satang(19.99)
+
+
+@pytest.mark.parametrize(
+    ("year", "month", "current_days", "previous_days"),
+    [(2026, 2, 28, 31), (2024, 2, 29, 31), (2026, 4, 30, 31), (2026, 1, 31, 31)],
+)
+def test_daily_months_fill_all_calendar_days(db_session, year, month, current_days, previous_days):
+    last = date(year, month, current_days)
+    previous_last = last.replace(day=1) - timedelta(days=1)
+    add_transaction("U-alice", "expense", "999999999.99", "อาหาร", occurred_on=last, session=db_session)
+    add_transaction("U-alice", "expense", "0.01", "อาหาร", occurred_on=last, session=db_session)
+    add_transaction("U-alice", "income", "0.28", "เงินเดือน", occurred_on=last, session=db_session)
+    add_transaction("U-alice", "expense", "0.09", "อาหาร", occurred_on=previous_last, session=db_session)
+    add_transaction("U-bob", "income", "15", "เงินเดือน", occurred_on=last, session=db_session)
+
+    daily = daily_totals("U-alice", year, month, session=db_session)
+    assert len(daily.current) == current_days
+    assert len(daily.previous) == previous_days
+    assert daily.current[0] == DailyTotal(last.replace(day=1))
+    assert daily.current[-1] == DailyTotal(last, 28, 100_000_000_000)
+    assert daily.previous[-1] == DailyTotal(previous_last, 0, 9)
+    assert monthly_totals_series("U-alice", year, month, 2, session=db_session) == [
+        {"year": previous_last.year, "month": previous_last.month, "income": 0, "expense": 9},
+        {"year": year, "month": month, "income": 28, "expense": 100_000_000_000},
+    ]
+
+
+@pytest.mark.parametrize(("day", "current", "previous"), [(28, 101, 301), (31, 311, 301)])
+def test_month_to_date_comparison_caps_and_matches_day_numbers(db_session, day, current, previous):
+    entries = [(2, 28, "3.01"), (3, 28, "1.01"), (3, 31, "2.10")]
+    for month, day_number, amount in entries:
+        add_transaction("U-alice", "expense", amount, "อาหาร", occurred_on=date(2026, month, day_number), session=db_session)
+    add_transaction("U-alice", "income", "0.02", "เงินเดือน", occurred_on=date(2026, 2, 28), session=db_session)
+    add_transaction("U-alice", "income", "0.03", "เงินเดือน", occurred_on=date(2026, 3, 28), session=db_session)
+    daily = daily_totals("U-alice", 2026, 3, session=db_session)
+    assert month_to_date_comparison(daily, date(2026, 3, day)) == MonthComparison(
+        PeriodTotals(3, current), PeriodTotals(2, previous)
+    )
+
+
+def test_top_expense_compares_the_same_category_and_excludes_later_dates(db_session):
+    for month, day, category, amount in [
+        (4, 1, "อาหาร", "50.01"), (4, 3, "เดินทาง", "500"), (4, 6, "อาหาร", "9"),
+        (5, 1, "อาหาร", "52.02"), (5, 3, "เดินทาง", "10"), (5, 6, "เดินทาง", "100"),
+    ]:
+        add_transaction("U-alice", "expense", amount, category, occurred_on=date(2026, month, day), session=db_session)
+    assert top_expense_comparison("U-alice", date(2026, 5, 3), session=db_session) == CategoryComparison("อาหาร", 5202, 5001)
+    assert top_expense_comparison("U-bob", date(2026, 5, 3), session=db_session) is None
+
+
+def test_recording_streak_uses_bangkok_midnight_and_created_at(db_session):
+    def record(owner, created):
+        db_session.add(Transaction(
+            line_user_id=owner, transaction_type="expense", amount_satang=1, category="อาหาร",
+            occurred_on=date(2025, 1, 1), created_at=datetime.fromisoformat(created),
+        ))
+
+    for timestamp in (
+        "2026-04-28T17:00:00+00:00", "2026-04-29T17:00:00+00:00",
+        "2026-04-30T16:59:59+00:00", "2026-04-30T17:00:00+00:00",
+        "2026-04-26T17:00:00+00:00",
+    ):
+        record("U-alice", timestamp)
+    record("U-bob", "2026-04-27T17:00:00+00:00")
+    db_session.flush()
+
+    def streak(moment):
+        return recording_streak("U-alice", now=datetime.fromisoformat(moment), session=db_session)
+
+    assert streak("2026-04-30T16:59:59+00:00") == RecordingStreak(2, date(2026, 4, 30))
+    assert streak("2026-05-01T00:00:00+07:00") == RecordingStreak(3, date(2026, 5, 1))
+    assert streak("2026-05-01T17:00:00+00:00") == RecordingStreak(3, date(2026, 5, 1))
+    assert streak("2026-05-02T17:00:00+00:00") == RecordingStreak(0, date(2026, 5, 1))
+    assert recording_streak("U-empty", now=datetime.now(timezone.utc), session=db_session) == RecordingStreak(0, None)
+
+    # Events processed together can record a transaction after the summary event
+    # timestamp. It still counts when both timestamps are on the same local day.
+    record("U-alice", "2026-05-01T17:00:00.001+00:00")
+    db_session.flush()
+    assert streak("2026-05-01T17:00:00+00:00") == RecordingStreak(4, date(2026, 5, 2))
 
 
 def test_transactions_are_isolated_by_line_user_id(db_session):
