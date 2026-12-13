@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
+import { AiProposalLink } from "./ai_proposal_link";
 import { TabBar } from "./components/TabBar";
 import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
 import { tripFundUrl } from "./liff";
@@ -20,6 +21,7 @@ export function App() {
         <AddSheetProvider>
           <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
             <Header />
+            <AiProposalLink />
             <Main />
           </div>
           <TabBar />

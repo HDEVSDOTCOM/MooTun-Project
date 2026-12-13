@@ -1,4 +1,5 @@
 import liff from "@line/liff";
+import { AI_PROPOSAL_SEARCH } from "./ai_proposal_query";
 
 let initialization: Promise<void> | null = null;
 let initialized = false;
@@ -105,7 +106,8 @@ const RETURN_EDIT = /^\?edit=[0-9]{1,9}$/;
 function returnPath(): string {
   const { pathname, search } = window.location;
   if (!RETURN_TAB.test(pathname)) return "/app/";
-  return pathname === "/app/transactions" && RETURN_EDIT.test(search) ? pathname + search : pathname;
+  return pathname === "/app/transactions" && (RETURN_EDIT.test(search) || AI_PROPOSAL_SEARCH.test(search))
+    ? pathname + search : pathname;
 }
 
 // Explicit recovery only, never an automatic login loop. Same-origin return path.

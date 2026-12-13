@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
+import ai_parser
 import database
 import insights
 import media
@@ -42,7 +43,9 @@ from repository import (
     delete_pending_action,
     delete_transaction_with_undo,
     execute_delete_all,
+    get_ai_consent_decision,
     get_latest_transaction,
+    get_live_ai_proposal,
     get_pending_action,
     get_savings_goal,
     get_transaction,
@@ -57,6 +60,7 @@ from repository import (
     monthly_totals_series,
     recording_streak,
     replace_pending_action_with_delete_all,
+    set_ai_consent,
     set_savings_goal,
     top_expense_comparison,
     update_transaction,
@@ -70,10 +74,12 @@ from webapp_edit import (
     SavingsGoalFields,
     SavingsProgressFields,
     parse_add_transaction_body,
+    parse_ai_consent_body,
     parse_delete_all_action_body,
     parse_edit_body,
     parse_empty_body,
     parse_feedback_body,
+    parse_request_id,
     parse_savings_goal_body,
     parse_savings_progress_body,
 )
@@ -966,6 +972,52 @@ async def edit_transaction(tx_id: int, owner: Owner, request: Request):
 async def remove_transaction(tx_id: int, owner: Owner, request: Request):
     await run_in_threadpool(_apply_delete, owner, _tx_id(request, tx_id))
     return Response(status_code=204)
+
+
+def _consent_payload(enabled: bool, decision: tuple[bool, datetime] | None) -> dict:
+    return {
+        "enabled": enabled,
+        "consented": decision[0] if decision is not None else None,
+        "decided_at": bangkok_timestamp(decision[1]) if decision is not None else None,
+    }
+
+
+@router.get("/api/me/ai-consent")
+def get_ai_consent_settings(owner: Owner, session: ReadSession):
+    return _consent_payload(ai_parser.ai_available(), get_ai_consent_decision(owner, session=session))
+
+
+def _apply_ai_consent(owner: str, consented: bool) -> dict:
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            set_ai_consent(owner, consented, now=now, session=session)
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+    return _consent_payload(ai_parser.ai_available(), (consented, now))
+
+
+@router.put("/api/me/ai-consent")
+async def put_ai_consent_settings(owner: Owner, request: Request):
+    consented = parse_ai_consent_body(await _read_body(request))
+    return await run_in_threadpool(_apply_ai_consent, owner, consented)
+
+
+@router.get("/api/me/ai-proposals/{action_id}")
+def get_ai_proposal_prefill(action_id: str, owner: Owner, session: ReadSession):
+    parse_request_id(action_id, field="action_id")
+    action = get_live_ai_proposal(owner, action_id, now=utc_now(), session=session)
+    if action is None:
+        raise WebAppError(404, "NOT_FOUND")
+    return {
+        "transaction_type": action.snapshot_transaction_type,
+        "amount_baht": money(Decimal(action.snapshot_amount_satang).scaleb(-2)),
+        "category": action.snapshot_category,
+        "description": action.snapshot_description,
+        "occurred_on": action.snapshot_occurred_on.isoformat(),
+        "occurred_time": action.snapshot_occurred_time.isoformat(timespec="minutes")
+        if action.snapshot_occurred_time is not None else None,
+    }
 
 
 @router.get("/api/me/categories")

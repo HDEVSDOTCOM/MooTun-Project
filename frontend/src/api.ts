@@ -220,7 +220,14 @@ export interface DeleteAllActionBody {
   version: number;
 }
 
+export interface AiConsent {
+  enabled: boolean;
+  consented: boolean | null;
+  decided_at: string | null;
+}
+
 export type WriteBody =
+  | { consented: boolean }
   | EditBody
   | AddTransactionBody
   | SavingsGoalBody

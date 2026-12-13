@@ -1735,10 +1735,17 @@ def get_ai_consent(
 ) -> bool | None:
     """True/False for a recorded decision, ``None`` when the user was never asked."""
 
+    decision = get_ai_consent_decision(line_user_id, session=session)
+    return decision[0] if decision is not None else None
+
+
+def get_ai_consent_decision(
+    line_user_id: str, *, session: Session | None = None
+) -> tuple[bool, datetime] | None:
     user_id = _validate_user_id(line_user_id)
     with _session_context(session) as db:
         row = db.get(AiConsent, user_id, populate_existing=True)
-        return None if row is None else bool(row.consented)
+        return None if row is None else (bool(row.consented), row.decided_at)
 
 
 def set_ai_consent(
@@ -1989,6 +1996,16 @@ def _find_ai_proposal(
         .execution_options(populate_existing=True)
     )
     if action is None or (version is not None and action.version != version):
+        return None
+    return action
+
+
+def get_live_ai_proposal(
+    line_user_id: str, action_id: str, *, now: datetime, session: Session
+) -> PendingAction | None:
+    """Read an owner-scoped proposal without consuming it or cleaning up expired rows."""
+    action = _find_ai_proposal(session, _validate_user_id(line_user_id), action_id, None)
+    if action is None or _aware_utc(action.expires_at) <= _aware_utc(now):
         return None
     return action
 

@@ -8,14 +8,19 @@ export type Kind = TransactionItem["transaction_type"];
 
 export const FALLBACK_FIELD_HINT = "ข้อมูลในช่องนี้ไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";
 export const CONFLICT_HINT = "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง";
+export const MAX_TRANSACTION_DESCRIPTION = 500;
+export const EARLIEST_TRANSACTION_DATE = "2000-01-01";
 const TIME_HINT = "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30 ครับ";
 
 export function validateTime(value: string, form: HTMLFormElement): FieldError | null {
   const input = form.elements.namedItem("occurred_time");
   // Native time pickers can expose an empty value for a partially entered, invalid time.
   const badInput = input instanceof HTMLInputElement && input.validity.badInput;
-  const valid = value === "" || (value.length === 5 && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value));
-  return badInput || !valid ? { field: "occurred_time", message: TIME_HINT } : null;
+  return badInput || (value !== "" && !isTransactionTime(value)) ? { field: "occurred_time", message: TIME_HINT } : null;
+}
+
+export function isTransactionTime(value: unknown): value is string {
+  return typeof value === "string" && value.length === 5 && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
 }
 
 export function bangkokToday(now = new Date()): string {
@@ -220,7 +225,7 @@ export function TransactionFormFields({
         <input
           id={ids.description}
           value={description}
-          maxLength={500}
+          maxLength={MAX_TRANSACTION_DESCRIPTION}
           placeholder="ไม่ใส่ก็ได้"
           onChange={(event) => onDescriptionChange(event.target.value)}
           aria-invalid={fieldError?.field === "description"}
@@ -258,7 +263,7 @@ export function TransactionFormFields({
             id={ids.date}
             type="date"
             value={date}
-            min="2000-01-01"
+            min={EARLIEST_TRANSACTION_DATE}
             max={bangkokToday()}
             required
             onChange={(event) => { if (event.target.value) onDateChange(event.target.value); }}

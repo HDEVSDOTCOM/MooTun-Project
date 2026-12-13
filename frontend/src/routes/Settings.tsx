@@ -3,6 +3,7 @@ import {
   ApiError,
   createRequestId,
   sendMe,
+  type AiConsent,
   type ClearKeywordsResponse,
   type DeleteAllActionBody,
   type DeleteAllStartResponse,
@@ -17,7 +18,7 @@ import {
 import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "../components/ui";
 import { canSendToChat, sendChatMessage } from "../liff";
 import { useCsvExport } from "../use_csv_export";
-import { useSession } from "../session";
+import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { transactionColors } from "../theme";
 
@@ -54,6 +55,7 @@ export function Settings() {
       </Card>
       <ExportCard />
       <LearnedWordsCard />
+      <AiConsentCard />
       <FeedbackCard />
       <ProblemReportCard />
       <Card>
@@ -84,6 +86,54 @@ export function Settings() {
       <DeleteAllCard />
       <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
     </div>
+  );
+}
+
+const AI_CONSENT_PATH = "/api/me/ai-consent";
+
+function AiConsentCard() {
+  const { token, signal, requireAuth } = useSession();
+  const { data } = useMe<AiConsent>(AI_CONSENT_PATH);
+  const [saved, setSaved] = useState<{ data: AiConsent; signal: typeof signal } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const busy = useRef(false);
+  const label = useId();
+  const help = useId();
+  const consent = saved && saved.signal === signal ? saved.data : data;
+  if (consent?.enabled !== true) return null;
+  const checked = consent.consented === true;
+
+  const toggle = async () => {
+    if (!token || signal?.aborted || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setFailed(false);
+    try {
+      const result = await sendMe<AiConsent>("PUT", AI_CONSENT_PATH, token, { consented: !checked });
+      if (!signal?.aborted && result) setSaved({ data: result, signal });
+    } catch (error) {
+      if (signal?.aborted) return;
+      if (error instanceof ApiError && error.status === 401) requireAuth();
+      else setFailed(true);
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
+      <p id={help} className="mb-3 text-sm text-muted">
+        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ไปยัง Claude ของ Anthropic โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
+      </p>
+      <button type="button" role="switch" aria-checked={checked} aria-labelledby={label} aria-describedby={help}
+        disabled={!token || sending} className={`${btnSecondary} w-full`} onClick={() => void toggle()}>
+        {sending ? "กำลังบันทึก…" : checked ? "เปิดอยู่ · แตะเพื่อปิด" : "ปิดอยู่ · แตะเพื่อเปิด"}
+      </button>
+      {failed && <InlineError message="บันทึกการตั้งค่าไม่สำเร็จ กรุณาลองอีกครั้ง" />}
+    </Card>
   );
 }
 

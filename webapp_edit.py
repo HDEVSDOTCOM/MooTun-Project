@@ -286,6 +286,13 @@ def parse_savings_progress_body(raw: bytes) -> SavingsProgressFields:
     return SavingsProgressFields(request_id, amount_baht)
 
 
+def parse_ai_consent_body(raw: bytes) -> bool:
+    consented = _parse_json_object(raw, frozenset({"consented"}))["consented"]
+    if not isinstance(consented, bool):
+        raise _invalid("consented", "กรุณาเลือกเปิดหรือปิดการให้ AI ช่วยอ่านข้อความ")
+    return consented
+
+
 def parse_empty_body(raw: bytes) -> None:
     """Require an exact empty JSON object ``{}``."""
 

@@ -13,7 +13,10 @@ import {
   bangkokToday,
   BottomSheetDialog,
   CONFLICT_HINT,
+  EARLIEST_TRANSACTION_DATE,
   FALLBACK_FIELD_HINT,
+  isTransactionTime,
+  MAX_TRANSACTION_DESCRIPTION,
   SheetDone,
   TransactionFormFields,
   validateTime,
@@ -24,13 +27,17 @@ import { btnPrimary, InlineError, Skeleton } from "./ui";
 
 const DONE_MS = 800;
 
+// Fields arrive from a network response and are not trusted until checked against the form rules.
+export type AddPrefill = Partial<Record<keyof Omit<AddTransactionBody, "request_id">, unknown>>;
+
 interface Props {
   initialType?: Kind;
+  prefill?: AddPrefill;
   onClose: () => void;
   onSaved: (item: TransactionItem) => void;
 }
 
-export function AddSheet({ initialType = "expense", onClose, onSaved }: Props) {
+export function AddSheet({ initialType = "expense", prefill, onClose, onSaved }: Props) {
   const categories = useMe<Categories>("/api/me/categories");
   const busy = useRef(false);
 
@@ -47,6 +54,7 @@ export function AddSheet({ initialType = "expense", onClose, onSaved }: Props) {
       <AddForm
         categories={categories.data}
         initialType={initialType}
+        prefill={prefill}
         busy={busy}
         onDone={(created) => {
           onSaved(created);
@@ -72,6 +80,7 @@ export function AddSheet({ initialType = "expense", onClose, onSaved }: Props) {
 interface FormProps {
   categories: Categories;
   initialType: Kind;
+  prefill?: AddPrefill;
   busy: { current: boolean };
   onDone: (item: TransactionItem) => void;
 }
@@ -84,14 +93,45 @@ function payloadSignature(payload: Omit<AddTransactionBody, "request_id">): stri
   return JSON.stringify(payload);
 }
 
-function AddForm({ categories, initialType, busy, onDone }: FormProps) {
+function validPrefillDate(value: unknown, today: string): value is string {
+  if (typeof value !== "string" || value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value)
+      || value < EARLIEST_TRANSACTION_DATE || value > today) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
-  const [kind, setKind] = useState<Kind>(initialType);
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState(() => defaultCategory(categories, initialType));
-  const [description, setDescription] = useState("");
-  const [date, setDate] = useState(() => bangkokToday());
-  const [time, setTime] = useState("");
+  const [kind, setKind] = useState<Kind>(() => {
+    const value = prefill?.transaction_type;
+    return value === "expense" || value === "income" ? value : initialType;
+  });
+  const [amount, setAmount] = useState(() => {
+    const value = prefill?.amount_baht;
+    if (typeof value !== "string") return "";
+    const normalized = normalizeAmount(value);
+    return normalized.ok ? normalized.value : "";
+  });
+  const [category, setCategory] = useState(() => {
+    const value = prefill?.category;
+    return typeof value === "string" && categories[kind].includes(value)
+      ? value : defaultCategory(categories, kind);
+  });
+  const [description, setDescription] = useState(() => {
+    const value = prefill?.description;
+    if (typeof value !== "string" || /[\u0000\uD800-\uDFFF]/u.test(value) || /[\r\n]/.test(value)) return "";
+    const trimmed = value.trim();
+    return trimmed.length <= MAX_TRANSACTION_DESCRIPTION ? trimmed : "";
+  });
+  const [date, setDate] = useState(() => {
+    const today = bangkokToday();
+    const value = prefill?.occurred_on;
+    return validPrefillDate(value, today) ? value : today;
+  });
+  const [time, setTime] = useState(() => {
+    const value = prefill?.occurred_time;
+    return isTransactionTime(value) ? value : "";
+  });
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
