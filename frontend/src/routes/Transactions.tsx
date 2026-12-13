@@ -48,8 +48,8 @@ function MonthTotals({ month }: { month: string }) {
     // Rows, not two columns: a five-digit amount stays whole at 320px. The month is the picker's.
     <dl className="rounded-2xl border border-line bg-card px-5 py-2">
       <div className="flex items-baseline justify-between gap-3 py-1">
-        <dt className="text-sm text-muted">รายจ่าย</dt>
-        <dd className="font-medium tabular-nums">{baht(expense.data.total_baht)}</dd>
+        <dt className="text-sm text-expense-ink">รายจ่าย</dt>
+        <dd className="font-medium tabular-nums text-expense-ink">{baht(expense.data.total_baht)}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-line py-1">
         <dt className="text-sm text-muted">รายรับ</dt>
@@ -125,7 +125,7 @@ export function Transactions() {
                   <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
                   <p className="flex gap-3 text-sm tabular-nums">
                     {totals.expense && (
-                      <span className="text-ink-2"><span className="sr-only">รายจ่ายของวัน </span>−{baht(totals.expense)}</span>
+                      <span className="text-expense-ink"><span className="sr-only">รายจ่ายของวัน </span>−{baht(totals.expense)}</span>
                     )}
                     {totals.income && (
                       <span className="text-income-ink"><span className="sr-only">รายรับของวัน </span>+{baht(totals.income)}</span>

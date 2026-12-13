@@ -30,7 +30,7 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
           <p className="text-xs text-muted">{income ? "รายรับ" : "รายจ่าย"}</p>
         </div>
       ) : (
-        <p className={`shrink-0 tabular-nums font-medium ${income ? "text-income-ink" : "text-ink"}`}>
+        <p className={`shrink-0 tabular-nums font-medium ${income ? "text-income-ink" : "text-expense-ink"}`}>
           <span className="sr-only">{income ? "รายรับ " : "รายจ่าย "}</span>
           {income ? "+" : "−"}{baht(item.amount_baht)}
         </p>

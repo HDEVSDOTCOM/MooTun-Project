@@ -98,10 +98,15 @@ describe("Transactions", () => {
       truncated: false, limit: 500,
     };
     renderAt(<Transactions />);
-    expect(screen.getByText("฿1,910.00")).toBeTruthy();
-    expect(screen.getByText("฿20,000.00")).toBeTruthy();
-    expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿110.00")).toBeTruthy();
-    expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายรับของวัน +฿900.00")).toBeTruthy();
+    expect(screen.getByText("รายจ่าย", { selector: "dt" }).classList.contains("text-expense-ink")).toBe(true);
+    expect(screen.getByText("฿1,910.00").classList.contains("text-expense-ink")).toBe(true);
+    expect(screen.getByText("฿20,000.00").classList.contains("text-income-ink")).toBe(true);
+    const dayExpense = screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿110.00");
+    const dayIncome = screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายรับของวัน +฿900.00");
+    expect(dayExpense.classList.contains("text-expense-ink")).toBe(true);
+    expect(dayIncome.classList.contains("text-income-ink")).toBe(true);
+    expect(screen.getByText("−฿45.50").classList.contains("text-expense-ink")).toBe(true);
+    expect(screen.getByText("+฿900.00", { selector: "p" }).classList.contains("text-income-ink")).toBe(true);
     expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿3.00")).toBeTruthy();
   });
 
