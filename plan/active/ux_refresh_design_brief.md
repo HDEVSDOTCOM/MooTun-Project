@@ -1,8 +1,8 @@
 # MooTun UX refresh + roadmap: design brief
 
-Status: APPROVED by the owner 2026-12-13. Read this before any work driven by `plan/active/ux_refresh_goal_prompt.md`.
+Status: APPROVED by the owner 2026-12-13. Read this before any work driven by the per-phase `/goal` prompts in `plan/active/ux_refresh_goal_prompts.md`; they cite this file by section number.
 
-## Owner decisions (2026-12-13)
+## 1. Owner decisions (2026-12-13)
 
 | Topic | Decision |
 |---|---|
@@ -18,9 +18,9 @@ Status: APPROVED by the owner 2026-12-13. Read this before any work driven by `p
 | Custom categories | On top of the 14 defaults (proposed, owner approved) |
 | Accounts | Wallets with balances, single-row transfers, debt negative |
 | Google | Share a Sheet with the bot's service account; append-only ledger; link challenge |
-| Goal prompt | One prompt ≤ 8,000 chars, English, Thai UI strings inline |
+| Goal prompts | One `/goal` prompt per phase, each ≤ 8,000 chars, in Thai, same layout as TripFund's `docs/UI-REFRESH-GOAL-PROMPTS.md` |
 
-## Phase order
+## 2. Phase order
 
 1. **Visual foundation + dark mode**: pilot on สรุป, owner sign-off (G1), then all tabs. Answers the critique; tokens, icons and hues feed every later phase, chat cards included.
 2. **Chat dashboard + shared read models**: owner wants LINE chat first, so it ships before Mini App widgets; daily totals, streak and insight rules are built here once.
@@ -36,7 +36,7 @@ the Sheets outbox committed in the same DB transaction, a link challenge, RAW ce
 into gated sub-steps, written contracts before migrations, single-row transfers, and the chat dashboard
 before Mini App widgets. The quick action is labelled "ส่งออก CSV" to set it apart from the later Sheets sync.
 
-## Why it blends (seen in code)
+## 3. Why it blends (seen in code)
 
 - Every block is the same `Card` (white, 1px line, rounded-2xl, `text-lg` title): `frontend/src/components/ui.tsx`.
 - Canvas `#f8f5f1` vs card `#fffdfb` barely differ (`index.css`); only weights 400/500 load (`main.tsx`).
@@ -44,7 +44,7 @@ before Mini App widgets. The quick action is labelled "ส่งออก CSV" t
 - No icons in rows or category lists; dashed dividers in nearly every card; all buttons look alike.
 - Chart colours hard-coded in `charts.ts`; shadows hard-code `rgba(43,34,38,…)`.
 
-## Reference patterns (images in `C:\Users\heart\Downloads\ref Mootun.rar`; extract to a gitignored folder)
+## 4. Reference patterns (images in `ref-fintech/`, local and gitignored; source `C:\Users\heart\Downloads\ref Mootun.rar`)
 
 | Pattern | Ref | Use in MooTun |
 |---|---|---|
@@ -65,7 +65,7 @@ before Mini App widgets. The quick action is labelled "ส่งออก CSV" t
 | Dark surfaces lift per layer | Revolut Web 48 | dark theme |
 | Skip | Origin mono uppercase labels, PayPal promo cards, Shopify floating nav | — |
 
-## Tokens (starting values; verify AA on the real surface)
+## 5. Tokens (starting values; verify AA on the real surface)
 
 - Light: canvas `#F3EEE9`, card `#FFFFFF`, inset `#F8F4F0`, ink `#2B2226`, ink-2 `#5F5459`, muted ≥4.5:1 on canvas, brand `#D81B72`, income `#1F9E74` (text `#167A4E`), expense fill `#E5484D` (text `#C62F35`).
 - Dark (cocoa-plum): bg `#1A1216`, card `#251A20`, card-2 `#30232A`, ink `#F3E9EE`, ink-2 `#CDBFC6`, brand `#FF5A9E`, income `#4FD1A1`, expense `#FF6B6B`.
@@ -73,15 +73,16 @@ before Mini App widgets. The quick action is labelled "ส่งออก CSV" t
 - Category hues: expense avoid red, pink, green (อาหาร orange, เดินทาง blue, ที่พัก teal, บิลและบริการ slate, การศึกษา indigo, สุขภาพ cyan, ชอปปิง violet, บันเทิง amber, อื่นๆ grey); income in the green–teal family but distinguishable. Each hue has light/dark and soft-chip variants.
 - Type: IBM Plex Sans Thai 400/500/600/700 only; amounts 700 with satang at ~0.6em; titles 600; line-height ≥ 1.6.
 
-## Components
+## 6. Components
 
 HeroCard, Card, InsetTile, Pill (segmented), Button tiers (primary pill, tonal, ghost, danger), CategoryIcon, Amount (sign, colour, bold, small satang), DeltaPill (arrow + Thai words), ShareBar, EmptyState (pig + line + action), InsightCard (pig avatar), StreakChip, ThemeToggle.
 
-## Insight rules (deterministic templates, no LLM)
+## 7. Insight rules (deterministic templates, no LLM)
 
 Top category vs same day last month; days since last entry; month pace projection labelled as an estimate; savings goal pace (existing `pacePlan`); streak milestones (3, 7, 30 days).
+First-run checklist (3 items, all derived from data): first entry, savings goal set, logged 3 days in a row.
 
-## Contracts to settle in writing before each migration
+## 8. Contracts to settle in writing before each migration
 
 - Time: explicit clock times only ("14:30", "บ่าย 2"); part-of-day words set none.
 - Learned keywords: key = normalized description; latest correction wins; per-user cap; clearable in ตั้งค่า.
@@ -91,6 +92,6 @@ Top category vs same day last month; days since last entry; month pace projectio
 - AI: opt-in consent stored; send only text, Bangkok date, category (later account) names; never LINE IDs; measured deadline; timeout = normal unresolved reply; confirm uses the pending draft and OCC; caps; kill switch; no message text in logs.
 - Sheets: link challenge code typed into the sheet; tab "MooTun"; never overwrite an existing header; RAW values; event key column; outbox in the same transaction; bounded drain in the request budget and from cron; lease/backoff; skip keys already present; unlink drops the queue; nickname opt-in.
 
-## Stop gates
+## 9. Stop gates
 
 G1 สรุป pilot sign-off · G2 LINE iOS/Android device checks · G3 rich-menu deploy (owner, not a dry run) · G4 Vercel env vars (`ANTHROPIC_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`) · any failed check or uncovered decision.

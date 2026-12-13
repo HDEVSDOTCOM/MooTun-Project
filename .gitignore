@@ -11,6 +11,8 @@ webapp/dist/
 # Local agent notes and the owner's reference material (videos, extracted art).
 .ai-context.md*
 ref-video-and-rich-menu-line/
+# Fintech reference screens for the UX refresh (local only, see plan/active/ux_refresh_design_brief.md)
+ref-fintech/
 
 # TripFund lives here as its own git repo (local only, deployed to Railway), not part of MooTun
 /TripFund/
