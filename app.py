@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from functools import cached_property
@@ -28,10 +29,13 @@ from dotenv import load_dotenv
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
+import ai_parser
 from dashboard import DashboardCategory, GoalProgress, dashboard_carousel
 from database import init_db, session_scope
 from flex import (
     MonthTotal,
+    ai_consent_card,
+    ai_proposal_card,
     compose_card,
     confirm_quick_reply,
     deleted_card,
@@ -50,7 +54,16 @@ from line_api import (
 from media import icon_urls, media_url
 from pilot_metrics import record_event as record_pilot_event
 from messages import (
+    AI_CANCELLED,
+    AI_CONSENT_DECLINED,
+    AI_CONSENT_GRANTED,
+    AI_CONSENT_LINES,
+    AI_CONSENT_TITLE,
+    AI_EXPIRED,
+    AI_LIMIT_NOTICE,
+    AI_PROPOSAL_TITLE,
     HELP_TOPIC_TEXT,
+    format_amount,
     format_already_deleted,
     format_batch_confirmation,
     format_batch_error,
@@ -123,9 +136,27 @@ from parser import (
     parse_onboarding,
     parse_problem_report,
 )
-from postback import ComposePrompt, DeleteTx, HelpTopic, PostbackCommand, Undo, parse_postback
+from postback import (
+    AiCancel,
+    AiConsent,
+    AiSave,
+    ComposePrompt,
+    DeleteTx,
+    HelpTopic,
+    PostbackCommand,
+    Undo,
+    parse_postback,
+)
 from replies import Reply, as_reply
 from repository import (
+    AI_PROPOSAL_ACTION,
+    AiProposalOutcome,
+    cancel_ai_proposal,
+    confirm_ai_proposal,
+    create_ai_proposal,
+    get_ai_consent,
+    reserve_ai_call,
+    set_ai_consent,
     DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
     DeleteOutcome,
@@ -459,13 +490,84 @@ class _ChatLexicon(Mapping[str, tuple[str, str]]):
         return len(self._words)
 
 
+# Phase 4B: the AI layer sits OUTSIDE the parser. The rules always run first;
+# the AI only proposes and nothing is saved until the user presses [บันทึก].
+# Tests inject a fake here; None means ai_parser's own httpx client.
+AI_CLIENT: ai_parser.HTTPClient | None = None
+
+
+@dataclass(frozen=True)
+class AiRequest:
+    """``handle_text_message`` asks for one AI read after its transaction commits.
+
+    The webhook claim and the usage count are committed first with NO cached
+    reply, so a redelivery during the call is claimed, answers nothing and
+    never calls the AI. ``fallback`` is the exact rules-only unresolved reply.
+    """
+
+    line_user_id: str
+    text: str
+    event_time: datetime
+    fallback: str
+
+
+def _ai_consent_reply() -> Reply:
+    return Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)), flex=ai_consent_card(icons=_chat_icons()))
+
+
+def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str) -> Reply:
+    kind = "รายรับ" if proposal.transaction_type == "income" else "รายจ่าย"
+    text = f"{AI_PROPOSAL_TITLE}\n{kind} {format_amount(proposal.amount)} บาท · {proposal.category}"
+    card = ai_proposal_card(proposal, action_id=action_id, liff_id=_liff_id(), icons=_chat_icons())
+    return Reply(text, flex=card)
+
+
+def _unresolved_reply(
+    line_user_id: str,
+    text: str,
+    event_time: datetime,
+    action: Any,
+    fallback: str,
+    session: Session,
+) -> str | Reply | AiRequest:
+    """The existing unresolved reply, or the AI path when every condition holds.
+
+    The two env checks and the pure money check come first, so with the kill
+    switch off (or no key) nothing extra is read and the reply is unchanged.
+    """
+
+    if not ai_parser.ai_available() or not ai_parser.is_candidate(text):
+        return fallback
+    if action is not None and action.action_type != AI_PROPOSAL_ACTION:
+        # Never displace a delete confirmation or an undo window with a proposal.
+        return fallback
+    consent = get_ai_consent(line_user_id, session=session)
+    if consent is None:
+        return _ai_consent_reply()
+    if not consent:
+        return fallback
+    reservation = reserve_ai_call(
+        line_user_id,
+        daily_limit=ai_parser.daily_limit_per_user(),
+        monthly_limit=ai_parser.monthly_limit_global(),
+        now=_utc_now(),
+        session=session,
+    )
+    if not reservation.allowed:
+        return f"{fallback}\n\n{AI_LIMIT_NOTICE}" if reservation.notify_limit else fallback
+    return AiRequest(line_user_id, text, event_time, fallback)
+
+
 def handle_text_message(
     line_user_id: str,
     text: str,
     event_time: datetime,
     session: Session,
-) -> str | Reply:
-    """Run one verified user's command and return a Thai LINE reply."""
+) -> str | Reply | AiRequest:
+    """Run one verified user's command and return a Thai LINE reply.
+
+    ``AiRequest`` is returned only on the opt-in AI path (see ``_unresolved_reply``).
+    """
 
     processing_time = _utc_now()
     normalized_text = text.strip().lower()
@@ -556,12 +658,13 @@ def handle_text_message(
     action_type = (
         action.action_type if action is not None else action_result.action_type
     )
-    # Includes the Mini App's delete-all: chat writes discard it, but only the
-    # chat-created types below can be confirmed by a chat "ยืนยัน".
+    # Includes the Mini App's delete-all and an AI proposal: chat writes discard
+    # them, but only the chat-created types below can be confirmed by a chat
+    # "ยืนยัน" (an AI proposal is saved only by its own [บันทึก] postback).
     pending_delete_confirmation = (
         action
         if action is not None
-        and action.action_type in {"confirm_delete", *DELETE_ALL_ACTION_TYPES}
+        and action.action_type in {"confirm_delete", *DELETE_ALL_ACTION_TYPES, AI_PROPOSAL_ACTION}
         else None
     )
     pending_delete_all = (
@@ -977,8 +1080,10 @@ def handle_text_message(
     if isinstance(command, UnresolvedCommand):
         if command.kind == CommandKind.AMBIGUOUS:
             record_pilot_event(session, line_user_id, "unresolved", at=event_time)
-            return format_unknown_message(command.reason)
-        return format_unknown_message()
+            unresolved = format_unknown_message(command.reason)
+        else:
+            unresolved = format_unknown_message()
+        return _unresolved_reply(line_user_id, text, event_time, action, unresolved, session)
 
     if not isinstance(command, SimpleCommand):
         return format_unknown_message()
@@ -1215,6 +1320,37 @@ def handle_postback(
             session,
         )
 
+    if isinstance(command, AiConsent):
+        # Only the decision is stored; the message that led here was not kept,
+        # so the user sends it again.
+        set_ai_consent(line_user_id, command.consented, now=_utc_now(), session=session)
+        return AI_CONSENT_GRANTED if command.consented else AI_CONSENT_DECLINED
+
+    if isinstance(command, AiSave):
+        # The only way a proposal becomes a transaction. OCC: a second press,
+        # another card's id, a cancelled or expired proposal all find nothing.
+        try:
+            saved = confirm_ai_proposal(line_user_id, command.action_id, now=_utc_now(), session=session)
+        except PendingActionConflictError:
+            return PENDING_ACTION_RETRY_REPLY
+        if saved.outcome is not AiProposalOutcome.SAVED or saved.transaction is None:
+            return AI_EXPIRED
+        record_pilot_event(session, line_user_id, "save", at=event_time)
+        return _transaction_reply(
+            "record",
+            format_transaction_confirmation(_transaction_data(saved.transaction)),
+            line_user_id,
+            saved.transaction,
+            session,
+        )
+
+    if isinstance(command, AiCancel):
+        try:
+            cancelled = cancel_ai_proposal(line_user_id, command.action_id, now=_utc_now(), session=session)
+        except PendingActionConflictError:
+            return PENDING_ACTION_RETRY_REPLY
+        return AI_CANCELLED if cancelled is AiProposalOutcome.CANCELLED else AI_EXPIRED
+
     raise TypeError(f"unsupported postback command: {command!r}")
 
 
@@ -1258,17 +1394,56 @@ def _process_webhook_event(
         if result is None:
             # Not one of our postbacks (e.g. the rich menu's): claimed, no reply.
             return None
-        reply = as_reply(result)
-        messages = reply.to_messages()
-        rich = reply.flex is not None or bool(reply.quick_reply)
-        # Plain text replays from response_text as before; cards need the full list.
-        set_webhook_response(
-            event_id,
-            reply.text,
-            messages_json=json.dumps(messages, ensure_ascii=False) if rich else None,
-            session=session,
-        )
-        return messages
+        if not isinstance(result, AiRequest):
+            return _store_webhook_reply(event_id, result, session)
+        ai_request = result
+    # The claim and the AI usage count are committed now. The network call
+    # runs with no DB transaction open.
+    return _finish_ai_request(event_id, ai_request)
+
+
+def _store_webhook_reply(event_id: str, result: str | Reply, session: Session) -> list[dict]:
+    reply = as_reply(result)
+    messages = reply.to_messages()
+    rich = reply.flex is not None or bool(reply.quick_reply)
+    # Plain text replays from response_text as before; cards need the full list.
+    set_webhook_response(
+        event_id,
+        reply.text,
+        messages_json=json.dumps(messages, ensure_ascii=False) if rich else None,
+        session=session,
+    )
+    return messages
+
+
+def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
+    """Ask the AI once, then store exactly one reply: the proposal card or the fallback.
+
+    A timeout, error or rejected result gives the existing unresolved reply.
+    ai_parser logs only a counter, the duration and pass/fail.
+    """
+
+    proposal: ai_parser.Proposal | None = None
+    try:
+        proposal = ai_parser.propose(request.text, request.event_time, client=AI_CLIENT)
+    except Exception as exc:  # noqa: BLE001 - any failure = the existing unresolved reply
+        logger.warning("ai_parser failed: %s", type(exc).__name__)
+    with session_scope() as session:
+        processed = get_webhook_event(event_id, session=session)
+        if processed is None or processed.reply_sent or processed.response_text:
+            return None
+        result: str | Reply = request.fallback
+        # Consent is re-read: the user may have switched AI off during the call.
+        if proposal is not None and get_ai_consent(request.line_user_id, session=session) is True:
+            try:
+                stored = create_ai_proposal(
+                    request.line_user_id, proposal, now=_utc_now(), session=session
+                )
+            except PendingActionConflictError:
+                stored = None
+            if stored is not None:
+                result = _ai_proposal_reply(proposal, stored.action_id)
+        return _store_webhook_reply(event_id, result, session)
 
 
 def _finalize_webhook_replied(event_id: str) -> None:

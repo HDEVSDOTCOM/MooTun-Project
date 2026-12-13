@@ -28,3 +28,21 @@ def _no_hosting_env(monkeypatch):
 
     for name in ("PUBLIC_BASE_URL", "VERCEL", "CRON_SECRET", "TRIPFUND_LIFF_ID"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_ai_env(monkeypatch):
+    """A real ANTHROPIC_API_KEY in .env must never make a test call the real API.
+
+    AI tests opt in explicitly and always inject a fake client.
+    """
+
+    for name in (
+        "AI_PARSER_ENABLED",
+        "ANTHROPIC_API_KEY",
+        "AI_TIMEOUT_SECONDS",
+        "AI_DAILY_LIMIT_PER_USER",
+        "AI_MONTHLY_LIMIT_GLOBAL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(app_module, "AI_CLIENT", None)
