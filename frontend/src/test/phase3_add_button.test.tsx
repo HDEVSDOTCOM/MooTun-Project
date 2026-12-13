@@ -20,7 +20,7 @@ const month = "/api/me/analytics/categories?month=2026-12";
 const category = `${month}&type=expense`;
 const list = "/api/me/transactions?month=2026-12";
 const newEntry = { id: 101, transaction_type: "expense", amount_baht: "80.00", category: "อาหาร",
-  description: "รายการที่เพิ่งบันทึก", occurred_on: "2026-12-13", created_at: "2026-12-13T14:32:00+07:00" };
+  description: "รายการที่เพิ่งบันทึก", occurred_on: "2026-12-13", occurred_time: null, created_at: "2026-12-13T14:32:00+07:00" };
 const tabs = [
   { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/transactions/recent", "/api/me/insights"] },
   { tab: "analysis", label: "วิเคราะห์", reads: ["/api/me/analytics/daily?month=2026-12", "/api/me/analytics/monthly?months=6", category] },

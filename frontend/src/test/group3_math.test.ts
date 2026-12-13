@@ -45,7 +45,7 @@ describe("day totals", () => {
   it("sums each kind and leaves a missing kind out", () => {
     const tx = (type: "income" | "expense", amount: string) => ({
       id: 1, transaction_type: type, amount_baht: amount, category: "อาหาร", description: null,
-      occurred_on: "2026-12-12", created_at: "",
+      occurred_on: "2026-12-12", occurred_time: null, created_at: "",
     });
     expect(dayTotals([tx("expense", "0.10"), tx("expense", "0.20")])).toEqual({ expense: "0.30", income: null });
     expect(dayTotals([tx("income", "5.00")])).toEqual({ expense: null, income: "5.00" });

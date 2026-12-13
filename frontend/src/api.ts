@@ -39,6 +39,7 @@ export interface TransactionItem {
   category: string;
   description: string | null;
   occurred_on: string;
+  occurred_time: string | null;
   created_at: string;
 }
 
@@ -173,6 +174,7 @@ export interface EditBody {
   category: string;
   description: string | null;
   occurred_on: string;
+  occurred_time: string | null;
 }
 
 export interface AddTransactionBody extends EditBody {

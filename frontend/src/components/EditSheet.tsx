@@ -10,6 +10,7 @@ import {
   FALLBACK_FIELD_HINT,
   SheetDone,
   TransactionFormFields,
+  validateTime,
   type FieldError,
   type Kind,
 } from "./TransactionSheetFields";
@@ -56,6 +57,7 @@ interface Draft {
   category: string;
   description: string;
   date: string;
+  time: string;
 }
 
 // Hiding the app drops every rendered value (session.tsx), which unmounts this sheet.
@@ -173,10 +175,11 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   );
   const [description, setDescription] = useState(saved?.description ?? item.description ?? "");
   const [date, setDate] = useState(saved?.date ?? item.occurred_on);
+  const [time, setTime] = useState(saved?.time ?? item.occurred_time ?? "");
 
   useEffect(() => {
-    if (open?.id === item.id) open.draft = { kind, amount, category, description, date };
-  }, [item.id, kind, amount, category, description, date]);
+    if (open?.id === item.id) open.draft = { kind, amount, category, description, date, time };
+  }, [item.id, kind, amount, category, description, date, time]);
 
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -219,6 +222,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
           category,
           description: description.trim() || null,
           occurred_on: date,
+          occurred_time: time || null,
         }
       : undefined;
     try {
@@ -244,12 +248,17 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
     }
   };
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
     const normalized = normalizeAmount(amount);
     if (!normalized.ok) {
       setFieldError({ field: "amount_baht", message: normalized.error });
+      return;
+    }
+    const timeError = validateTime(time, event.currentTarget);
+    if (timeError) {
+      setFieldError(timeError);
       return;
     }
     void run("PATCH", "บันทึกแล้ว", normalized.value);
@@ -280,6 +289,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
         categories={options}
         description={description}
         date={date}
+        time={time}
         fieldError={fieldError}
         onKindChange={switchKind}
         onAmountChange={(next) => {
@@ -297,6 +307,10 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
         onDateChange={(next) => {
           setDate(next);
           if (fieldError?.field === "occurred_on") setFieldError(null);
+        }}
+        onTimeChange={(next) => {
+          setTime(next);
+          if (fieldError?.field === "occurred_time") setFieldError(null);
         }}
       />
 

@@ -79,7 +79,7 @@ let nextId = 1;
 const lastListPath = () => state.paths.filter((path) => path?.startsWith("/api/me/transactions?")).at(-1);
 
 function item(occurred_on: string, amount_baht: string, transaction_type: "income" | "expense" = "expense"): TransactionItem {
-  return { id: nextId++, transaction_type, amount_baht, category: "อาหาร", description: `<b>${amount_baht}</b>`, occurred_on, created_at: amount_baht };
+  return { id: nextId++, transaction_type, amount_baht, category: "อาหาร", description: `<b>${amount_baht}</b>`, occurred_on, occurred_time: null, created_at: amount_baht };
 }
 
 function renderAt(ui: ReactNode, path = "/transactions") {

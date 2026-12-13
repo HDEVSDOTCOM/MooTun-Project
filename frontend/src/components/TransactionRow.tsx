@@ -24,6 +24,7 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
         <p className={`text-muted ${categoryStyle ? "text-xs" : "text-sm"}`}>
           {item.category}
           {showDate && <> · <time className="inline-block" dateTime={item.occurred_on}>{calendarDate(item.occurred_on)}</time></>}
+          {item.occurred_time && <> · <time className="inline-block tabular-nums" dateTime={item.occurred_time}>{item.occurred_time}</time></>}
         </p>
       </div>
       {categoryStyle ? (

@@ -35,7 +35,7 @@ describe("getMe", () => {
 });
 
 const BODY: EditBody = {
-  transaction_type: "expense", amount_baht: "50.00", category: "อาหาร", description: null, occurred_on: "2026-11-01",
+  transaction_type: "expense", amount_baht: "50.00", category: "อาหาร", description: null, occurred_on: "2026-11-01", occurred_time: null,
 };
 
 describe("sendMe", () => {

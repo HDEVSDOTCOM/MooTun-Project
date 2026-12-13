@@ -4,7 +4,7 @@ import { ApiError, type TransactionItem } from "../api";
 
 const ITEM: TransactionItem = {
   id: 7, transaction_type: "expense", amount_baht: "50.00", category: "อาหารเก่า", description: "ข้าว",
-  occurred_on: "2026-01-03", created_at: "2026-01-03T12:00:00+07:00",
+  occurred_on: "2026-01-03", occurred_time: null, created_at: "2026-01-03T12:00:00+07:00",
 };
 const CATEGORIES = { expense: ["อาหาร", "เดินทาง", "อื่นๆ"], income: ["เงินเดือน", "รายรับอื่นๆ"] };
 
@@ -105,7 +105,7 @@ describe("EditSheet", () => {
     });
     expect(state.send).toHaveBeenCalledWith("PATCH", "/api/me/transactions/7", "tok", {
       transaction_type: "expense", amount_baht: "1200.50", category: "อาหารเก่า", description: null,
-      occurred_on: "2026-01-03",
+      occurred_on: "2026-01-03", occurred_time: null,
     });
     expect(screen.getByRole("status").textContent).toContain("บันทึกแล้ว");
     await act(async () => vi.advanceTimersByTime(800));
@@ -383,7 +383,7 @@ describe("AddSheet", () => {
     vi.setSystemTime(new Date("2026-01-03T18:30:00Z")); // 2026-01-04 in Asia/Bangkok
     const created: TransactionItem = {
       id: 99, transaction_type: "expense", amount_baht: "1200.50", category: "อาหาร",
-      description: "ข้าว", occurred_on: "2026-01-04", created_at: "2026-01-04T01:30:00+07:00",
+      description: "ข้าว", occurred_on: "2026-01-04", occurred_time: null, created_at: "2026-01-04T01:30:00+07:00",
     };
     state.send = vi.fn(async () => created);
     const { onClose, onSaved } = renderAddSheet();
@@ -409,7 +409,7 @@ describe("AddSheet", () => {
       amount_baht: "1200.50",
       category: "อาหาร",
       description: "ข้าว",
-      occurred_on: "2026-01-04",
+      occurred_on: "2026-01-04", occurred_time: null,
     });
     expect((body as { request_id: string }).request_id).toMatch(/^[0-9a-f]{32}$/);
 

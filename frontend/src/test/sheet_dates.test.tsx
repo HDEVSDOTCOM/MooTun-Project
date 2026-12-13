@@ -12,7 +12,7 @@ function renderFields(date: string, onDateChange = vi.fn()) {
     <TransactionFormFields
       kind="expense" amount="" category="อาหาร" categories={["อาหาร"]} description="" date={date}
       fieldError={null} onKindChange={() => {}} onAmountChange={() => {}} onCategoryChange={() => {}}
-      onDescriptionChange={() => {}} onDateChange={onDateChange}
+      onDescriptionChange={() => {}} onDateChange={onDateChange} time="" onTimeChange={() => {}}
     />,
   );
   return onDateChange;

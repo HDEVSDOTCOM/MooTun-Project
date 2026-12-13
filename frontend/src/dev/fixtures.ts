@@ -13,10 +13,10 @@ const categories: Categories = {
   expense: ["อาหาร", "เดินทาง", "ที่พัก", "บิลและบริการ", "การศึกษา", "สุขภาพ", "ชอปปิง", "บันเทิง", "อื่นๆ"],
   income: ["เงินเดือน", "ขายของ", "งานพิเศษ", "เงินได้รับ", "รายรับอื่นๆ"],
 };
-type Entry = [day: number, type: TransactionItem["transaction_type"], category: string, description: string, amount: string];
+type Entry = [day: number, type: TransactionItem["transaction_type"], category: string, description: string, amount: string, time?: string];
 const december: Entry[] = [
-  [13, "expense", "อาหาร", "ข้าวกะเพราไข่ดาว", "65.50"],
-  [13, "expense", "เดินทาง", "รถไฟฟ้าไปเรียน", "48.00"],
+  [13, "expense", "อาหาร", "ข้าวกะเพราไข่ดาว", "65.50", "12:30"],
+  [13, "expense", "เดินทาง", "รถไฟฟ้าไปเรียน", "48.00", "08:15"],
   [13, "income", "งานพิเศษ", "รับค่าช่วยออกแบบ", "1000.00"],
   [12, "expense", "ชอปปิง", "อุปกรณ์วาดภาพ", "325.00"],
   [12, "expense", "บิลและบริการ", "ค่าโทรศัพท์", "399.00"],
@@ -52,10 +52,10 @@ const november: Entry[] = [
 ];
 
 function monthEntries(month: string, entries: Entry[], startId: number): TransactionItem[] {
-  return entries.map(([day, transaction_type, category, description, amount_baht], index) => {
+  return entries.map(([day, transaction_type, category, description, amount_baht, time], index) => {
     const date = `${month}-${String(day).padStart(2, "0")}`;
     return { id: startId + index, transaction_type, category, description, amount_baht,
-      occurred_on: date, created_at: `${date}T08:00:00Z` };
+      occurred_on: date, occurred_time: time ?? null, created_at: `${date}T08:00:00Z` };
   });
 }
 

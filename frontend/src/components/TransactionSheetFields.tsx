@@ -8,6 +8,15 @@ export type Kind = TransactionItem["transaction_type"];
 
 export const FALLBACK_FIELD_HINT = "ข้อมูลในช่องนี้ไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";
 export const CONFLICT_HINT = "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง";
+const TIME_HINT = "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30 ครับ";
+
+export function validateTime(value: string, form: HTMLFormElement): FieldError | null {
+  const input = form.elements.namedItem("occurred_time");
+  // Native time pickers can expose an empty value for a partially entered, invalid time.
+  const badInput = input instanceof HTMLInputElement && input.validity.badInput;
+  const valid = value === "" || (value.length === 5 && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value));
+  return badInput || !valid ? { field: "occurred_time", message: TIME_HINT } : null;
+}
 
 export function bangkokToday(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(now);
@@ -125,6 +134,7 @@ interface FieldsProps {
   categories: string[];
   description: string;
   date: string;
+  time: string;
   fieldError: FieldError | null;
   // Add starts on the amount so the keyboard can open at once; edit keeps focus on the title.
   autoFocusAmount?: boolean;
@@ -133,6 +143,7 @@ interface FieldsProps {
   onCategoryChange: (next: string) => void;
   onDescriptionChange: (next: string) => void;
   onDateChange: (next: string) => void;
+  onTimeChange: (next: string) => void;
 }
 
 export function TransactionFormFields({
@@ -142,6 +153,7 @@ export function TransactionFormFields({
   categories,
   description,
   date,
+  time,
   fieldError,
   autoFocusAmount = false,
   onKindChange,
@@ -149,8 +161,9 @@ export function TransactionFormFields({
   onCategoryChange,
   onDescriptionChange,
   onDateChange,
+  onTimeChange,
 }: FieldsProps) {
-  const ids = { amount: useId(), category: useId(), description: useId(), date: useId() };
+  const ids = { amount: useId(), category: useId(), description: useId(), date: useId(), time: useId(), timeHint: useId() };
   const amountColor = transactionColors[kind].text;
   const input = inputBase;
   const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
@@ -259,12 +272,28 @@ export function TransactionFormFields({
         </div>
         <FieldHint message={messageFor("occurred_on")} />
       </div>
+
+      <div>
+        <label htmlFor={ids.time} className="text-sm text-muted">เวลา (ไม่บังคับ)</label>
+        <input
+          id={ids.time}
+          name="occurred_time"
+          type="time"
+          step={60}
+          value={time}
+          onChange={(event) => onTimeChange(event.target.value)}
+          aria-invalid={fieldError?.field === "occurred_time"}
+          aria-describedby={messageFor("occurred_time") ? ids.timeHint : undefined}
+          className={`mt-1 min-w-0 ${input}${invalid("occurred_time")}`}
+        />
+        <FieldHint id={ids.timeHint} message={messageFor("occurred_time")} />
+      </div>
     </>
   );
 }
 
-export function FieldHint({ message }: { message: string | null }) {
-  return message ? <p role="alert" className="mt-1 text-sm text-negative">{message}</p> : null;
+export function FieldHint({ id, message }: { id?: string; message: string | null }) {
+  return message ? <p id={id} role="alert" className="mt-1 text-sm text-negative">{message}</p> : null;
 }
 
 export function SheetDone({ title, note }: { title: string; note?: string }) {

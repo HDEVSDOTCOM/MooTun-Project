@@ -16,6 +16,7 @@ import {
   FALLBACK_FIELD_HINT,
   SheetDone,
   TransactionFormFields,
+  validateTime,
   type FieldError,
   type Kind,
 } from "./TransactionSheetFields";
@@ -90,6 +91,7 @@ function AddForm({ categories, initialType, busy, onDone }: FormProps) {
   const [category, setCategory] = useState(() => defaultCategory(categories, initialType));
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(() => bangkokToday());
+  const [time, setTime] = useState("");
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -111,7 +113,7 @@ function AddForm({ categories, initialType, busy, onDone }: FormProps) {
     setFieldError(null);
   };
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token || busy.current) return;
     setErrorMessage(null);
@@ -121,12 +123,19 @@ function AddForm({ categories, initialType, busy, onDone }: FormProps) {
       return;
     }
 
+    const timeError = validateTime(time, event.currentTarget);
+    if (timeError) {
+      setFieldError(timeError);
+      return;
+    }
+
     const basePayload = {
       transaction_type: kind,
       amount_baht: normalized.value,
       category,
       description: description.trim() || null,
       occurred_on: date,
+      occurred_time: time || null,
     };
     const signature = payloadSignature(basePayload);
     if (pendingRequest.current?.signature !== signature) {
@@ -173,6 +182,7 @@ function AddForm({ categories, initialType, busy, onDone }: FormProps) {
         categories={options}
         description={description}
         date={date}
+        time={time}
         fieldError={fieldError}
         autoFocusAmount
         onKindChange={switchKind}
@@ -191,6 +201,10 @@ function AddForm({ categories, initialType, busy, onDone }: FormProps) {
         onDateChange={(next) => {
           setDate(next);
           if (fieldError?.field === "occurred_on") setFieldError(null);
+        }}
+        onTimeChange={(next) => {
+          setTime(next);
+          if (fieldError?.field === "occurred_time") setFieldError(null);
         }}
       />
 
