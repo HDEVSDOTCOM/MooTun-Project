@@ -144,8 +144,9 @@ Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
 (pure JSON; visible amounts via `messages.format_amount`). The date line comes from
 `messages.format_card_datetime(occurred_on, occurred_time)` ("1 พ.ย. 2569 22:42"; the time only
 when explicitly recorded, never inferred from `created_at`). `postback.py` accepts only `a=del&t=<id>`,
-`a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics) and `a=compose` (rich menu "จด" tile →
-`flex.compose_card`); anything else, including `richmenu=…` (keyboard tiles and the card's
+`a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics), `a=compose` (rich menu "จด" tile →
+`flex.compose_card`), `a=aic&v=1` / `a=aic&v=0` (AI consent), `a=ais&id=<hex32>` (save an AI
+proposal), and `a=aix&id=<hex32>` (cancel it); anything else, including `richmenu=…` (keyboard tiles and the card's
 [จดเลย] button), is claimed with no reply. Card ✕ calls
 `repository.delete_transaction_with_undo` (supersedes any pending action, keeps the
 draft). Card replies are cached as JSON in `processed_webhook_events.response_messages`
@@ -215,6 +216,48 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 
 - Tests and docs live at repo root (`test_*.py`, `PRODUCT_SPEC.md`, `PILOT_TEST.md`).
 
+### Phase 4B: AI-assisted reading
+
+`ai_parser.py` is an outer layer, not part of the rules parser. Only an
+`UnresolvedCommand` with a likely money amount can reach it. The webhook requires the
+feature flag, a key, explicit consent, and available quota. A consent card sends nothing
+to Anthropic; after opting in, the user must resend the message. The Anthropic request
+contains only that message, today's Bangkok date, and the supported category list as
+user input/context, never the LINE user ID or chat history. Invalid results, timeouts,
+and API errors fall back to the ordinary unresolved reply. AI logs contain operational
+metadata only, never message or response contents.
+
+The webhook claims the event and reserves quota atomically before calling Anthropic
+outside the DB transaction, using the existing loading indicator. Redelivery never
+calls the AI again: it reuses a cached unsent reply when available; an in-flight duplicate
+without a cache does not send a reply. A validated result becomes `confirm_ai_tx` in the
+single `pending_actions` slot, with `target_transaction_id=0`, `snapshot_*` fields, and a
+10-minute TTL. It uses action identity and version OCC like `confirm_delete` and does not
+replace an active non-AI action. It does not use `pending_transactions`: that is the
+one-per-user incomplete chat draft, and `parse_followup` must never mix it with an AI
+proposal. Chat text `ยืนยัน` cannot confirm it. The Save postback consumes the proposal
+once; Cancel discards it. When LIFF is configured, Edit opens `/transactions?ai=<hex32>`
+with only the opaque ID. An owner-verified `GET /api/me/ai-proposals/{action_id}` supplies
+the live values to AddSheet; opening the sheet writes nothing, and saving the edited
+values is a separate, explicit Mini App submission.
+
+- `ai_consent`: one row per user for the latest opt-in/out and its timestamps. Settings
+  uses owner-verified `GET` and `PUT /api/me/ai-consent`; the write body is exactly
+  `{consented: boolean}`.
+- `ai_usage`: one row per user with the Bangkok day, count, and last limit-notice date.
+  The count resets when the next reservation falls on another day. Limits produce the
+  usual unresolved reply plus a short notice at most once per user per day.
+- `ai_usage_monthly`: system-wide count per Bangkok month; no user IDs or message
+  contents. Failed calls still count. Delete All removes that user's consent, daily
+  counter and pending proposal, but leaves the non-user-specific monthly counts intact.
+
+Vercel config: `AI_PARSER_ENABLED` defaults to `off`; `ANTHROPIC_API_KEY` is provided
+only through the host's secret environment. Missing key or flag off leaves the existing
+chat reply unchanged, without AI-specific DB reads in the chat parser path.
+`AI_DAILY_LIMIT_PER_USER` defaults to `20`; `AI_MONTHLY_LIMIT_GLOBAL` defaults to `3000`;
+`AI_TIMEOUT_SECONDS` defaults to `3.5` and is capped at `4.0`. To turn the feature off for
+all users, set `AI_PARSER_ENABLED=off` on Vercel and redeploy for the change to take effect.
+
 ## Critical invariants
 
 - Money is stored as integer satang (`amount_satang`); parse with `Decimal`, never float.
@@ -224,6 +267,8 @@ merges structured evidence only; never concatenate draft text with follow-up tex
   from explicit commands or deterministic semantic rules when unambiguous. If amount,
   direction, or other required information cannot be resolved safely, return an
   `UnresolvedCommand` rather than inventing a value.
+- The rules always run first; the AI only proposes; the user confirms before saving.
+  Opting in authorizes the external request, not a transaction write.
 - Explicit transaction direction takes precedence over semantic inference when the
   explicit command is valid and unambiguous.
 - Month boundaries and summaries use Asia/Bangkok; display years are B.E. (+543).
