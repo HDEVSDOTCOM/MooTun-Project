@@ -89,6 +89,12 @@ it.each([["more", "มากกว่า"], ["less", "น้อยกว่า"]
   expect(within(totals).getAllByRole("row")).toHaveLength(2);
 });
 
+it("separates the date from the spending comparison for a past month", () => {
+  const past = previewRead("/api/me/analytics/daily?month=2026-11") as DailyAnalytics;
+  render(<CumulativeChart data={past} />);
+  expect(screen.getByText("ถึงวันที่ 30 ใช้มากกว่าเดือนก่อน ฿10,644.75")).toBeTruthy();
+});
+
 it("draws only the current days to date and makes the previous series dashed", async () => {
   render(<CumulativeChart data={daily} />);
   await waitFor(() => expect(chart.line).toHaveBeenCalled());

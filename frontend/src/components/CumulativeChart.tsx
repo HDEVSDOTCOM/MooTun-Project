@@ -12,7 +12,7 @@ function thaiMonth(month: string) {
 }
 
 export function comparisonCaption({ month, today, comparison }: DailyAnalytics): string {
-  const prefix = month === today.slice(0, 7) ? "ถึงวันนี้" : `ถึงวันที่ ${comparison.as_of_day}`;
+  const prefix = month === today.slice(0, 7) ? "ถึงวันนี้" : `ถึงวันที่ ${comparison.as_of_day} `;
   const direction = { more: "มากกว่า", less: "น้อยกว่า", same: "เท่ากับ" }[comparison.direction];
   return `${prefix}ใช้${direction}เดือนก่อน ${baht(comparison.difference_baht)}`;
 }
