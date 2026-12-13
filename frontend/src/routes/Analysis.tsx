@@ -7,6 +7,7 @@ import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
+import { useDataVersion } from "../add_sheet";
 import { transactionColors, useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
@@ -41,7 +42,7 @@ function MonthlyHistory() {
   const theme = useResolvedTheme();
   const colors = chartColors();
   const [range, setRange] = useState<Range>("6");
-  const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`);
+  const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
   const averages = data ? monthlyAverages(data) : null;
   const empty = data !== null && averages === null;
   return (
@@ -150,6 +151,7 @@ function CategoryBreakdown() {
   const [kind, setKind] = useState<Kind>("expense");
   const { data: totals, error, loading, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
+    useDataVersion(),
   );
   // The previous response can still exist during the render that switches filters.
   const data = totals?.type === kind ? totals : null;

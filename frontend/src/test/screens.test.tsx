@@ -3,10 +3,14 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TransactionItem } from "../api";
+import { AddSheetProvider } from "../add_sheet";
+import { TabBar } from "../components/TabBar";
 
 const state = vi.hoisted(() => ({
   resource: { data: null as unknown, error: null as unknown, loading: false, retry: () => {} },
   paths: [] as (string | null)[],
+  listVersion: 0,
+  phase: undefined as "ready" | undefined,
   refreshSummary: vi.fn(),
   categories: null as unknown,
   send: vi.fn(),
@@ -15,6 +19,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../session", () => ({
   useSession: () => ({
+    phase: state.phase,
+    signal: null,
     summary: {
       year_ce: 2026,
       year_be: 2569,
@@ -31,8 +37,9 @@ vi.mock("../session", () => ({
     token: "tok",
     requireAuth: () => {},
   }),
-  useMe: (path: string | null) => {
+  useMe: (path: string | null, version = 0) => {
     state.paths.push(path);
+    if (path?.startsWith("/api/me/transactions?")) state.listVersion = version;
     if (path === "/api/me/categories" && state.categories) {
       return { data: state.categories, error: null, loading: false, retry: () => {} };
     }
@@ -78,6 +85,8 @@ afterEach(() => {
   rememberedEdit.forget();
   vi.useRealTimers();
   state.paths = [];
+  state.phase = undefined;
+  state.listVersion = 0;
   state.categories = null;
   state.refreshSummary.mockReset();
   state.send.mockReset();
@@ -182,15 +191,16 @@ describe("Transactions edit entry", () => {
     expect(state.paths).toContain(`/api/me/transactions/${row.id}`);
   });
 
-  it("opens AddSheet from the floating + button, refreshes list and summary after save, and shows updated empty hint", async () => {
+  it("opens AddSheet from the tab bar, invalidates the list after save, and shows the updated empty hint", async () => {
     vi.useFakeTimers();
-    const retry = vi.fn();
-    state.resource = { data: { items: [], truncated: false, limit: 500 }, error: null, loading: false, retry };
+    state.phase = "ready";
+    state.resource = { data: { items: [], truncated: false, limit: 500 }, error: null, loading: false, retry: () => {} };
     state.categories = { expense: ["อาหาร", "อื่นๆ"], income: ["เงินเดือน"] };
     state.send = vi.fn(async () => item("2026-01-03", "80.00"));
-    renderAt(<Transactions />);
+    renderAt(<AddSheetProvider><Transactions /><TabBar /></AddSheetProvider>);
 
-    expect(screen.getByText(/กดปุ่ม \+ มุมขวาล่าง/)).toBeTruthy();
+    expect(state.listVersion).toBe(0);
+    expect(screen.getByText(/กดปุ่ม \+ กลางแถบด้านล่าง/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "เพิ่มรายการ" }));
     expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
 
@@ -200,8 +210,7 @@ describe("Transactions edit entry", () => {
     });
     await act(async () => vi.advanceTimersByTime(800));
 
-    expect(retry).toHaveBeenCalledOnce();
-    expect(state.refreshSummary).toHaveBeenCalledOnce();
+    expect(state.listVersion).toBe(1);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

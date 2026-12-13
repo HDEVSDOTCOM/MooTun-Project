@@ -19,13 +19,14 @@ import { btnPrimary, btnSecondary, Card, CardTitle, Empty, InlineError, inputBas
 import { bangkokToday } from "../components/TransactionSheetFields";
 import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
+import { useDataVersion } from "../add_sheet";
 
 const RADIUS = 52;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const MAX_SAVINGS_TITLE = 200;
 
 export function Savings() {
-  const { data, error, loading, retry } = useMe<SavingsData>("/api/me/savings");
+  const { data, error, loading, retry } = useMe<SavingsData>("/api/me/savings", useDataVersion());
   const [editingGoal, setEditingGoal] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const goal = data?.goal ?? null;

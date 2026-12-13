@@ -157,6 +157,11 @@
   --shadow-action: 0 6px 16px -4px rgb(0 0 0 / 0.55);
 }
 
+:root {
+  --tab-bar-height: 3.5rem;
+  --tab-action-rise: 0.875rem;
+}
+
 html,
 body {
   background: var(--color-canvas);

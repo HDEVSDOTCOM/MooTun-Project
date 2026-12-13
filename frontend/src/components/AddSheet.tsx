@@ -24,11 +24,12 @@ import { btnPrimary, InlineError, Skeleton } from "./ui";
 const DONE_MS = 800;
 
 interface Props {
+  initialType?: Kind;
   onClose: () => void;
   onSaved: (item: TransactionItem) => void;
 }
 
-export function AddSheet({ onClose, onSaved }: Props) {
+export function AddSheet({ initialType = "expense", onClose, onSaved }: Props) {
   const categories = useMe<Categories>("/api/me/categories");
   const busy = useRef(false);
 
@@ -44,6 +45,7 @@ export function AddSheet({ onClose, onSaved }: Props) {
     body = (
       <AddForm
         categories={categories.data}
+        initialType={initialType}
         busy={busy}
         onDone={(created) => {
           onSaved(created);
@@ -68,6 +70,7 @@ export function AddSheet({ onClose, onSaved }: Props) {
 
 interface FormProps {
   categories: Categories;
+  initialType: Kind;
   busy: { current: boolean };
   onDone: (item: TransactionItem) => void;
 }
@@ -80,11 +83,11 @@ function payloadSignature(payload: Omit<AddTransactionBody, "request_id">): stri
   return JSON.stringify(payload);
 }
 
-function AddForm({ categories, busy, onDone }: FormProps) {
+function AddForm({ categories, initialType, busy, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
-  const [kind, setKind] = useState<Kind>("expense");
+  const [kind, setKind] = useState<Kind>(initialType);
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState(() => defaultCategory(categories, "expense"));
+  const [category, setCategory] = useState(() => defaultCategory(categories, initialType));
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(() => bangkokToday());
   const [sending, setSending] = useState(false);

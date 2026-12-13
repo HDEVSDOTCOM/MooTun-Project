@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { useDataVersion } from "../add_sheet";
 import { Link } from "react-router-dom";
 import type { CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import pigRecord from "../assets/pig-record.webp";
@@ -17,18 +18,16 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 
 export function Summary() {
   const { summary, summaryError, reload, refreshSummary } = useSession();
-  const refreshed = useRef(false);
+  const version = useDataVersion();
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
   // Bumped after an edit or delete so the category and recent cards load again.
   const [revision, setRevision] = useState(0);
 
-  // Keep totals fresh when returning from tabs that may have written transactions.
+  // Refresh the shared hero totals on entry and after saving from this tab.
   useEffect(() => {
-    if (refreshed.current) return;
-    refreshed.current = true;
     refreshSummary?.();
-  }, [refreshSummary]);
+  }, [refreshSummary, version]);
 
   return (
     <div className="space-y-6">
@@ -85,7 +84,7 @@ function Totals({ data }: { data: SummaryData }) {
 
 function TopCategories({ data }: { data: SummaryData }) {
   const path = `/api/me/analytics/categories?month=${monthParam(data.year_ce, data.month)}&type=expense`;
-  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(path);
+  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
     <Card className="rise" style={step(1)}>
       <CardTitle><span className="text-expense-ink">รายจ่ายตามหมวด</span></CardTitle>
@@ -101,7 +100,7 @@ function TopCategories({ data }: { data: SummaryData }) {
 }
 
 function Recent({ onSelect }: { onSelect: (id: number) => void }) {
-  const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent");
+  const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
   return (
     <Card className="rise" style={step(2)}>
       <CardTitle action={<Link to="/transactions" className={`${btnGhost} -me-3 text-sm`}>ดูทั้งหมด</Link>}>

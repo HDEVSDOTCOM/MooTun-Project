@@ -1,4 +1,7 @@
+import { Fragment } from "react";
 import { NavLink } from "react-router-dom";
+import { useAddSheet } from "../add_sheet";
+import { useSession } from "../session";
 
 const ICONS: Record<string, string> = {
   summary: "M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
@@ -18,27 +21,49 @@ export const TABS = [
 ] as const;
 
 export function TabBar() {
+  const { phase } = useSession();
+  const { open } = useAddSheet();
+  const canAdd = phase === "ready";
+
   return (
     <nav
       aria-label="เมนูหลัก"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto grid max-w-xl grid-cols-5">
-        {TABS.map((tab) => (
-          <li key={tab.path}>
-            <NavLink
-              to={`/${tab.path}`}
-              className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 ${isActive ? "font-medium text-brand" : "text-muted"}`
-              }
-            >
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={ICONS[tab.path]} />
-              </svg>
-              {tab.label}
-            </NavLink>
-          </li>
+      <ul className={`mx-auto grid max-w-xl ${canAdd ? "grid-cols-[repeat(2,minmax(0,1.5fr))_3.25rem_repeat(3,minmax(0,1fr))]" : "grid-cols-5"}`}>
+        {TABS.map((tab, index) => (
+          <Fragment key={tab.path}>
+            {canAdd && index === 2 && (
+              <li className="relative">
+                <button
+                  type="button"
+                  aria-label="เพิ่มรายการ"
+                  aria-haspopup="dialog"
+                  onClick={() => open()}
+                  className="absolute inset-x-0 -top-[var(--tab-action-rise)] mx-auto grid size-11 place-items-center rounded-full bg-brand text-on-brand shadow-action ring-2 ring-card hover:brightness-95"
+                >
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
+                    strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              </li>
+            )}
+            <li className="min-w-0">
+              <NavLink
+                to={`/${tab.path}`}
+                className={({ isActive }) =>
+                  `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 ${isActive ? "font-medium text-brand" : "text-muted"}`
+                }
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={ICONS[tab.path]} />
+                </svg>
+                {tab.label}
+              </NavLink>
+            </li>
+          </Fragment>
         ))}
       </ul>
     </nav>

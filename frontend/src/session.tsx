@@ -197,7 +197,8 @@ export interface Resource<T> {
 }
 
 // One financial read, cancelled on unmount and whenever the session invalidates.
-export function useMe<T>(path: string | null): Resource<T> {
+// Pass a version for reads that should run again after a write.
+export function useMe<T>(path: string | null, version = 0): Resource<T> {
   const { phase, token, signal, requireAuth } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [resource, setResource] = useState<Omit<Resource<T>, "retry">>({ data: null, error: null, loading: true });
@@ -226,7 +227,7 @@ export function useMe<T>(path: string | null): Resource<T> {
       signal.removeEventListener("abort", abort);
       local.abort();
     };
-  }, [phase, token, signal, path, requireAuth, attempt]);
+  }, [phase, token, signal, path, requireAuth, attempt, version]);
 
   return { ...resource, retry: () => setAttempt((value) => value + 1) };
 }

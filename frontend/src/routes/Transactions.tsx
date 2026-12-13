@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
-import { AddSheet } from "../components/AddSheet";
+import { useDataVersion } from "../add_sheet";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
@@ -39,8 +39,9 @@ export function dayTotals(items: TransactionItem[]): { expense: string | null; i
 // The month's totals come from the category totals API, not from the list: the list stops at
 // its limit and follows the filter, the totals never do.
 function MonthTotals({ month }: { month: string }) {
-  const expense = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=expense`);
-  const income = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=income`);
+  const version = useDataVersion();
+  const expense = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=expense`, version);
+  const income = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=income`, version);
   if (expense.error || income.error) return null;
   if (!expense.data || !income.data) return <Skeleton className="h-[88px] rounded-2xl" />;
   return (
@@ -74,16 +75,16 @@ export function Transactions() {
     // Otherwise reopen a sheet the app was hidden on (the session unmounts every screen then).
     return edit && EDIT_ID.test(edit) ? { id: Number(edit), fromChat: true } : rememberedEdit();
   });
-  const [adding, setAdding] = useState(false);
   const [month, setMonth] = useState<YearMonth>(() =>
     summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth(),
   );
   const [filter, setFilter] = useState<Filter>("all");
-  // Bumped after any write so the month totals load again.
+  // Bumped after an edit or delete so the month totals load again.
   const [revision, setRevision] = useState(0);
   const type = filter === "all" ? "" : `&type=${filter}`;
   const { data, error, loading, retry } = useMe<MonthTransactions>(
     `/api/me/transactions?month=${monthParam(month.yearCe, month.month)}${type}`,
+    useDataVersion(),
   );
 
   const handleChanged = () => {
@@ -93,7 +94,7 @@ export function Transactions() {
   };
 
   return (
-    <div className="space-y-5 pb-16">
+    <div className="space-y-5">
       <MonthPicker value={month} onChange={setMonth} />
       <MonthTotals key={`${monthParam(month.yearCe, month.month)}-${revision}`} month={monthParam(month.yearCe, month.month)} />
       <Segmented label="ประเภทรายการ" value={filter} onChange={setFilter} options={FILTERS} />
@@ -108,7 +109,7 @@ export function Transactions() {
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
-            hint="กดปุ่ม + มุมขวาล่าง หรือจดผ่านแชต เช่น “ข้าว 50”"
+            hint="กดปุ่ม + กลางแถบด้านล่าง หรือจดผ่านแชต เช่น “ข้าว 50”"
           />
         </Card>
       )}
@@ -152,18 +153,6 @@ export function Transactions() {
           แสดง {data.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
         </p>
       )}
-      {/* Floating add, as in the ref: above the tab bar, inside the centred column on wide screens. */}
-      <button
-        type="button"
-        aria-label="เพิ่มรายการ"
-        onClick={() => setAdding(true)}
-        className="fixed right-[max(1.25rem,calc((100vw-36rem)/2+1.25rem))] bottom-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)] z-20 grid size-14 place-items-center rounded-full bg-brand text-on-brand shadow-action transition-transform duration-150 active:scale-[0.94]"
-      >
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2"
-          strokeLinecap="round" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
       {editing && (
         <EditSheet
           id={editing.id}
@@ -173,12 +162,6 @@ export function Transactions() {
             setEditing(null);
             if (params.has("edit")) setParams({}, { replace: true });
           }}
-        />
-      )}
-      {adding && (
-        <AddSheet
-          onClose={() => setAdding(false)}
-          onSaved={handleChanged}
         />
       )}
     </div>
