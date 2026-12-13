@@ -5,8 +5,10 @@ Usage::
     python benchmarks/evaluate_parser.py            # plain-text table
     python benchmarks/evaluate_parser.py --markdown # Markdown tables
     python benchmarks/evaluate_parser.py --json     # machine-readable JSON
+    python benchmarks/evaluate_parser.py --ai --ai-limit 10  # up to 10 paid calls
 
-Stdlib only. Every message goes through the same dispatch the webhook uses
+AI mode sends eligible messages to Anthropic. Use only synthetic corpora.
+Rules mode is stdlib only. Every message goes through the same dispatch the webhook uses
 (``parse_batch`` first, then ``parse_command``) with ``now`` fixed to the
 corpus ``reference_date`` so results are reproducible. Money is compared as
 integer satang (never floats).
@@ -20,13 +22,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
+
+if TYPE_CHECKING:
+    from ai_parser import HTTPClient
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -485,6 +491,115 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Optional AI benchmark (synthetic data only; no app or database)
+# --------------------------------------------------------------------------- #
+
+
+def evaluate_ai(
+    corpus: dict[str, Any],
+    *,
+    api_key: str,
+    limit: int | None = None,
+    client: HTTPClient | None = None,
+) -> dict[str, int | float | None]:
+    """Measure validated recovery using the corpus date and existing gold fields.
+
+    Gold abstentions and drafts are not correct proposals. The report gives
+    both overall recovery (all unresolved cases) and recovery among attempted
+    cases; the latter still includes timeouts and rejections.
+    """
+
+    import ai_parser
+
+    now = date.fromisoformat(corpus["reference_date"])
+    categories = ai_parser.category_lists()
+    today_thai = ai_parser.thai_today(now)
+    unresolved = recoverable_gold = eligible = attempted = proposed = correct = invalid = 0
+    unsure = timeouts = errors = 0
+    for item in corpus["items"]:
+        text = item["text"].strip()
+        if parser_predict(text, now).result_type != "UnresolvedCommand":
+            continue
+        unresolved += 1
+        expected = item["expected"]
+        if expected["kind"] == "transaction" and len(gold_entries(expected)) == 1:
+            recoverable_gold += 1
+        if not ai_parser.is_candidate(text):
+            continue
+        eligible += 1
+        if limit is not None and attempted >= limit:
+            continue
+        attempted += 1
+        payload = ai_parser.build_payload(text, today_thai, categories)
+        result = ai_parser.call_model(payload, client=client, api_key=api_key)
+        if result.outcome == "timeout":
+            timeouts += 1
+        elif result.outcome == "malformed":
+            invalid += 1
+        elif result.outcome != "ok":
+            errors += 1
+        else:
+            raw = result.tool_input
+            proposal = ai_parser.validate_result(raw, now, category_map=categories)
+            if proposal is None:
+                if (
+                    raw and raw.get("status") == ai_parser.UNSURE
+                    and raw.keys() <= ai_parser.RESULT_KEYS
+                    and all(value is None for field, value in raw.items() if field != "status")
+                ):
+                    unsure += 1
+                else:
+                    invalid += 1
+                continue
+            proposed += 1
+            entry = Entry(
+                type=_enum_value(proposal.transaction_type),
+                amount_satang=proposal.amount_satang,
+                category=proposal.category,
+                occurred_on=proposal.occurred_on.isoformat(),
+            )
+            if is_exact_match(expected, Prediction("transaction", (entry,))):
+                correct += 1
+
+    return {
+        "unresolved": unresolved,
+        "unresolved_gold_single_transactions": recoverable_gold,
+        "eligible": eligible,
+        "attempted": attempted,
+        "proposed": proposed,
+        "correct": correct,
+        "correct_pct_of_attempted": 100 * correct / attempted if attempted else None,
+        "correct_pct_of_unresolved": 100 * correct / unresolved if unresolved else None,
+        "unsure": unsure,
+        "invalid": invalid,
+        "timeouts": timeouts,
+        "errors": errors,
+    }
+
+
+def render_ai(report: dict[str, int | float | None], *, markdown: bool) -> str:
+    attempted_rate = report["correct_pct_of_attempted"]
+    unresolved_rate = report["correct_pct_of_unresolved"]
+    rows = [
+        ("Rules unresolved", str(report["unresolved"])),
+        ("Gold single transactions among unresolved", str(report["unresolved_gold_single_transactions"])),
+        ("Eligible for AI", str(report["eligible"])),
+        ("AI calls attempted", str(report["attempted"])),
+        ("AI proposed", str(report["proposed"])),
+        ("AI proposed CORRECT (% of unresolved)",
+         f"{unresolved_rate:.2f}% ({report['correct']}/{report['unresolved']})" if unresolved_rate is not None else "n/a"),
+        ("AI proposed CORRECT (% of attempted)",
+         f"{attempted_rate:.2f}% ({report['correct']}/{report['attempted']})" if attempted_rate is not None else "n/a"),
+        ("AI unsure", str(report["unsure"])),
+        ("AI invalid", str(report["invalid"])),
+        ("AI timeouts", str(report["timeouts"])),
+        ("AI other errors", str(report["errors"])),
+    ]
+    formatter = _md_table if markdown else _plain_table
+    return "MooToon AI parser benchmark\n\n" + formatter(("Metric", "Value"), rows)
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 
@@ -494,7 +609,7 @@ def load_corpus(path: Path) -> dict[str, Any]:
         return json.load(handle)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, ai_client: HTTPClient | None = None) -> int:
     arg_parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     fmt = arg_parser.add_mutually_exclusive_group()
     fmt.add_argument("--json", action="store_true", help="print JSON")
@@ -504,13 +619,26 @@ def main(argv: list[str] | None = None) -> int:
         "--repeat", type=int, default=5,
         help="parse each message N times for the timing mean (default 5)",
     )
+    arg_parser.add_argument("--ai", action="store_true", help="send eligible synthetic cases to Anthropic")
+    arg_parser.add_argument("--ai-limit", type=int, metavar="N", help="cap AI calls at N (0 makes no calls)")
     args = arg_parser.parse_args(argv)
+    if args.ai_limit is not None and (not args.ai or args.ai_limit < 0):
+        arg_parser.error("--ai-limit requires --ai and a non-negative value")
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip() if args.ai else ""
+    if args.ai and not api_key:
+        print("AI mode skipped: no ANTHROPIC_API_KEY")
+        return 0
 
     try:
         corpus = load_corpus(args.corpus)
     except (OSError, ValueError) as exc:
         print(f"cannot load corpus: {exc}", file=sys.stderr)
         return 2
+
+    if args.ai:
+        ai_report = evaluate_ai(corpus, api_key=api_key, limit=args.ai_limit, client=ai_client)
+        print(json.dumps(ai_report, indent=2) if args.json else render_ai(ai_report, markdown=args.markdown))
+        return 0
 
     report = evaluate(corpus, repeat=args.repeat)
     if args.json:
