@@ -27,6 +27,7 @@ from taxonomy import (
     has_supported_item_prefix,
     normalize_keyword,
 )
+from typo_match import correct_item_word
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
@@ -645,19 +646,28 @@ def _classify_description(
     description: str,
     explicit_type: TransactionType | None,
     lexicon: Lexicon | None,
+    *,
+    allow_typo: bool = True,
 ) -> Classification | None:
-    if (
-        lexicon is not None
-        and description
+    plain_item = (
+        bool(description)
         and not _is_unsafe_draft_description(description)
         and not any(marker in description for marker in ("?", "？", "เท่าไหร่", "เท่าไร"))
-    ):
+    )
+    if lexicon is not None and plain_item:
         learned = lexicon.get(normalize_keyword(description))
         if learned is not None:
             kind, category = learned
             if kind in ("income", "expense") and (explicit_type is None or explicit_type == kind):
                 return Classification(kind, category, _LEARNED_RULE)
-    return classify_item(description, explicit_type=explicit_type)
+    classified = classify_item(description, explicit_type=explicit_type)
+    if classified is None and plain_item and allow_typo:
+        # Last resort after exact matching: one safe typo fix of the item word.
+        # Only the category inference changes; the description stays as typed.
+        fixed = correct_item_word(description, explicit_type, lexicon)
+        if fixed is not None:
+            return Classification(*fixed[:2], fixed[2])
+    return classified
 
 
 def parse_command(
@@ -960,7 +970,10 @@ def _parse_command_core(
             display_without_time,
             expense_word or income_word,
         )
-        semantic = _classify_description(item_without_command, explicit_type, lexicon)
+        # No amount yet: never open a draft from a typo-corrected word alone.
+        semantic = _classify_description(
+            item_without_command, explicit_type, lexicon, allow_typo=False,
+        )
         if expense or income or semantic is not None:
             item_label = item_without_command.strip(" :-")
             if len(item_label) > 500:
