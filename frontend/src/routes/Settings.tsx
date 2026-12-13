@@ -3,6 +3,7 @@ import {
   ApiError,
   createRequestId,
   sendMe,
+  type ClearKeywordsResponse,
   type DeleteAllActionBody,
   type DeleteAllStartResponse,
   type FeedbackBody,
@@ -52,6 +53,7 @@ export function Settings() {
         <ThemeToggle />
       </Card>
       <ExportCard />
+      <LearnedWordsCard />
       <FeedbackCard />
       <ProblemReportCard />
       <Card>
@@ -113,6 +115,95 @@ function ExportCard() {
       >
         {sending ? "กำลังสร้างไฟล์…" : "ดาวน์โหลด CSV"}
       </button>
+    </Card>
+  );
+}
+
+// Words the bot learned when the user changed a category. Clearing never touches the transactions.
+function LearnedWordsCard() {
+  const { token, requireAuth } = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const busy = useRef(false);
+
+  const clear = async () => {
+    if (!token || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setErrorMessage(null);
+    setDoneMessage(null);
+    try {
+      const result = await sendMe<ClearKeywordsResponse>("POST", "/api/me/keywords/clear", token, {});
+      const cleared = typeof result?.cleared === "number" ? result.cleared : 0;
+      setConfirming(false);
+      setDoneMessage(cleared > 0 ? `ล้างคำที่จำไว้แล้ว ${cleared} คำ` : "ยังไม่มีคำที่จำไว้ให้ล้าง");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        requireAuth();
+      } else if (error instanceof ApiError && error.detail) {
+        setErrorMessage(error.detail);
+      } else {
+        setErrorMessage("ล้างคำที่จำไว้ไม่สำเร็จ กรุณาลองอีกครั้ง");
+      }
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardTitle>คำที่จำไว้</CardTitle>
+      <p className="mb-3 text-sm text-muted">
+        เมื่อคุณแก้หมวดหมู่ของรายการ น้องหมูตุ๋นจะจำคำนั้นไว้ใช้จดครั้งต่อไป ล้างได้ทุกเมื่อ รายการที่จดไว้แล้วไม่ถูกลบ
+      </p>
+      {doneMessage && (
+        <div role="status" className={`mb-3 ${noticeGood}`}>
+          {doneMessage}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="mb-3">
+          <InlineError message={errorMessage} />
+        </div>
+      )}
+      {!confirming ? (
+        <button
+          type="button"
+          onClick={() => {
+            setConfirming(true);
+            setDoneMessage(null);
+            setErrorMessage(null);
+          }}
+          className={`${btnSecondary} w-full`}
+        >
+          ล้างคำที่จำไว้
+        </button>
+      ) : (
+        <div role="alert" className="space-y-3 rounded-xl border border-line bg-track p-4">
+          <p className="text-sm text-ink-2">
+            น้องหมูตุ๋นจะลืมคำที่เคยจำจากการแก้หมวดหมู่ทั้งหมด และจัดหมวดตามกติกามาตรฐานแทน
+          </p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setConfirming(false);
+                setErrorMessage(null);
+              }}
+              className={`${btnSecondary} flex-1`}
+            >
+              ยกเลิก
+            </button>
+            <button type="button" disabled={sending} onClick={() => void clear()} className={`${btnPrimary} flex-1`}>
+              {sending ? "กำลังล้าง…" : "ยืนยันล้างคำ"}
+            </button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

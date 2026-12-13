@@ -35,6 +35,7 @@ from repository import (
     add_transaction,
     add_user_feedback,
     category_totals,
+    clear_keywords,
     create_export_token,
     create_pending_action,
     daily_totals,
@@ -779,6 +780,15 @@ def _apply_export(owner: str) -> dict:
         raise WebAppError(503, "DATA_UNAVAILABLE") from None
 
 
+def _apply_clear_keywords(owner: str) -> dict:
+    # Naturally idempotent: a repeat finds nothing left and reports 0. Transactions are untouched.
+    try:
+        with database.session_scope() as session:
+            return {"cleared": clear_keywords(owner, session=session)}
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
 def _apply_delete_all_start(owner: str) -> dict:
     now = utc_now()
     payload: dict | None = None
@@ -912,6 +922,13 @@ async def post_export(owner: Owner, request: Request):
     raw = await _read_body(request)
     parse_empty_body(raw)
     return await run_in_threadpool(_apply_export, owner)
+
+
+@router.post("/api/me/keywords/clear")
+async def post_clear_keywords(owner: Owner, request: Request):
+    raw = await _read_body(request)
+    parse_empty_body(raw)
+    return await run_in_threadpool(_apply_clear_keywords, owner)
 
 
 @router.post("/api/me/delete-all")

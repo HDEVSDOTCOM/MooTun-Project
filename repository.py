@@ -238,12 +238,13 @@ def load_lexicon(
         return {keyword: (kind, category) for keyword, kind, category in rows}
 
 
-def clear_keywords(line_user_id: str, *, session: Session | None = None) -> None:
-    """Remove only the owner's learned words, preserving the transactions."""
+def clear_keywords(line_user_id: str, *, session: Session | None = None) -> int:
+    """Remove only the owner's learned words (transactions stay); return how many were removed."""
     user_id = _validate_user_id(line_user_id)
     with _session_context(session) as db:
         _lock_keyword_writes(db, user_id)
-        db.execute(delete(UserKeyword).where(UserKeyword.line_user_id == user_id))
+        result = db.execute(delete(UserKeyword).where(UserKeyword.line_user_id == user_id))
+        return max(int(result.rowcount or 0), 0)
 
 
 def add_transaction(

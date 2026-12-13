@@ -204,6 +204,10 @@ export interface ExportResponse {
   url: string;
 }
 
+export interface ClearKeywordsResponse {
+  cleared: number;
+}
+
 export interface DeleteAllStartResponse {
   action_id: string;
   version: number;
