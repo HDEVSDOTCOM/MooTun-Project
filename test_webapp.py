@@ -687,13 +687,19 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
     sources = {path.name: path.read_text(encoding="utf-8") for path in (root / "src").rglob("*.ts*")
                if "test" not in path.parts}
     combined = "\n".join(sources.values())
-    # The theme preference is the only Mini App value allowed in persistent storage.
+    # Only the theme preference and the checklist-done flag may be persisted.
     theme = sources["theme.ts"]
     assert 'const STORAGE_KEY = "mootun:theme";' in theme
     for call in ("window.localStorage.getItem(STORAGE_KEY)", "window.localStorage.setItem(STORAGE_KEY, value)"):
         assert theme.count(call) == 1
         theme = theme.replace(call, "", 1)
     combined = combined.replace(sources["theme.ts"], theme, 1)
+    checklist = sources["Checklist.tsx"]
+    assert checklist.count('const storageKey = "mootun:checklist-done";') == 1
+    for call in ('localStorage.getItem(storageKey)', 'localStorage.setItem(storageKey, "1")'):
+        assert checklist.count(call) == 1
+        checklist = checklist.replace(call, "", 1)
+    combined = combined.replace(sources["Checklist.tsx"], checklist, 1)
     for forbidden in ("localStorage", "sessionStorage", "IndexedDB", "indexedDB", "innerHTML",
                       "dangerouslySetInnerHTML", "outerHTML", "insertAdjacentHTML", "getProfile",
                       "getDecodedIDToken", "console.", "parseFloat", "eval("):
