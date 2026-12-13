@@ -1,37 +1,47 @@
 import type { TransactionItem } from "../api";
 import { baht, calendarDate } from "../money";
+import { Amount } from "./Amount";
+import { CategoryIcon } from "./CategoryIcon";
 
 export function transactionKey(item: TransactionItem): string {
   return String(item.id);
 }
 
-export function TransactionRow({ item, showDate = true, onSelect }: {
+export function TransactionRow({ item, showDate = true, categoryStyle = false, onSelect }: {
   item: TransactionItem;
   showDate?: boolean;
+  categoryStyle?: boolean;
   onSelect?: () => void;
 }) {
   const income = item.transaction_type === "income";
   const content = (
     <>
-      <div className="min-w-0">
-        <p className="truncate">{item.description ?? item.category}</p>
-        <p className="text-sm text-muted">
+      {categoryStyle && <CategoryIcon category={item.category} />}
+      <div className={`min-w-0 ${categoryStyle ? "flex-1" : ""}`}>
+        <p className={`truncate ${categoryStyle ? "text-sm font-semibold" : ""}`}>{item.description ?? item.category}</p>
+        <p className={`text-muted ${categoryStyle ? "text-xs" : "text-sm"}`}>
           {item.category}
-          {showDate && ` · ${calendarDate(item.occurred_on)}`}
+          {showDate && <> · <time className="inline-block" dateTime={item.occurred_on}>{calendarDate(item.occurred_on)}</time></>}
         </p>
       </div>
-      {/* Spending reads in plain ink (the − says enough); only income takes a colour. */}
-      <p className={`shrink-0 tabular-nums font-medium ${income ? "text-income-ink" : "text-ink"}`}>
-        <span className="sr-only">{income ? "รายรับ " : "รายจ่าย "}</span>
-        {income ? "+" : "−"}{baht(item.amount_baht)}
-      </p>
+      {categoryStyle ? (
+        <div className="shrink-0 text-end text-sm">
+          <Amount kind={item.transaction_type} value={item.amount_baht} />
+          <p className="text-xs text-muted">{income ? "รายรับ" : "รายจ่าย"}</p>
+        </div>
+      ) : (
+        <p className={`shrink-0 tabular-nums font-medium ${income ? "text-income-ink" : "text-ink"}`}>
+          <span className="sr-only">{income ? "รายรับ " : "รายจ่าย "}</span>
+          {income ? "+" : "−"}{baht(item.amount_baht)}
+        </p>
+      )}
     </>
   );
-  const layout = "flex w-full items-center justify-between gap-3 py-3 text-left";
+  const layout = "flex w-full items-center justify-between gap-2.5 py-3 text-left";
   return (
     <li>
       {onSelect ? (
-        <button type="button" onClick={onSelect} className={`${layout} min-h-11 rounded-lg transition-colors duration-150 active:bg-ink/[0.04]`}>
+        <button type="button" onClick={onSelect} className={`${layout} min-h-11 rounded-lg transition-colors duration-150 active:bg-inset`}>
           {content}
         </button>
       ) : (

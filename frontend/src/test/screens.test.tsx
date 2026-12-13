@@ -205,7 +205,7 @@ describe("Summary", () => {
     state.resource.data = { items: [] };
     renderAt(<Summary />, "/summary");
     expect(state.refreshSummary).toHaveBeenCalledOnce();
-    expect(screen.getByText("฿950.00")).toBeTruthy();
+    expect(screen.getByText("+฿950").textContent).toBe("+฿950.00");
   });
 
   it("opens the edit sheet from a recent row", () => {

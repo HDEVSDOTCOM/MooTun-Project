@@ -1,11 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
 
-// Controls share one radius (10) and one press: a tiny scale down, no glow.
 const BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-[10px] px-4 font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.98] disabled:opacity-60";
 export const btnPrimary = `${BUTTON} bg-brand text-on-brand`;
-export const btnSecondary = `${BUTTON} border border-control-line bg-card text-ink`;
-export const btnDanger = `${BUTTON} border border-expense-ink bg-card text-expense-ink`;
+export const btnSecondary = `${BUTTON} bg-brand-soft text-ink`;
+export const btnGhost = `${BUTTON} text-brand hover:bg-brand-soft`;
+export const btnDanger = `${BUTTON} border border-expense-ink bg-expense-soft text-expense-ink`;
 export const btnDangerSolid = `${BUTTON} bg-expense-ink text-on-expense`;
 export const inputBase =
   "min-h-11 w-full rounded-[10px] border border-control-line bg-inset px-3 text-base text-ink disabled:opacity-60";
@@ -26,14 +26,13 @@ export function Card({ children, className = "", style }: { children: ReactNode;
 export function CardTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="text-lg font-medium">{children}</h2>
+      <h2 className="text-lg font-semibold">{children}</h2>
       {/* The action keeps a 44px touch target but adds no height to the title row. */}
       {action && <div className="-my-2">{action}</div>}
     </div>
   );
 }
 
-// One selected option on a neutral track. Outer radius 12 minus 4px padding = inner 8.
 export function Segmented<T extends string>({ label, value, options, onChange, className = "" }: {
   label: string;
   value: T;
@@ -42,18 +41,17 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`flex min-w-0 rounded-xl bg-track p-1 ${className}`}>
+    <div role="radiogroup" aria-label={label} className={`flex min-w-0 rounded-full bg-track p-1 ${className}`}>
       {options.map((option) => (
         // Labels stay whole on one line: body's overflow-wrap would otherwise split a Thai word.
-        // Unselected text is ink-2, not muted: muted on the track is only 4.3:1.
         <button
           key={option.value}
           type="button"
           role="radio"
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors duration-150 ${
-            value === option.value ? "bg-card text-ink shadow-card" : "text-ink-2"
+          className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold transition-colors duration-150 ${
+            value === option.value ? "bg-ink text-card" : "text-ink-2"
           }`}
         >
           {option.label}

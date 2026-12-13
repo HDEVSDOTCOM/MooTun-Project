@@ -8,6 +8,8 @@
 - Mini App frontend (`frontend/`, Vite + React + TS): `npm ci --prefix frontend`;
   `npm run dev --prefix frontend` (proxies `/api` to :8000); `npm test --prefix frontend` (Vitest);
   `npm run build --prefix frontend` (typecheck + build into gitignored `webapp/dist/`)
+  With Vite running, open `/app/summary?preview=1` (or any Mini App tab) to skip LIFF and
+  read the fake data in `frontend/src/dev/`. Preview is read-only and compiled out of production.
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
@@ -32,6 +34,15 @@ with no query string). Verified tokens are cached in `app.state.webapp_verify_ca
 verifications are never cached. `webapp_routes.py` serves the APIs, the SPA shell for
 `/app/` and the tab paths in `SPA_TABS`, and hashed files from `webapp/dist/assets`. Pytest
 uses a stand-in dist (see the `web` fixture), so backend tests never need a frontend build.
+
+The Mini App applies the theme in `main.tsx` before render. Settings saves only the
+theme preference in browser storage (`mootun:theme`). System follows live device changes
+and defaults to light if the device preference is unavailable. `index.css` defines semantic
+surface, text, money, hero and category tokens, with overrides under `[data-theme="dark"]`.
+`HeroCard`, `InsetTile`, `Amount`, `CategoryIcon`, `ShareBar`, `DeltaPill` and `EmptyState`
+are shared visual components. Category icons reuse the paths from `icons/category-*.svg`.
+Use `money.ts` for amounts and CSS tokens for chart colors.
+
 GET routes use `ReadOnlySession` (SELECT-only guard). All `/api/me/*` write routes cap body
 size at `MAX_BODY_BYTES` (4096), enforce exact JSON key sets (`422 INVALID_FIELD` with
 specific Thai `message` per field), validate amounts as JSON strings via

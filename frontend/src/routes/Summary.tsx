@@ -2,10 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import pigRecord from "../assets/pig-record.webp";
+import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
-import { Card, CardTitle, Empty, InlineError, Skeleton } from "../components/ui";
+import { EmptyState } from "../components/EmptyState";
+import { HeroCard, InsetTile } from "../components/HeroCard";
+import { ShareBar } from "../components/ShareBar";
+import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton } from "../components/ui";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { baht, isNegative, monthLabel, monthParam, percentWidth } from "../money";
+import { isNegative, monthLabel, monthParam } from "../money";
 import { useMe, useSession } from "../session";
 
 // Each block enters a little after the one above it (see .rise in index.css).
@@ -47,36 +51,35 @@ export function Summary() {
 }
 
 function Totals({ data }: { data: SummaryData }) {
+  const negative = isNegative(data.balance_baht);
   return (
-    <Card className="rise" style={step(0)}>
+    <HeroCard tab="summary" className="rise" style={step(0)}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-medium">{monthLabel(data.month, data.year_be)}</h2>
-          <p className="text-sm text-muted">คงเหลือเดือนนี้</p>
+          <h2 className="text-sm font-semibold">{monthLabel(data.month, data.year_be)}</h2>
+          <p className="mt-1 text-sm">คงเหลือเดือนนี้</p>
         </div>
-        <img src={pigRecord} alt="" width={72} height={72} className="-mt-2 -mr-1 size-[72px] shrink-0 select-none" />
+        <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
-      <p className={`-my-1 text-4xl font-medium tabular-nums ${isNegative(data.balance_baht) ? "text-negative" : "text-ink"}`}>
-        {baht(data.balance_baht)}
+      <p className="@container mt-2">
+        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, 12cqi"
+          className={`inline-block text-3xl leading-[1.6] ${negative ? "rounded-lg bg-expense-soft px-2" : ""}`} />
       </p>
-      {/* Receipt edge: dashed lines belong to this card and the recent list only. */}
-      <div aria-hidden="true" className="my-4 border-t border-dashed border-ink/20" />
-      {/* Side by side like the ref's tiles. An amount never splits: below about 360px its size
-          follows the column (cqi) instead, and tops out at text-lg. */}
-      <div className="grid grid-cols-2">
-        <div className="@container min-w-0 pr-4">
-          <p className="text-sm text-muted">รายจ่าย</p>
-          <p className="text-[length:min(1.125rem,15cqi)] font-medium whitespace-nowrap tabular-nums">{baht(data.expense_baht)}</p>
-        </div>
-        <div className="@container min-w-0 border-l border-line pl-4">
-          <p className="text-sm text-muted">รายรับ</p>
-          <p className="text-[length:min(1.125rem,15cqi)] font-medium whitespace-nowrap tabular-nums text-income-ink">{baht(data.income_baht)}</p>
-        </div>
+      <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
+      <div className="grid grid-cols-2 gap-2">
+        <InsetTile>
+          <p className="text-sm font-semibold">รายจ่าย</p>
+          <Amount kind="expense" value={data.expense_baht} fit="1.25rem, 16cqi" className="text-base" />
+        </InsetTile>
+        <InsetTile>
+          <p className="text-sm font-semibold">รายรับ</p>
+          <Amount kind="income" value={data.income_baht} fit="1.25rem, 16cqi" className="text-base" />
+        </InsetTile>
       </div>
-      <p className="mt-4 text-sm text-muted">
+      <p className="mt-3 text-xs">
         {data.transaction_count} รายการ · สุทธิของเดือน ไม่ใช่ยอดเงินในธนาคาร
       </p>
-    </Card>
+    </HeroCard>
   );
 }
 
@@ -88,26 +91,11 @@ function TopCategories({ data }: { data: SummaryData }) {
       <CardTitle>รายจ่ายตามหมวด</CardTitle>
       {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
       {error && <InlineError onRetry={retry} />}
-      {totals && totals.items.length === 0 && <Empty title="ยังไม่มีรายจ่ายเดือนนี้" hint="ลองพิมพ์ “ข้าว 50” ในแชต" />}
-      {totals && totals.items.length > 0 && (
-        <ul className="space-y-4">
-          {totals.items.slice(0, 5).map((item, index) => (
-            <li key={item.category}>
-              <div className="flex justify-between gap-3">
-                <span>{item.category}</span>
-                <span className="tabular-nums">{baht(item.amount_baht)}</span>
-              </div>
-              {/* Only the biggest category carries the accent; the rest sit in neutral. */}
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
-                <div
-                  className={`h-full rounded-full ${index === 0 ? "bg-brand" : "bg-bar"}`}
-                  style={{ width: percentWidth(item.share_percent) }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
+      {totals && totals.items.length === 0 && (
+        <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="จดในแท็บรายการหรือพิมพ์ “ข้าว 50” ในแชต"
+          action={<Link to="/transactions" className={btnPrimary}>ไปหน้ารายการ</Link>} />
       )}
+      {totals && totals.items.length > 0 && <ShareBar totals={totals} />}
     </Card>
   );
 }
@@ -116,16 +104,19 @@ function Recent({ onSelect }: { onSelect: (id: number) => void }) {
   const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent");
   return (
     <Card className="rise" style={step(2)}>
-      <CardTitle action={<Link to="/transactions" className="min-h-11 content-center text-sm text-brand">ดูทั้งหมด</Link>}>
+      <CardTitle action={<Link to="/transactions" className={`${btnGhost} -me-3 text-sm`}>ดูทั้งหมด</Link>}>
         รายการล่าสุด
       </CardTitle>
       {loading && <div className="space-y-3"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}
       {error && <InlineError onRetry={retry} />}
-      {data && data.items.length === 0 && <Empty title="ยังไม่มีรายการ" hint="จดผ่านแชตกับน้องหมูตุ๋นได้เลย" />}
+      {data && data.items.length === 0 && (
+        <EmptyState title="ยังไม่มีรายการ" hint="จดในแท็บรายการหรือผ่านแชตกับหมูตุ๋น"
+          action={<Link to="/transactions" className={btnPrimary}>ไปหน้ารายการ</Link>} />
+      )}
       {data && data.items.length > 0 && (
-        <ul className="-my-3 divide-y divide-dashed divide-line">
+        <ul className="-my-2 divide-y divide-line">
           {data.items.map((item) => (
-            <TransactionRow key={transactionKey(item)} item={item} onSelect={() => onSelect(item.id)} />
+            <TransactionRow key={transactionKey(item)} item={item} categoryStyle onSelect={() => onSelect(item.id)} />
           ))}
         </ul>
       )}

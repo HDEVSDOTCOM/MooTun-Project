@@ -10,6 +10,12 @@ export function baht(value: string): string {
   return `${sign ? "−" : ""}฿${grouped}.${fraction}`;
 }
 
+export function signedBaht(value: string, kind: "balance" | "income" | "expense") {
+  const formatted = baht(value).replace(/^−/, "");
+  const negative = kind === "expense" || (kind === "balance" && isNegative(value));
+  return { whole: `${negative ? "−" : "+"}${formatted.slice(0, -3)}`, satang: formatted.slice(-3), negative };
+}
+
 // Exact satang from an API decimal string, and back. Integers only, never float maths.
 export function toSatang(value: string): number {
   const match = DECIMAL.exec(value);
