@@ -47,7 +47,7 @@ export function Header() {
 }
 
 function Main() {
-  const { phase, message, canLogin, login, reload } = useSession();
+  const { phase, message, detail, canLogin, login, reload } = useSession();
 
   if (phase === "connecting") {
     return (
@@ -63,6 +63,7 @@ function Main() {
     return (
       <Card>
         <p role="status" aria-live="polite">{message}</p>
+        {detail && <p className="mt-2 break-words text-xs text-ink-2">รหัส: {detail}</p>}
         <div className="mt-4 flex flex-wrap gap-3">
           {canLogin && (
             <button type="button" onClick={login} className={btnPrimary}>

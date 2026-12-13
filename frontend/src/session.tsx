@@ -7,6 +7,8 @@ export type Phase = "connecting" | "ready" | "auth" | "error" | "hidden";
 export interface SessionState {
   phase: Phase;
   message: string;
+  // Short failure code shown under the message, so a failure inside LINE can be reported.
+  detail: string;
   canLogin: boolean;
   token: string | null;
   summary: Summary | null;
@@ -32,21 +34,51 @@ const MESSAGES = {
   loginFailed: "เข้าสู่ระบบ LINE ไม่สำเร็จ กรุณาลองอีกครั้ง",
 };
 
+// Origins the page's CSP refused, kept for the failure code. Never full URLs.
+const blockedOrigins = new Set<string>();
+if (typeof document !== "undefined") {
+  document.addEventListener("securitypolicyviolation", (event) => {
+    try {
+      blockedOrigins.add(new URL(event.blockedURI).origin);
+    } catch {
+      blockedOrigins.add(event.blockedURI.slice(0, 40));
+    }
+  });
+}
+
+// "INIT_FAILED: …" from a LiffError (code + start of its message), plus any CSP-blocked
+// origins and whether the page runs in LINE. Holds no token or user data.
+export function failureDetail(error: unknown, blocked: Iterable<string> = blockedOrigins, userAgent = navigator.userAgent): string {
+  const parts: string[] = [];
+  if (error && typeof error === "object") {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    const text = typeof message === "string" ? message.replace(/\s+/g, " ").slice(0, 80) : "";
+    const head = typeof code === "string" && code ? code : error instanceof Error ? error.name : "";
+    if (head || text) parts.push([head, text].filter(Boolean).join(": "));
+  } else if (typeof error === "string") {
+    parts.push(error.slice(0, 80));
+  }
+  const origins = [...blocked];
+  if (origins.length) parts.push(`CSP ${origins.join(" ")}`);
+  parts.push(/\bLine\//.test(userAgent) ? "in LINE" : "browser");
+  return parts.join(" · ");
+}
+
 const EMPTY = { token: null, summary: null, summaryError: null, signal: null } as const;
 
 const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({
-    ...EMPTY, phase: "connecting", message: MESSAGES.connecting, canLogin: false,
+    ...EMPTY, phase: "connecting", message: MESSAGES.connecting, canLogin: false, detail: "",
   });
   const controller = useRef<AbortController | null>(null);
 
   // Drop every rendered financial value and cancel in-flight reads.
-  const invalidate = useCallback((phase: Phase, message: string, canLogin = false) => {
+  const invalidate = useCallback((phase: Phase, message: string, canLogin = false, detail = "") => {
     controller.current?.abort();
     controller.current = null;
-    setState({ ...EMPTY, phase, message, canLogin });
+    setState({ ...EMPTY, phase, message, canLogin, detail });
   }, []);
 
   const requireAuth = useCallback(() => invalidate("auth", MESSAGES.auth, true), [invalidate]);
@@ -83,13 +115,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         summaryError = error;
       }
       if (!isCurrent()) return;
-      setState({ phase: "ready", message: "", canLogin: false, token, summary, summaryError, signal: active.signal });
+      setState({ phase: "ready", message: "", canLogin: false, detail: "", token, summary, summaryError, signal: active.signal });
     } catch (error) {
       if (!isCurrent()) return;
       const message = error instanceof Error && error.message === "WEBAPP_UNAVAILABLE"
         ? MESSAGES.webUnavailable
         : MESSAGES.connectFailed;
-      invalidate("error", message, isInitialized());
+      invalidate("error", message, isInitialized(), failureDetail(error));
     }
   }, [invalidate, requireAuth]);
 
