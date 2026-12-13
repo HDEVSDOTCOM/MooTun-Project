@@ -20,11 +20,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 import database
+import insights
 import media
 from pilot_metrics import record_event as record_pilot_event
 from repository import (
     DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
+    DailyTotal,
     DeleteOutcome,
     PendingActionConflictError,
     WEB_CONFIRM_DELETE_ALL_TTL,
@@ -35,9 +37,11 @@ from repository import (
     category_totals,
     create_export_token,
     create_pending_action,
+    daily_totals,
     delete_pending_action,
     delete_transaction_with_undo,
     execute_delete_all,
+    get_latest_transaction,
     get_pending_action,
     get_savings_goal,
     get_transaction,
@@ -47,10 +51,13 @@ from repository import (
     list_month_transactions,
     list_recent_transactions,
     mark_webhook_processed,
+    month_to_date_comparison,
     monthly_summary,
     monthly_totals_series,
+    recording_streak,
     replace_pending_action_with_delete_all,
     set_savings_goal,
+    top_expense_comparison,
     update_transaction,
 )
 from taxonomy import categories
@@ -185,6 +192,15 @@ MonthsQuery = Annotated[OwnerQuery, Depends(months_query)]
 MonthSession = Annotated[Session, Depends(read_session_after(month_query))]
 MonthsSession = Annotated[Session, Depends(read_session_after(months_query))]
 
+daily_query = owner_with_query({
+    "month": QueryRule(MONTH.pattern, invalid_message="กรุณาระบุเดือนในรูปแบบ YYYY-MM ให้ถูกต้อง"),
+})
+insights_query = owner_with_query({})
+DailyQuery = Annotated[OwnerQuery, Depends(daily_query)]
+DailySession = Annotated[Session, Depends(read_session_after(daily_query))]
+InsightsQuery = Annotated[OwnerQuery, Depends(insights_query)]
+InsightsSession = Annotated[Session, Depends(read_session_after(insights_query))]
+
 
 def _month_param(query: OwnerQuery) -> tuple[int, int]:
     year, month = query.params["month"].split("-")
@@ -306,6 +322,88 @@ def month_transactions(query: MonthQuery, session: MonthSession):
         "limit": MONTH_LIMIT,
         "truncated": len(items) > MONTH_LIMIT,
         "items": [_transaction_item(item) for item in items[:MONTH_LIMIT]],
+        "as_of": now.isoformat(),
+    }
+
+
+def _daily_item(row: DailyTotal) -> dict:
+    return {
+        "date": row.day.isoformat(),
+        "income_baht": _satang_baht(row.income_satang),
+        "expense_baht": _satang_baht(row.expense_satang),
+        "income_satang": row.income_satang,
+        "expense_satang": row.expense_satang,
+    }
+
+
+@router.get("/api/me/analytics/daily")
+def analytics_daily(query: DailyQuery, session: DailySession):
+    now = utc_now()
+    today = now.astimezone(BANGKOK).date()
+    current_month = (today.year, today.month)
+    year, month = _month_param(query) if "month" in query.params else current_month
+    daily = daily_totals(query.owner, year, month, session=session)
+    cutoff = today if (year, month) == current_month else daily.current[-1].day
+    comparison = month_to_date_comparison(daily, cutoff)
+    current = comparison.current.expense_satang
+    previous = comparison.previous.expense_satang
+    difference = current - previous
+    return {
+        "currency": "THB",
+        "timezone": "Asia/Bangkok",
+        "month": daily.current[0].day.isoformat()[:7],
+        "previous_month": daily.previous[0].day.isoformat()[:7],
+        "today": today.isoformat(),
+        "days": [_daily_item(row) for row in daily.current],
+        "previous_days": [_daily_item(row) for row in daily.previous],
+        "comparison": {
+            "as_of_day": cutoff.day,
+            "current_expense_baht": _satang_baht(current),
+            "previous_expense_baht": _satang_baht(previous),
+            "difference_baht": _satang_baht(abs(difference)),
+            "direction": "more" if difference > 0 else "less" if difference < 0 else "same",
+        },
+        "as_of": now.isoformat(),
+    }
+
+
+@router.get("/api/me/insights")
+def user_insights(query: InsightsQuery, session: InsightsSession):
+    now = utc_now()
+    today = now.astimezone(BANGKOK).date()
+    owner = query.owner
+    daily = daily_totals(owner, today.year, today.month, session=session)
+    streak = recording_streak(owner, now=now, session=session)
+    goal = get_savings_goal(owner, session=session)
+    tips = ()
+    if any(day.income_satang or day.expense_satang for day in daily.current):
+        tips = insights.advice(
+            today, daily.current, streak,
+            top_category=top_expense_comparison(owner, today, session=session),
+            remaining_satang=goal.target_satang - goal.saved_satang if goal else 0,
+            deadline=goal.deadline if goal else None,
+        )
+    # A recorded transaction may be backdated, so don't use this month's totals
+    # for the checklist. A known recording date already proves one exists.
+    has_transaction = (
+        streak.last_recorded_on is not None or get_latest_transaction(owner, session=session) is not None
+    )
+    items = [
+        {"key": "first_transaction", "done": has_transaction},
+        {"key": "savings_goal", "done": goal is not None},
+        {"key": "three_day_streak", "done": streak.days >= 3},
+    ]
+    done_count = sum(item["done"] for item in items)
+    return {
+        "greeting": insights.greeting(now),
+        "advice": list(tips),
+        "streak": {
+            "days": streak.days,
+            "last_recorded_on": streak.last_recorded_on.isoformat() if streak.last_recorded_on else None,
+        },
+        "checklist": {
+            "items": items, "done_count": done_count, "total": len(items), "complete": done_count == len(items),
+        },
         "as_of": now.isoformat(),
     }
 

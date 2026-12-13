@@ -232,6 +232,7 @@ async def verified_owner(request: Request) -> str:
 class QueryRule:
     pattern: re.Pattern[str]
     required: bool = False
+    invalid_message: str | None = None
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,8 @@ def owner_with_query(rules: dict[str, QueryRule]):
                 if rule.required:
                     raise WebAppError(400, "INVALID_REQUEST")
             elif rule.pattern.fullmatch(value) is None:
+                if rule.invalid_message is not None:
+                    raise WebAppError(422, "INVALID_FIELD", name, rule.invalid_message)
                 raise WebAppError(400, "INVALID_REQUEST")
         return OwnerQuery(subject, params)
 
