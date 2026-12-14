@@ -32,15 +32,19 @@ export interface Summary {
   as_of: string;
 }
 
+export type TransactionType = "income" | "expense" | "transfer";
+
 export interface TransactionItem {
   id: number;
-  transaction_type: "income" | "expense";
+  transaction_type: TransactionType;
   amount_baht: string;
   category: string;
   description: string | null;
   occurred_on: string;
   occurred_time: string | null;
   created_at: string;
+  account_id?: number | null;
+  to_account_id?: number | null;
 }
 
 export interface RecentTransactions {
@@ -52,7 +56,7 @@ export interface MonthTransactions {
   year_ce: number;
   year_be: number;
   month: number;
-  type: "income" | "expense" | null;
+  type: TransactionType | null;
   limit: number;
   truncated: boolean;
   items: TransactionItem[];
@@ -181,12 +185,14 @@ export interface Categories {
 }
 
 export interface EditBody {
-  transaction_type: "income" | "expense";
+  transaction_type: TransactionType;
   amount_baht: string;
   category: string;
   description: string | null;
   occurred_on: string;
   occurred_time: string | null;
+  account_id?: number | null;
+  to_account_id?: number | null;
 }
 
 export interface AddTransactionBody extends EditBody {
@@ -258,11 +264,36 @@ export interface CategoryDeleteResponse {
   moved_to: string;
 }
 
+export type AccountKind = "cash" | "savings" | "debt" | "other";
+
+export interface AccountBody {
+  name: string;
+  kind: AccountKind;
+  icon: string;
+  hue: string;
+  opening_balance_baht: string;
+  archived?: boolean;
+}
+
+export interface AccountItem extends AccountBody {
+  id: number | null;
+  balance_baht: string;
+  is_main: boolean;
+  archived: boolean;
+  sort: number;
+}
+
+export interface Accounts {
+  items: AccountItem[];
+}
+
 export type WriteBody =
   | { consented: boolean }
   | { confirm: true }
   | CategoryCreateBody
   | CategoryUpdateBody
+  | AccountBody
+  | (AccountBody & { request_id: string })
   | EditBody
   | AddTransactionBody
   | SavingsGoalBody

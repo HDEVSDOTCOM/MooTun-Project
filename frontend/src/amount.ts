@@ -22,8 +22,10 @@ function translateThaiDigits(raw: string): string {
   return out;
 }
 
-export function normalizeAmount(raw: string): AmountResult {
-  const trimmed = translateThaiDigits(raw.trim());
+export function normalizeAmount(raw: string, signed = false): AmountResult {
+  const value = translateThaiDigits(raw.trim());
+  const negative = signed && /^[-−]/.test(value);
+  const trimmed = negative ? value.slice(1) : value;
   if (!trimmed) {
     return { ok: false, error: "กรุณากรอกจำนวนเงิน" };
   }
@@ -41,8 +43,8 @@ export function normalizeAmount(raw: string): AmountResult {
   if (integerPart.length > MAX_INTEGER_DIGITS) {
     return { ok: false, error: "จำนวนเงินมากเกินไป (ไม่เกิน 999,999,999.99 บาท)" };
   }
-  if (!NON_ZERO_DIGIT.test(normalized)) {
+  if (!signed && !NON_ZERO_DIGIT.test(normalized)) {
     return { ok: false, error: "จำนวนเงินต้องมากกว่า 0 บาท" };
   }
-  return { ok: true, value: normalized };
+  return { ok: true, value: negative ? `-${normalized}` : normalized };
 }

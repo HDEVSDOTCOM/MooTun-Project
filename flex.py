@@ -322,7 +322,8 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, styles: 
     """Ref order: header, pill "- category", date and time, item row, rule, category total."""
 
     income = str(tx.get("type")) == "income"
-    kind = "รายรับ" if income else "รายจ่าย"
+    transfer = tx.get("type") == "transfer"
+    kind = "โอน" if transfer else "รายรับ" if income else "รายจ่าย"
     accent = INCOME if income else BRAND
     category = _clean(tx.get("category"), "ไม่ระบุหมวด")
     note = _clean(tx.get("note"), "")
@@ -376,10 +377,15 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, styles: 
                 *buttons,
             ],
         },
+        *([{"type": "text", "text": f"บัญชี · {tx['account_route']}", "size": "xs", "color": INK,
+            "wrap": True}] if tx.get("account_route") else []),
         *_replaced_line(replaced or []),
-        {"type": "separator", "margin": "lg", "color": INK},
-        _category_block(category, total, category_color or accent),
     ]
+    if not transfer:
+        body.extend([
+            {"type": "separator", "margin": "lg", "color": INK},
+            _category_block(category, total, category_color or accent),
+        ])
     return {
         "type": "bubble",
         "size": "mega",

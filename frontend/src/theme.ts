@@ -6,6 +6,7 @@ export type ResolvedTheme = Exclude<ThemePreference, "system">;
 export const transactionColors = {
   expense: { text: "text-expense-ink", fill: "bg-expense", soft: "bg-expense-soft" },
   income: { text: "text-income-ink", fill: "bg-income", soft: "bg-income-soft" },
+  transfer: { text: "text-ink", fill: "bg-ink", soft: "bg-track" },
 };
 
 const STORAGE_KEY = "mootun:theme";

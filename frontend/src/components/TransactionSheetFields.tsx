@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { MAIN_ACCOUNT_NAME, type useAccounts } from "../accounts";
 import type { TransactionItem } from "../api";
 import { findCategoryLook, type CategoryLookup } from "../category_lookup";
 import { CategoryIcon } from "./CategoryIcon";
 import { calendarDate } from "../money";
 import { transactionColors } from "../theme";
-import { inputBase, Segmented, transactionOptions } from "./ui";
+import { inputBase, Segmented, transactionEntryOptions } from "./ui";
 
 export type Kind = TransactionItem["transaction_type"];
 
@@ -145,6 +146,13 @@ interface FieldsProps {
   date: string;
   time: string;
   fieldError: FieldError | null;
+  accounts: ReturnType<typeof useAccounts>;
+  source: number | null;
+  destination: number | null | undefined;
+  originalSource?: number | null;
+  originalDestination?: number | null;
+  onSourceChange: (next: number | null) => void;
+  onDestinationChange: (next: number | null | undefined) => void;
   // Add starts on the amount so the keyboard can open at once; edit keeps focus on the title.
   autoFocusAmount?: boolean;
   onKindChange: (next: Kind) => void;
@@ -165,6 +173,13 @@ export function TransactionFormFields({
   date,
   time,
   fieldError,
+  accounts,
+  source,
+  destination,
+  originalSource,
+  originalDestination,
+  onSourceChange,
+  onDestinationChange,
   autoFocusAmount = false,
   onKindChange,
   onAmountChange,
@@ -183,7 +198,7 @@ export function TransactionFormFields({
 
   return (
     <>
-      <Segmented label="ประเภท" value={kind} onChange={onKindChange} options={transactionOptions} />
+      <Segmented label="ประเภท" value={kind} onChange={onKindChange} options={transactionEntryOptions} />
       <FieldHint message={messageFor("transaction_type")} />
 
       <div>
@@ -209,7 +224,7 @@ export function TransactionFormFields({
         <FieldHint message={messageFor("amount_baht")} />
       </div>
 
-      <div>
+      {kind !== "transfer" && <div>
         <label htmlFor={ids.category} className="text-sm text-muted">หมวด</label>
         {/* The list holds the defaults first, then the user's own categories; the chosen
             one shows its icon and colour beside the picker. */}
@@ -228,7 +243,19 @@ export function TransactionFormFields({
           </select>
         </div>
         <FieldHint message={messageFor("category")} />
+      </div>}
+
+      <div className={kind === "transfer" ? "grid grid-cols-2 gap-2" : ""}>
+        <AccountSelect label={kind === "transfer" ? "บัญชีต้นทาง" : "บัญชี"} value={source}
+          accounts={accounts} original={originalSource} message={messageFor("account_id")}
+          onChange={(next) => onSourceChange(next ?? null)} />
+        {kind === "transfer" && <AccountSelect label="บัญชีปลายทาง" value={destination}
+          accounts={accounts} original={originalDestination} optionalChoice
+          message={messageFor("to_account_id")} onChange={onDestinationChange} />}
       </div>
+      {accounts.error && <button type="button" onClick={accounts.retry} className="min-h-11 text-sm text-brand">
+        โหลดบัญชีอีกครั้ง
+      </button>}
 
       <div>
         <label htmlFor={ids.description} className="text-sm text-muted">รายละเอียด</label>
@@ -239,7 +266,7 @@ export function TransactionFormFields({
           placeholder="ไม่ใส่ก็ได้"
           onChange={(event) => onDescriptionChange(event.target.value)}
           aria-invalid={fieldError?.field === "description"}
-          className={`mt-1 ${input}${invalid("description")}`}
+          className={`mt-1 placeholder:text-muted ${input}${invalid("description")}`}
         />
         <FieldHint message={messageFor("description")} />
       </div>
@@ -304,6 +331,39 @@ export function TransactionFormFields({
         <FieldHint id={ids.timeHint} message={messageFor("occurred_time")} />
       </div>
     </>
+  );
+}
+
+function AccountSelect({ label, value, accounts, original, message, onChange, optionalChoice }: {
+  label: string;
+  value: number | null | undefined;
+  accounts: ReturnType<typeof useAccounts>;
+  original?: number | null;
+  message: string | null;
+  onChange: (next: number | null | undefined) => void;
+  optionalChoice?: boolean;
+}) {
+  const id = useId();
+  const items = accounts.data?.items ?? [];
+  const main = items.find((row) => row.is_main);
+  const options = items.filter((row) => !row.is_main && (!row.archived || row.id === original));
+  const selected = value === undefined ? "" : value === null || value === main?.id ? "main" : String(value);
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="text-sm text-muted">{label}</label>
+      <select id={id} aria-invalid={Boolean(message)} className={`mt-1 min-w-0 ${inputBase}`}
+        disabled={accounts.loading} value={selected}
+        onChange={(event) => onChange(event.target.value === "main" ? null : event.target.value ? Number(event.target.value) : undefined)}>
+        {optionalChoice && <option value="">เลือกบัญชี</option>}
+        <option value="main">{MAIN_ACCOUNT_NAME}</option>
+        {selected && selected !== "main" && !options.some((row) => String(row.id) === selected)
+          && <option value={selected}>บัญชีเดิม</option>}
+        {options.map((row) => <option key={row.id} value={String(row.id)}>
+          {row.name}{row.archived ? " (เก็บถาวร)" : ""}
+        </option>)}
+      </select>
+      <FieldHint message={message} />
+    </div>
   );
 }
 

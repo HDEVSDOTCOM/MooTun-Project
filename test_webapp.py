@@ -475,7 +475,7 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
     state["sql"].clear()
     for _ in range(3):
         for token in (TOKEN_A, TOKEN_B, TOKEN_EMPTY, TOKEN_D):
-            for path in (*PATHS, *QUERY_PATHS):
+            for path in (*PATHS, *QUERY_PATHS, "/api/me/accounts"):
                 assert client.get(path, headers=headers(token)).status_code == 200
         for path in ("/app/", "/app/config.json", "/app/assets/app.js", "/app/assets/styles.css"):
             assert client.get(path).status_code == 200
@@ -484,9 +484,9 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
         assert client.get(PATHS[0], headers=headers(raw_token("U" + "e" * 32))).status_code == 503
         state["response"] = None
     assert state["sql"]
-    assert all(statement.lstrip().upper().startswith("SELECT") for statement in state["sql"])
+    assert all(statement.lstrip().upper().startswith(("SELECT", "WITH OWNER_ACCOUNTS")) for statement in state["sql"])
     assert snapshot(engine) == before
-    assert set(before) == {"transactions", "savings_goals", "pending_transactions", "pending_actions",
+    assert set(before) == {"accounts", "transactions", "savings_goals", "pending_transactions", "pending_actions",
                            "export_tokens", "user_feedback", "problem_reports", "pilot_events",
                            "processed_webhook_events", "user_keywords", "user_categories",
                            "ai_consent", "ai_consent_prompt", "ai_usage", "ai_usage_monthly"}

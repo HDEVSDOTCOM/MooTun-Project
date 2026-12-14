@@ -712,6 +712,8 @@ def test_init_db_creates_pending_action_table(tmp_path):
         "created_at",
         "expires_at",
         "snapshot_transaction_id",
+        "snapshot_account_id",
+        "snapshot_to_account_id",
         "snapshot_transaction_type",
         "snapshot_amount_satang",
         "snapshot_category",

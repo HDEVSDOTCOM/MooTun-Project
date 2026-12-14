@@ -191,7 +191,7 @@ def test_new_reads_are_get_only(web, method, path):
 
 def test_repository_rejects_invalid_arguments():
     with pytest.raises(ValueError):
-        repository.list_month_transactions(A, 2026, 10, "transfer")
+        repository.list_month_transactions(A, 2026, 10, "move")
     with pytest.raises(ValueError):
         repository.list_month_transactions(A, 2026, 10, limit=501)
     with pytest.raises(ValueError):

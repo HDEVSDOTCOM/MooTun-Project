@@ -41,6 +41,9 @@ vi.mock("../session", () => ({
   useMe: (path: string | null, version = 0) => {
     state.paths.push(path);
     if (path?.startsWith("/api/me/transactions?")) state.listVersion = version;
+    if (path === "/api/me/accounts") {
+      return { data: { items: [] }, error: null, loading: false, retry: () => {} };
+    }
     if (path === "/api/me/categories" && state.categories) {
       return { data: state.categories, error: null, loading: false, retry: () => {} };
     }

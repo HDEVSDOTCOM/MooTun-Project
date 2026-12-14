@@ -29,7 +29,8 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 import ai_parser
-from dashboard import DashboardCategory, GoalProgress, dashboard_carousel
+from account_rules import MAIN_ACCOUNT_NAME
+from dashboard import DashboardCategory, GoalProgress, account_card, dashboard_carousel
 from database import init_db, session_scope
 from flex import (
     MonthTotal,
@@ -110,6 +111,7 @@ from messages import (
     format_unknown_message,
 )
 from parser import (
+    AccountCommandError,
     BatchCommand,
     BatchError,
     CommandKind,
@@ -149,6 +151,7 @@ from postback import (
 )
 from replies import Reply, as_reply
 from repository import (
+    ACCOUNT_OMITTED,
     AI_PROPOSAL_ACTION,
     AiProposalOutcome,
     cancel_ai_proposal,
@@ -165,6 +168,7 @@ from repository import (
     PendingActionState,
     PendingTransactionConflictError,
     RestoreOutcome,
+    account_balances,
     add_savings_progress,
     add_problem_report,
     add_transaction,
@@ -181,6 +185,7 @@ from repository import (
     delete_transaction_with_undo,
     execute_delete_all,
     fetch_export_transactions,
+    get_account,
     get_latest_transaction,
     get_pending_action,
     get_savings_goal,
@@ -189,6 +194,7 @@ from repository import (
     get_user_data_summary,
     get_webhook_event,
     list_recent_transactions,
+    list_account_names,
     list_user_categories,
     load_category_styles,
     load_directional_lexicons,
@@ -301,7 +307,15 @@ app = FastAPI(title="MooToon LINE Bot", lifespan=lifespan)
 register_webapp(app)
 
 
-def _transaction_data(item: Any) -> dict[str, Any]:
+def _account_route(owner: str, account_id: int | None, to_account_id: int | None, session: Session) -> str:
+    source = get_account(owner, account_id, session=session) if account_id is not None else None
+    destination = get_account(owner, to_account_id, session=session) if to_account_id is not None else None
+    if destination is not None:
+        return f"{source.name if source is not None else MAIN_ACCOUNT_NAME} → {destination.name}"
+    return source.name if source is not None else ""
+
+
+def _transaction_data(item: Any, session: Session) -> dict[str, Any]:
     return {
         "type": item.transaction_type,
         "amount": item.amount,
@@ -309,6 +323,7 @@ def _transaction_data(item: Any) -> dict[str, Any]:
         "date": item.occurred_on,
         "occurred_time": item.occurred_time,
         "note": item.description,
+        "account_route": _account_route(item.line_user_id, item.account_id, item.to_account_id, session),
     }
 
 
@@ -341,10 +356,10 @@ def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[
     """Card fields plus this category's total for the Bangkok month of ``occurred_on``."""
 
     day = item.occurred_on
-    category_satang, type_total = category_month_total(
+    category_satang, type_total = (0, 0) if item.transaction_type == "transfer" else category_month_total(
         line_user_id, item.transaction_type, item.category, day.year, day.month, session=session
     )
-    fields = {**_transaction_data(item), "id": item.id}
+    fields = {**_transaction_data(item, session), "id": item.id}
     return fields, MonthTotal(category_satang, type_total)
 
 
@@ -363,12 +378,16 @@ def _edited_reply(line_user_id: str, item: Any, session: Session) -> Reply:
     """The "แก้แล้ว" card, with the values a recent edit replaced struck through."""
 
     before = recent_edit_before(item, now=_utc_now())
-    text = format_edit_confirmation(_transaction_data(item), before=before)
+    if before is not None:
+        before["account_route"] = _account_route(
+            line_user_id, before.get("account_id"), before.get("to_account_id"), session,
+        )
+    text = format_edit_confirmation(_transaction_data(item, session), before=before)
     return _transaction_reply("edit", text, line_user_id, item, session, before=before)
 
 
 def _deleted_reply(line_user_id: str, item: Any, action_id: str | None, session: Session) -> Reply:
-    text = format_delete_success(_transaction_data(item))
+    text = format_delete_success(_transaction_data(item, session))
     if action_id is None:
         return Reply(text)
     tx, total = _card_context(line_user_id, item, session)
@@ -434,6 +453,7 @@ def _dashboard_reply(line_user_id: str, event_time: datetime, session: Session) 
         goal=GoalProgress(goal.title, goal.saved_satang, goal.target_satang, goal.deadline) if goal else None,
         daily=daily.current, today=today, liff_id=_liff_id(), icons=_chat_icons(),
         styles=load_category_styles(line_user_id, session=session),
+        accounts=account_balances(line_user_id, session=session),
     )
     return Reply(format_monthly_summary({**summary, "month": month}), flex=card)
 
@@ -462,6 +482,9 @@ def _delete_receipt_reply(
         assert action.snapshot_amount_satang is not None
         snapshot = SimpleNamespace(
             id=action.snapshot_transaction_id,
+            line_user_id=line_user_id,
+            account_id=action.snapshot_account_id,
+            to_account_id=action.snapshot_to_account_id,
             transaction_type=action.snapshot_transaction_type,
             amount=Decimal(action.snapshot_amount_satang) / Decimal(100),
             category=action.snapshot_category,
@@ -511,6 +534,7 @@ class AiRequest:
     event_time: datetime
     fallback: str
     category_map: dict[str, tuple[str, ...]]
+    account_names: tuple[str, ...]
 
 
 def _ai_category_map(owner: str, session: Session) -> dict[str, tuple[str, ...]]:
@@ -567,7 +591,20 @@ def _unresolved_reply(
     )
     if not reservation.allowed:
         return f"{fallback}\n\n{AI_LIMIT_NOTICE}" if reservation.notify_limit else fallback
-    return AiRequest(line_user_id, text, event_time, fallback, _ai_category_map(line_user_id, session))
+    return AiRequest(line_user_id, text, event_time, fallback, _ai_category_map(line_user_id, session),
+                     tuple(list_account_names(line_user_id, session=session).values()))
+
+
+def _account_prompt(command: AccountCommandError) -> Reply:
+    choices = []
+    for name, text in command.choices:
+        if len(text.encode("utf-16-le")) // 2 > 300:
+            continue
+        label = name.encode("utf-16-le")[:40].decode("utf-16-le", errors="ignore")
+        choices.append({"type": "action", "action": {"type": "message", "label": label, "text": text}})
+        if len(choices) == 13:
+            break
+    return Reply(command.reason, quick_reply=tuple(choices))
 
 
 def handle_text_message(
@@ -596,6 +633,8 @@ def handle_text_message(
 
     if normalized_text in MONTHLY_SUMMARY_PHRASES:
         return _dashboard_reply(line_user_id, event_time, session)
+    if normalized_text == "ยอดบัญชี":
+        return Reply("ยอดบัญชี", flex=account_card(account_balances(line_user_id, session=session), _liff_id()))
 
     # Export must not touch draft/action reads that can perform expiry cleanup.
     if normalized_text == "ส่งออกข้อมูล":
@@ -773,7 +812,7 @@ def handle_text_message(
             assert outcome.transaction is not None
             return _transaction_reply(
                 "restore",
-                format_undo_restored(_transaction_data(outcome.transaction)),
+                format_undo_restored(_transaction_data(outcome.transaction, session)),
                 line_user_id,
                 outcome.transaction,
                 session,
@@ -804,9 +843,13 @@ def handle_text_message(
         return "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
 
     lexicon = _ChatLexicon(line_user_id, session)
-    batch = parse_batch(text, now=event_time, lexicon=lexicon)
+    accounts = list_account_names(line_user_id, session=session)
+    batch = parse_batch(text, now=event_time, lexicon=lexicon, accounts=accounts)
     if isinstance(batch, BatchError):
-        return format_batch_error(batch.line_number, batch.line_text, batch.reason)
+        message = format_batch_error(batch.line_number, batch.line_text, batch.reason)
+        if batch.account_choices:
+            return _account_prompt(AccountCommandError(CommandKind.AMBIGUOUS, message, batch.account_choices))
+        return message
     if isinstance(batch, BatchCommand):
         if pending_delete_confirmation is not None and not invalidate_pending_action(
             line_user_id,
@@ -833,15 +876,19 @@ def handle_text_message(
                 description=entry.description,
                 occurred_on=entry.transaction_date,
                 occurred_time=entry.occurred_time,
+                account_id=entry.account_id,
+                to_account_id=entry.to_account_id if entry.kind == CommandKind.TRANSFER else ACCOUNT_OMITTED,
                 session=session,
             )
             for entry in batch.items
         ]
         for _ in saved_items:
             record_pilot_event(session, line_user_id, "save", at=event_time)
-        return format_batch_confirmation([_transaction_data(item) for item in saved_items])
+        return format_batch_confirmation([_transaction_data(item, session) for item in saved_items])
 
-    command = parse_command(text, now=event_time, lexicon=lexicon)
+    command = parse_command(text, now=event_time, lexicon=lexicon, accounts=accounts)
+    if isinstance(command, AccountCommandError):
+        return _account_prompt(command)
 
     # Recognized feedback, including errors, never enters draft follow-up logic.
     if isinstance(command, InvalidFeedbackCommand):
@@ -918,6 +965,8 @@ def handle_text_message(
                 command.transaction_date if command.explicit_occurred_on else None
             ),
             occurred_time=command.occurred_time,
+            account_id=command.account_id if command.account_explicit else ACCOUNT_OMITTED,
+            to_account_id=command.to_account_id if command.transaction_type == "transfer" else ACCOUNT_OMITTED,
             session=session,
             now=_utc_now(),
         )
@@ -1043,6 +1092,8 @@ def handle_text_message(
             description=command.description,
             occurred_on=command.transaction_date,
             occurred_time=command.occurred_time,
+            account_id=command.account_id,
+            to_account_id=command.to_account_id if command.kind == CommandKind.TRANSFER else ACCOUNT_OMITTED,
             session=session,
         )
         record_pilot_event(
@@ -1052,7 +1103,7 @@ def handle_text_message(
             at=event_time,
         )
         return _transaction_reply(
-            "record", format_transaction_confirmation(_transaction_data(item)), line_user_id, item, session
+            "record", format_transaction_confirmation(_transaction_data(item, session)), line_user_id, item, session
         )
 
     if isinstance(command, SavingsGoalCommand):
@@ -1107,7 +1158,7 @@ def handle_text_message(
 
     if command.kind == CommandKind.RECENT:
         items = list_recent_transactions(line_user_id, limit=5, session=session)
-        return format_recent_transactions([_transaction_data(item) for item in items])
+        return format_recent_transactions([_transaction_data(item, session) for item in items])
 
     if command.kind == CommandKind.DELETE_ALL:
         summary = get_user_data_summary(line_user_id, now=processing_time, session=session)
@@ -1152,7 +1203,7 @@ def handle_text_message(
             ):
                 return PENDING_ACTION_RETRY_REPLY
             record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
-            return Reply(format_delete_confirmation_prompt(_transaction_data(item)), quick_reply=confirm_quick_reply())
+            return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
         if pending_delete_confirmation is not None and not invalidate_pending_action(
             line_user_id,
             pending_delete_confirmation.version,
@@ -1172,7 +1223,7 @@ def handle_text_message(
         ):
             return PENDING_ACTION_RETRY_REPLY
         record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
-        return Reply(format_delete_confirmation_prompt(_transaction_data(item)), quick_reply=confirm_quick_reply())
+        return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
 
     if command.kind == CommandKind.SAVINGS_STATUS:
         goal = get_savings_goal(line_user_id, session=session)
@@ -1336,7 +1387,7 @@ def handle_postback(
         assert outcome.transaction is not None
         return _transaction_reply(
             "restore",
-            format_undo_restored(_transaction_data(outcome.transaction)),
+            format_undo_restored(_transaction_data(outcome.transaction, session)),
             line_user_id,
             outcome.transaction,
             session,
@@ -1363,7 +1414,7 @@ def handle_postback(
         record_pilot_event(session, line_user_id, "save", at=event_time)
         return _transaction_reply(
             "record",
-            format_transaction_confirmation(_transaction_data(saved.transaction)),
+            format_transaction_confirmation(_transaction_data(saved.transaction, session)),
             line_user_id,
             saved.transaction,
             session,
@@ -1483,6 +1534,7 @@ def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
     try:
         proposal = ai_parser.propose(
             request.text, request.event_time, client=AI_CLIENT, category_map=request.category_map,
+            account_names=request.account_names,
         )
     except Exception as exc:  # noqa: BLE001 - any failure = the existing unresolved reply
         logger.warning("ai_parser failed: %s", type(exc).__name__)

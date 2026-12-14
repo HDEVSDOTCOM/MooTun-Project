@@ -28,7 +28,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, with_expression
 
-from account_rules import ACCOUNT_KINDS, MAIN_ACCOUNT_NAME, TRANSFER_CATEGORY, account_name_key
+from account_rules import (
+    ACCOUNT_KINDS, ACCOUNT_OMITTED, MAIN_ACCOUNT_NAME, TRANSFER_CATEGORY, AccountSelection, account_name_key,
+)
 
 from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS, CategoryStyles
 from database import init_db, session_scope
@@ -566,7 +568,7 @@ def list_account_names(line_user_id: str, *, session: Session) -> dict[int | Non
     rows = session.execute(select(Account.id, Account.name).where(
         Account.line_user_id == line_user_id, ~Account.archived, ~Account.is_main,
     ).order_by(Account.sort, Account.id))
-    return {None: MAIN_ACCOUNT_NAME, **dict(rows)}
+    return {None: MAIN_ACCOUNT_NAME, **{identifier: name for identifier, name in rows}}
 
 
 def account_balances(line_user_id: str, *, session: Session | None = None) -> list[AccountBalance]:
@@ -611,13 +613,15 @@ def save_account(
     user_id = _validate_user_id(line_user_id)
     _lock_category_writes(session, user_id)
     main = _ensure_main_account(session, user_id)
-    row = main if editing_main else get_account(user_id, account_id, session=session) if account_id is not None else None
+    row = main if editing_main else None
+    if account_id is not None:
+        row = get_account(user_id, account_id, session=session)
     if account_id is not None and row is None:
         raise AccountValidationError("account_id", "ไม่พบบัญชี", missing=True)
     if not isinstance(name, str) or not _valid_category_text(name):
         raise AccountValidationError("name", "กรุณากรอกชื่อบัญชีไม่เกิน 40 ตัวอักษร")
     name = unicodedata.normalize("NFC", name).strip()
-    if not 1 <= len(name) <= 40:
+    if not 1 <= len(name) <= 40 or any(unicodedata.category(char) == "Cc" for char in name):
         raise AccountValidationError("name", "กรุณากรอกชื่อบัญชีไม่เกิน 40 ตัวอักษร")
     if kind not in ACCOUNT_KINDS:
         raise AccountValidationError("kind", "กรุณาเลือกประเภทบัญชี")
@@ -674,14 +678,6 @@ def remove_account(line_user_id: str, account_id: int, *, now: datetime, session
     return in_use
 
 
-class AccountOmitted(Enum):
-    VALUE = "omitted"
-
-
-ACCOUNT_OMITTED = AccountOmitted.VALUE
-AccountSelection = int | None | AccountOmitted
-
-
 def _transaction_accounts(
     db: Session, owner: str, kind: str, account_id: AccountSelection,
     to_account_id: AccountSelection, *, current: Transaction | None = None,
@@ -692,7 +688,7 @@ def _transaction_accounts(
     previous_destination = current.to_account_id if current is not None else None
 
     def resolve(value: int | None, previous: int | None, field: str) -> Account:
-        if value is None or value == main.id:
+        if value is None or (type(value) is int and value == main.id):
             return main
         row = get_account(owner, value, session=db) if type(value) is int and 0 < value <= 2**31 - 1 else None
         if row is None:
@@ -2753,11 +2749,7 @@ def get_user_data_summary(
         has_categories = db.scalar(
             select(UserCategory.id).where(UserCategory.line_user_id == user_id).limit(1)
         ) is not None
-        has_accounts = db.scalar(select(Account.id).where(
-            Account.line_user_id == user_id,
-            or_(~Account.is_main, Account.opening_balance_satang != 0,
-                Account.icon != "other", Account.hue != "violet"),
-        ).limit(1)) is not None
+        has_accounts = db.scalar(select(Account.id).where(Account.line_user_id == user_id).limit(1)) is not None
         has_ai_data = (
             db.get(AiConsent, user_id) is not None
             or db.get(AiUsage, user_id) is not None

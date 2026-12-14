@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { normalizeAmount } from "../amount";
+import { transferAccountError, useAccountChoices } from "../accounts";
 import { ApiError, sendMe, type Categories, type EditBody, type TransactionItem } from "../api";
 import { useCategories } from "../categories";
 import { buildCategoryLookup } from "../category_lookup";
@@ -41,6 +42,7 @@ const DELETE_UNDO_NOTE = "เอาคืนได้โดยพิมพ์ �
 // The row's own category stays selectable for its own type, so legacy rows save unchanged.
 // A row saved without a category gets a real one instead, since an empty one cannot be saved.
 export function categoryOptions(categories: Categories, kind: Kind, original: TransactionItem): string[] {
+  if (kind === "transfer") return [];
   const options = categories[kind];
   return kind === original.transaction_type && original.category.trim() && !options.includes(original.category)
     ? [original.category, ...options]
@@ -48,6 +50,7 @@ export function categoryOptions(categories: Categories, kind: Kind, original: Tr
 }
 
 function startingCategory(categories: Categories, kind: Kind, original: TransactionItem): string {
+  if (kind === "transfer") return "โอน";
   return kind === original.transaction_type && original.category.trim()
     ? original.category
     : categories[kind][categories[kind].length - 1];
@@ -60,6 +63,8 @@ interface Draft {
   description: string;
   date: string;
   time: string;
+  source: number | null;
+  destination: number | null | undefined;
 }
 
 // Hiding the app drops every rendered value (session.tsx), which unmounts this sheet.
@@ -169,6 +174,7 @@ interface FormProps {
 
 function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
+  const accounts = useAccountChoices();
   const [saved] = useState(() => (open?.id === item.id ? open.draft : null));
   const [kind, setKind] = useState<Kind>(saved?.kind ?? item.transaction_type);
   const [amount, setAmount] = useState(saved?.amount ?? item.amount_baht);
@@ -178,10 +184,12 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   const [description, setDescription] = useState(saved?.description ?? item.description ?? "");
   const [date, setDate] = useState(saved?.date ?? item.occurred_on);
   const [time, setTime] = useState(saved?.time ?? item.occurred_time ?? "");
+  const [source, setSource] = useState(saved ? saved.source : item.account_id ?? null);
+  const [destination, setDestination] = useState(saved ? saved.destination : item.to_account_id ?? undefined);
 
   useEffect(() => {
-    if (open?.id === item.id) open.draft = { kind, amount, category, description, date, time };
-  }, [item.id, kind, amount, category, description, date, time]);
+    if (open?.id === item.id) open.draft = { kind, amount, category, description, date, time, source, destination };
+  }, [item.id, kind, amount, category, description, date, time, source, destination]);
 
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -226,6 +234,8 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
           description: description.trim() || null,
           occurred_on: date,
           occurred_time: time || null,
+          ...(source !== (item.account_id ?? null) ? { account_id: source } : {}),
+          ...(kind === "transfer" ? { to_account_id: destination } : {}),
         }
       : undefined;
     try {
@@ -240,7 +250,10 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
       setSending(false);
       setArmed(false);
       if (error instanceof ApiError && error.status === 401) requireAuth();
-      else if (error instanceof ApiError && error.code === "NOT_FOUND") onGone();
+      else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
+        accounts.retry();
+        setFieldError({ field: error.field, message: error.detail ?? "ไม่พบบัญชี" });
+      } else if (error instanceof ApiError && error.code === "NOT_FOUND") onGone();
       else if (error instanceof ApiError && error.code === "INVALID_FIELD" && error.field && error.field !== "body") {
         setFieldError({ field: error.field, message: error.detail ?? FALLBACK_FIELD_HINT });
       } else if (error instanceof ApiError && error.code === "CONFLICT") {
@@ -262,6 +275,11 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
     const timeError = validateTime(time, event.currentTarget);
     if (timeError) {
       setFieldError(timeError);
+      return;
+    }
+    const accountError = kind === "transfer" ? transferAccountError(source, destination, accounts.data) : null;
+    if (accountError) {
+      setFieldError({ field: "to_account_id", message: accountError });
       return;
     }
     void run("PATCH", "บันทึกแล้ว", normalized.value);
@@ -295,6 +313,13 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
         date={date}
         time={time}
         fieldError={fieldError}
+        accounts={accounts}
+        source={source}
+        destination={destination}
+        originalSource={item.account_id}
+        originalDestination={item.to_account_id}
+        onSourceChange={(next) => { setSource(next); setFieldError(null); }}
+        onDestinationChange={(next) => { setDestination(next); setFieldError(null); }}
         onKindChange={switchKind}
         onAmountChange={(next) => {
           setAmount(next);

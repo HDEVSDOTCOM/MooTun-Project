@@ -22,9 +22,9 @@ const list = "/api/me/transactions?month=2026-12";
 const newEntry = { id: 101, transaction_type: "expense", amount_baht: "80.00", category: "อาหาร",
   description: "รายการที่เพิ่งบันทึก", occurred_on: "2026-12-13", occurred_time: null, created_at: "2026-12-13T14:32:00+07:00" };
 const tabs = [
-  { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/transactions/recent", "/api/me/insights"] },
+  { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/transactions/recent", "/api/me/insights", "/api/me/accounts"] },
   { tab: "analysis", label: "วิเคราะห์", reads: ["/api/me/analytics/daily?month=2026-12", "/api/me/analytics/monthly?months=6", category] },
-  { tab: "transactions", label: "รายการ", reads: [list, category, `${month}&type=income`] },
+  { tab: "transactions", label: "รายการ", reads: [list, category, `${month}&type=income`, "/api/me/accounts"] },
   { tab: "savings", label: "การออม", reads: ["/api/me/savings"] },
   { tab: "settings", label: "ตั้งค่า", reads: [] },
 ];
@@ -68,6 +68,7 @@ it.each(tabs)("opens the single nav + on /$tab and refreshes only the visible ta
   const sheet = screen.getByRole("dialog", { name: "เพิ่มรายการ" });
   expect(screen.getAllByRole("dialog")).toEqual([sheet]);
   const amount = await within(sheet).findByLabelText("จำนวนเงิน");
+  await waitFor(() => expect((within(sheet).getByLabelText("บัญชี") as HTMLSelectElement).disabled).toBe(false));
   const beforeSave = requests.mock.calls.length;
   fireEvent.change(amount, { target: { value: "80" } });
   fireEvent.click(within(sheet).getByRole("button", { name: "บันทึก" }));

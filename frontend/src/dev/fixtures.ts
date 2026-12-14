@@ -1,6 +1,6 @@
 import {
   ApiError,
-  type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
+  type AccountItem, type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
   type MonthlySeries, type Savings, type Summary, type TransactionItem,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
@@ -11,7 +11,7 @@ const today = "2026-12-13";
 const currentMonth = today.slice(0, 7);
 // Same shape as GET /api/me/categories: the 14 defaults (category_style.DEFAULT_STYLE), then
 // two of the preview user's own categories so pickers and icons show both kinds.
-const defaultStyles: [TransactionItem["transaction_type"], string, string, string][] = [
+const defaultStyles: [CategoryItem["transaction_type"], string, string, string][] = [
   ["expense", "อาหาร", "food", "orange"], ["expense", "เดินทาง", "transport", "blue"],
   ["expense", "ที่พัก", "housing", "teal"], ["expense", "บิลและบริการ", "bills", "slate"],
   ["expense", "การศึกษา", "education", "indigo"], ["expense", "สุขภาพ", "health", "cyan"],
@@ -81,6 +81,28 @@ function monthEntries(month: string, entries: Entry[], startId: number): Transac
 }
 
 const fullTransactions = [...monthEntries(currentMonth, december, 1), ...monthEntries("2026-11", november, 101)];
+const previewTransfer: TransactionItem = {
+  id: 301, transaction_type: "transfer", amount_baht: "500.00", category: "โอน",
+  description: null, occurred_on: today, occurred_time: "13:15", created_at: as_of,
+  account_id: null, to_account_id: 2,
+};
+
+function accountsFor(transactions: TransactionItem[], scenario: PreviewScenario) {
+  const full = scenario === "full";
+  const main: AccountItem = {
+    id: full ? 1 : null, name: "บัญชีหลัก", kind: "cash", icon: "other", hue: "violet",
+    opening_balance_baht: "0.00",
+    balance_baht: fromSatang(sum(transactions, "income") - sum(transactions, "expense") - sum(transactions, "transfer")),
+    archived: false, is_main: true, sort: 0,
+  };
+  const custom: AccountItem[] = [
+    { id: 2, name: "เงินเก็บ", kind: "savings", icon: "received", hue: "teal",
+      opening_balance_baht: "2750.50", balance_baht: "3250.50", archived: false, is_main: false, sort: 1 },
+    { id: 3, name: "บัตรเครดิต", kind: "debt", icon: "bills", hue: "slate",
+      opening_balance_baht: "-840.00", balance_baht: "-840.00", archived: false, is_main: false, sort: 2 },
+  ];
+  return { items: full ? [main, ...custom] : [main] };
+}
 const goal: Savings["goal"] = {
   title: "เงินเก็บไปเที่ยวเชียงใหม่", target_baht: "12000.00", saved_baht: "4650.50",
   remaining_baht: "7349.50", progress_percent: "38.75", deadline: "2027-05-15",
@@ -104,7 +126,7 @@ function summary(rows: TransactionItem[]): Summary {
   const { income_baht, expense_baht, income_satang, expense_satang } = totals(rows);
   return {
     year_ce: 2026, year_be: 2569, month: 12, as_of, income_baht, expense_baht,
-    balance_baht: fromSatang(income_satang - expense_satang), transaction_count: rows.length,
+    balance_baht: fromSatang(income_satang - expense_satang), transaction_count: rows.filter((row) => row.transaction_type !== "transfer").length,
   };
 }
 
@@ -188,14 +210,15 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
   const params = new URLSearchParams(query);
   const month = params.get("month") ?? currentMonth;
   const kind = params.get("type");
-  const type = kind === "income" || kind === "expense" ? kind : null;
-  const transactions = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : fullTransactions;
+  const type = kind === "income" || kind === "expense" || kind === "transfer" ? kind : null;
+  const transactions = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
   switch (url) {
     case "/api/me/summary": return summary(monthRows(transactions, currentMonth));
     case "/api/me/categories": return categories;
+    case "/api/me/accounts": return accountsFor(transactions, scenario);
     case "/api/me/savings": return { goal: scenario === "full" ? goal : null, as_of } satisfies Savings;
     case "/api/me/analytics/monthly": return monthlyHistory(transactions, Number(params.get("months") ?? 6));
-    case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type ?? "expense");
+    case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense");
     case "/api/me/analytics/daily":
       if ([...params.keys()].some((key) => key !== "month") || params.getAll("month").length > 1) {
         throw new ApiError(400, "INVALID_REQUEST");

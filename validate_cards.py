@@ -1,8 +1,8 @@
-"""Validate the AI and custom-category Flex cards without sending a chat message.
+"""Validate the AI, custom-category, and account Flex cards.
 
 Run with `python validate_cards.py`. Credentials come from the process environment only.
 Status codes are printed in order: consent, typical proposal, maximum-size proposal,
-and a receipt with a custom category icon.
+a receipt with a custom category icon, the account card, and a receipt with an account.
 """
 
 from __future__ import annotations
@@ -15,10 +15,12 @@ from typing import Iterator
 import httpx
 
 from ai_parser import Proposal
+from dashboard import account_card
 from flex import MonthTotal, ai_consent_card, ai_proposal_card, transaction_card
 from media import icon_url
 from messages import AI_CONSENT_LINES, AI_FREE_TIER_NOTICE, AI_CONSENT_TITLE, AI_PROPOSAL_TITLE, format_amount
 from replies import Reply
+from repository import AccountBalance
 from webapp_edit import MAX_DESCRIPTION
 
 VALIDATE_REPLY_URL = "https://api.line.me/v2/bot/message/validate/reply"
@@ -49,6 +51,17 @@ def _card_replies(liff_id: str, media_base: str) -> Iterator[Reply]:
     card = transaction_card("record", tx, MonthTotal(6_550, 6_550), liff_id=liff_id, image_url=None,
                             icons={"category-coffee": coffee}, styles={"expense": {category: ("coffee", "violet")}})
     yield Reply(f"จดสำเร็จ · {category}", flex=card)
+
+    accounts = [
+        AccountBalance(None, "บัญชีหลัก", "cash", "other", "violet", 0, True, False, 0, 50_000),
+        AccountBalance(1, "เงินเก็บ", "savings", "received", "teal", 0, False, False, 1, 20_000),
+        AccountBalance(2, "บัตรเครดิต", "debt", "bills", "slate", 0, False, False, 2, -5_000),
+    ]
+    yield Reply("ยอดบัญชี", flex=account_card(accounts, liff_id))
+    yield Reply("จดสำเร็จ · เงินเก็บ", flex=transaction_card(
+        "record", {**tx, "type": "income", "category": "เงินได้รับ", "account_route": "เงินเก็บ"},
+        MonthTotal(6_550, 6_550), liff_id=liff_id, image_url=None,
+    ))
 
 
 def main(*, transport: httpx.BaseTransport | None = None) -> int:

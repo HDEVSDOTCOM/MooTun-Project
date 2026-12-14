@@ -21,6 +21,7 @@ import { useCsvExport } from "../use_csv_export";
 import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { CategoriesSheet } from "../components/CategoriesSheet";
+import { AccountsSheet } from "../components/AccountsSheet";
 import { transactionColors } from "../theme";
 
 const MAX_FEEDBACK_COMMENT = 1000;
@@ -33,6 +34,9 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
 const COMMANDS: [command: string, meaning: string, kind?: keyof typeof transactionColors][] = [
   ["ข้าว 50", "จดรายจ่าย (ไม่ต้องพิมพ์ “จ่าย” ถ้าชัดเจน)", "expense"],
   ["เงินเดือน 20000", "จดรายรับ", "income"],
+  ["ได้เงิน 200 เข้าเงินเก็บ", "จดรายรับเข้าบัญชีที่ระบุ", "income"],
+  ["โอน 500 จากบัญชีหลักไปเงินเก็บ", "โอนระหว่างบัญชี", "transfer"],
+  ["ยอดบัญชี", "ดูยอดแต่ละบัญชี"],
   ["เมื่อวานจ่าย 40 เดินทาง", "จดย้อนหลัง", "expense"],
   ["กะเพรา 50 ↵ ชาไทย 45", "จดหลายรายการพร้อมกัน (แยกบรรทัดละรายการ)", "expense"],
   ["แก้ 60 / แก้ เมื่อวาน", "แก้เฉพาะยอดเงินหรือวันที่ของรายการล่าสุด"],
@@ -54,6 +58,7 @@ export function Settings() {
         <CardTitle>ธีม</CardTitle>
         <ThemeToggle />
       </Card>
+      <AccountsCard />
       <CategoriesCard />
       <ExportCard />
       <LearnedWordsCard />
@@ -88,6 +93,19 @@ export function Settings() {
       <DeleteAllCard />
       <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
     </div>
+  );
+}
+
+function AccountsCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <CardTitle>บัญชี</CardTitle>
+      <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>
+        จัดการบัญชี
+      </button>
+      {open && <AccountsSheet onClose={() => setOpen(false)} />}
+    </Card>
   );
 }
 
@@ -145,7 +163,7 @@ function AiConsentCard() {
     <Card>
       <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
       <p id={help} className="mb-3 text-sm text-muted">
-        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
+        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
       </p>
       {consent.notice && <p className="mb-3 text-sm font-semibold">{consent.notice}</p>}
       {consent.provider && <p className="mb-3 text-xs text-muted">ผู้ให้บริการ: {consent.provider}</p>}
@@ -166,7 +184,7 @@ function ExportCard() {
     <Card>
       <CardTitle>ส่งออกข้อมูล</CardTitle>
       <p className="mb-3 text-sm text-muted">
-        ดาวน์โหลดรายการรายรับรายจ่ายทั้งหมดเป็นไฟล์ CSV ลิงก์มีอายุ 10 นาที
+        ดาวน์โหลดรายการรายรับ รายจ่าย และโอนทั้งหมดเป็นไฟล์ CSV ลิงก์มีอายุ 10 นาที
       </p>
       {statusMessage && (
         <div role="status" className={`mb-3 ${noticeGood}`}>

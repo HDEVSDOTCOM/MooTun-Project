@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
-from account_rules import TRANSFER_CATEGORY
-from repository import ACCOUNT_OMITTED, AccountSelection
+from account_rules import ACCOUNT_OMITTED, TRANSFER_CATEGORY, AccountSelection
 from taxonomy import categories
 from webapp_auth import WebAppError
 
@@ -323,9 +322,12 @@ def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFiel
     description = _parse_description(body["description"])
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
     occurred_time = parse_occurred_time(body["occurred_time"])
+    destination = _account_id(body, "to_account_id")
+    if kind == "transfer" and destination is ACCOUNT_OMITTED:
+        raise _invalid("to_account_id", "กรุณาเลือกบัญชีปลายทาง")
 
     return AddTransactionFields(request_id, kind, amount, category, description, occurred_on, occurred_time,
-                                _account_id(body, "account_id"), _account_id(body, "to_account_id"))
+                                _account_id(body, "account_id"), destination)
 
 
 def parse_savings_goal_body(raw: bytes) -> SavingsGoalFields:

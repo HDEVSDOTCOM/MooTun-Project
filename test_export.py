@@ -195,7 +195,9 @@ def test_export_clock_normalization_is_utc(db_session, moment):
     assert fetch_export_transactions(token_hash, now=moment + EXPORT_TOKEN_TTL, session=db_session) == []
     db_session.execute(delete(Transaction))
     assert get_user_data_summary(USER, now=moment, session=db_session).has_live_export_token
-    assert not get_user_data_summary(USER, now=moment + EXPORT_TOKEN_TTL, session=db_session).has_any_data
+    expired = get_user_data_summary(USER, now=moment + EXPORT_TOKEN_TTL, session=db_session)
+    assert not expired.has_live_export_token
+    assert expired.transaction_count == 0 and expired.has_accounts
 
 
 def test_download_repository_authorizes_and_reads_in_one_select(db_session):

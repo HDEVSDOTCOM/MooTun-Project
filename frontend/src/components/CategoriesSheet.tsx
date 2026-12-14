@@ -20,7 +20,6 @@ import {
   FALLBACK_FIELD_HINT,
   FieldHint,
   type FieldError,
-  type Kind,
 } from "./TransactionSheetFields";
 import {
   btnDanger,
@@ -35,6 +34,8 @@ import {
   Skeleton,
   transactionOptions,
 } from "./ui";
+
+type Kind = CategoryItem["transaction_type"];
 
 // Mirrors the server limits in repository.py (user_categories).
 export const MAX_USER_CATEGORIES = 30;

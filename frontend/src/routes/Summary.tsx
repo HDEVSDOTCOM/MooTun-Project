@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useDataVersion } from "../add_sheet";
 import { Link } from "react-router-dom";
-import type { CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
+import { transactionAccountRoute, useAccounts } from "../accounts";
+import type { Accounts, CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
+import { AccountLine } from "../components/AccountsSheet";
 import pigRecord from "../assets/pig-record.webp";
 import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
@@ -23,6 +25,7 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 export function Summary() {
   const { summary, summaryError, reload, refreshSummary } = useSession();
   const version = useDataVersion();
+  const accounts = useAccounts();
   const { data: insights, error: insightsError, retry: retryInsights } = useInsights();
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
@@ -51,9 +54,10 @@ export function Summary() {
       )}
       {insightsError && <InlineError message="โหลดข้อมูลจากหมูตุ๋นไม่สำเร็จ" onRetry={retryInsights} />}
       <Shortcuts />
+      <AccountsSection accounts={accounts} />
       <Checklist checklist={insights?.checklist ?? null} />
       {summary && <TopCategories key={`categories-${revision}`} data={summary} />}
-      <Recent key={`recent-${revision}`} onSelect={setEditing} />
+      <Recent key={`recent-${revision}`} accounts={accounts.data} onSelect={setEditing} />
       {editing !== null && (
         <EditSheet
           id={editing}
@@ -61,11 +65,29 @@ export function Summary() {
           onClose={() => setEditing(null)}
           onChanged={() => {
             setRevision((value) => value + 1);
+            accounts.retry();
             refreshSummary?.();
           }}
         />
       )}
     </div>
+  );
+}
+
+function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts> }) {
+  return (
+    <Card>
+      <CardTitle action={<Link to="/settings" className={`${btnGhost} -me-3 text-sm`}>จัดการบัญชี</Link>}>บัญชี</CardTitle>
+      {accounts.error && <InlineError message="โหลดยอดบัญชีไม่สำเร็จ" onRetry={accounts.retry} />}
+      {accounts.loading && <Skeleton className="h-14" />}
+      <ul className="-my-2 divide-y divide-line">
+        {accounts.data?.items?.filter((item) => !item.archived).map((item) => (
+          <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-2.5 py-3">
+            <AccountLine item={item} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -119,7 +141,7 @@ function TopCategories({ data }: { data: SummaryData }) {
   );
 }
 
-function Recent({ onSelect }: { onSelect: (id: number) => void }) {
+function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accounts: Accounts | null }) {
   const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
   return (
     <Card className="rise" style={step(2)}>
@@ -135,7 +157,8 @@ function Recent({ onSelect }: { onSelect: (id: number) => void }) {
       {data && data.items.length > 0 && (
         <ul className="-my-2 divide-y divide-line">
           {data.items.map((item) => (
-            <TransactionRow key={transactionKey(item)} item={item} categoryStyle onSelect={() => onSelect(item.id)} />
+            <TransactionRow key={transactionKey(item)} item={item} categoryStyle
+              accountRoute={transactionAccountRoute(item, accounts)} onSelect={() => onSelect(item.id)} />
           ))}
         </ul>
       )}

@@ -12,7 +12,7 @@ from category_style import CHAT_HUE_COLORS, CategoryStyles, resolve_category_sty
 from flex import MonthTotal
 from insights import savings_pace
 from messages import _clean, format_amount
-from repository import DailyTotal, MonthComparison, RecordingStreak
+from repository import AccountBalance, DailyTotal, MonthComparison, RecordingStreak
 
 CARD = "#FFFFFF"
 INK = "#2B2226"
@@ -200,11 +200,30 @@ def _calendar_card(daily: Sequence[DailyTotal], today: date, liff_id: str | None
                    label="ดูรายการรายวัน", fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด")
 
 
+def account_card(accounts: Sequence[AccountBalance], liff_id: str | None) -> dict:
+    active = [account for account in accounts if not account.archived]
+    rows = [
+        _money_row(
+            f"{_clean(account.name, 'บัญชี')}{' · หนี้' if account.kind == 'debt' else ''}",
+            _amount(account.balance_satang),
+            EXPENSE_INK if account.kind == "debt" else INK,
+        )
+        for account in active[:10]
+    ]
+    if len(active) > 10:
+        rows.append(_text(f"และอีก {len(active) - 10} บัญชี", "xs", INK_2))
+    card = _bubble("บัญชี", rows, liff_id, tab="summary", label="ดูบัญชี", fallback="ยอดบัญชี")
+    if not liff_id:
+        card.pop("footer")
+    return card
+
+
 def dashboard_carousel(
     *, month: str, income: int, expense: int, comparison: MonthComparison, categories: Sequence[DashboardCategory],
     streak: RecordingStreak, salutation: str, advice: Sequence[str], goal: GoalProgress | None,
     daily: Sequence[DailyTotal], today: date, liff_id: str | None, icons: Mapping[str, str],
     styles: CategoryStyles | None = None,
+    accounts: Sequence[AccountBalance] = (),
 ) -> dict:
     cards = [
         _monthly_card(month, income, expense, comparison, salutation, liff_id),
@@ -214,4 +233,6 @@ def dashboard_carousel(
     if goal is not None:
         cards.append(_savings_card(goal, today, liff_id))
     cards.append(_calendar_card(daily, today, liff_id))
+    if accounts:
+        cards.insert(1, account_card(accounts, liff_id))
     return {"type": "carousel", "contents": cards}

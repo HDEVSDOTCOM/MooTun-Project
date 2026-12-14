@@ -102,7 +102,7 @@ UTF-16 surrogates with a Thai `422 INVALID_FIELD` (`webapp_edit.reject_unsafe_te
 PostgreSQL cannot store them, and SQLite tests would never show the production 500.
 
 Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
-`POST /api/me/feedback`, `POST /api/me/categories`) take a client-generated 32-character
+  `POST /api/me/feedback`, `POST /api/me/categories`, `POST /api/me/accounts`) take a client-generated 32-character
 lowercase hex `request_id` and claim
 `web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same
 DB transaction (`reply_sent=True`; `response_text` holds only the created row id when needed
@@ -225,7 +225,7 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 `UnresolvedCommand` with a likely money amount can reach it. The webhook requires the
 feature flag, a key, explicit consent, and available quota. A consent card sends nothing
 to Anthropic; after opting in, the user must resend the message. The Anthropic request
-contains only that message, today's Bangkok date, and the supported category list as
+contains only that message, today's Bangkok date, and the supported category and account names as
 user input/context, never the LINE user ID or chat history. Invalid results, timeouts,
 and API errors fall back to the ordinary unresolved reply. AI logs contain operational
 metadata only, never message or response contents.
@@ -297,7 +297,7 @@ Confirmed deletion atomically moves transactions, drafts and snapshots to
 `fallback_category(type)` (`อื่นๆ` / `รายรับอื่นๆ`), then removes the matching
 `user_keywords` and the category. The reference updates do not touch money, IDs,
 pending versions or expiry. Delete All removes the owner's custom categories too.
-CSV keeps its existing format and uses the current category name.
+CSV uses the current category name in its original column.
 
 The rules parser resolves category keywords in this order: remembered `user_keywords`
 → custom category keywords → taxonomy. The chat loads a single owner-scoped snapshot.
@@ -328,6 +328,44 @@ All category writes use the standard `/api/me/*` body cap and exact-key rules, T
 `422 {code: 'INVALID_FIELD', field, message}` validation, and `database.session_scope()`
 in `run_in_threadpool`. For DELETE, missing or invalid confirmation is a `confirm`
 field error. Default, missing and foreign category IDs return the same `404 NOT_FOUND`.
+
+### Phase 6 accounts
+
+`accounts` is owner-scoped. The first account or transaction write creates the cash
+account บัญชีหลัก. A read can show that account before it has a row. A null
+`transactions.account_id` represents main, including legacy rows. A transfer is one
+row with a distinct `to_account_id` and affects both account balances atomically.
+Debt opening balances are zero or negative and spending reduces them. The savings
+goal stays independent. Monthly, category, daily and streak calculations exclude
+transfers. CSV appends บัญชี and บัญชีปลายทาง and uses current account names.
+
+`GET /api/me/accounts` uses the owner-verified read-only session and returns
+`{items}` with decimal-string `balance_baht` and `opening_balance_baht`. The main
+account uses a null ID before it is persisted. POST takes `request_id`, `name`,
+`kind`, `icon`, `hue`, and `opening_balance_baht`. PATCH takes the same editable
+fields and optional `archived` at `/api/me/accounts/{id}`. The alias `main` can
+edit the main account's opening balance, icon and color before it has an ID.
+DELETE takes `{confirm: true}` and returns `{archived}`. A transaction or live undo
+snapshot referring to either side of the account requires archiving. Archived
+accounts stay visible in Settings and can be reopened. Delete All removes accounts
+under its existing channel-bound confirmation. Account writes and edits share the
+owner write lock with category writes.
+
+Transaction POST, PUT and PATCH accept account IDs for the verified owner. The
+destination field is required for a new transfer. Explicit null selects main.
+An omitted source on edit keeps the current source. An archived side can be
+retained on edit. Undo snapshots and edit history carry both account IDs. SQLite
+rebuilds the transaction table to update its CHECK constraints and retains
+transaction IDs and the allocation sequence. PostgreSQL adds the nullable columns
+in place under the startup migration lock.
+
+The chat handles exact stateless commands first, including ยอดบัญชี. The rules
+parser resolves explicit account and transfer syntax using the owner's active
+account names, ignoring spaces and case. For income and expenses it then applies
+the existing direction and category rules to the item text. An unknown account
+returns owner-only quick replies that resend the corrected command. It bypasses
+draft merging and AI. The consented AI fallback receives active account names as
+context, with no balances, account IDs or stored transactions.
 
 ## Critical invariants
 

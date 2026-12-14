@@ -159,3 +159,26 @@ def test_upgrade_keeps_legacy_rows_and_sequence(tmp_path):
         new = repo.add_transaction(A, "transfer", "1", "", to_account_id=wallet.id, session=session)
         assert new.id == 21
         assert [row.balance_satang for row in repo.account_balances(A, session=session)] == [135, 100]
+
+
+def test_opening_balance_validation_main_edit_and_reopen(web):
+    client, engine, _ = web
+    for kind, opening in (("debt", "1"), ("cash", "-1"), ("savings", 2)):
+        response = client.post(ACCOUNTS, headers=headers(), json={
+            **account_body("invalid balance", kind, opening), "request_id": "a" * 32,
+        })
+        assert response.status_code == 422 and response.json()["field"] == "opening_balance_baht"
+    with Session(engine) as session:
+        assert session.scalar(select(func.count(Account.id))) == 0
+
+    response = client.patch(f"{ACCOUNTS}/main", headers=headers(),
+                            json=account_body("บัญชีหลัก", "cash", "800"))
+    assert response.status_code == 200 and response.json()["is_main"]
+    assert balances(client) == {"บัญชีหลัก": "800.00"}
+    wallet = create(client, 1, "ค่ากิน", "cash")
+    for archived in (True, False):
+        response = client.patch(f"{ACCOUNTS}/{wallet}", headers=headers(), json={
+            **account_body("ค่ากิน", "cash", "25.50"), "archived": archived,
+        })
+        assert response.status_code == 200
+        assert (response.json()["archived"], response.json()["balance_baht"]) == (archived, "25.50")

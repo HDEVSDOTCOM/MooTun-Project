@@ -1178,7 +1178,7 @@ async def delete_category(owner: Owner, category_id: str, request: Request):
 
 def _account_error(exc: AccountValidationError) -> WebAppError:
     if exc.missing:
-        return WebAppError(404, "NOT_FOUND")
+        return WebAppError(404, "NOT_FOUND", exc.field, exc.message)
     return WebAppError(422, "INVALID_FIELD", exc.field, exc.message)
 
 

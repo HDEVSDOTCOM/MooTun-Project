@@ -14,9 +14,10 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import Enum
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 from zoneinfo import ZoneInfo
 
+from account_rules import TRANSFER_CATEGORY, account_name_key
 from taxonomy import (
     Classification,
     SEMANTIC_ACTION_PHRASES,
@@ -37,6 +38,8 @@ MONTHLY_SUMMARY_PHRASES = frozenset({"สรุป", "สรุปเดือ�
 class CommandKind(str, Enum):
     EXPENSE = "expense"
     INCOME = "income"
+    TRANSFER = "transfer"
+    ACCOUNTS = "accounts"
     HELP = "help"
     RECENT = "recent"
     MONTHLY_SUMMARY = "monthly_summary"
@@ -63,12 +66,15 @@ class TransactionCommand:
     description: str
     inference_rule: str
     occurred_time: time | None = None
+    account_id: int | None = None
+    to_account_id: int | None = None
+    account_explicit: bool = False
 
 
 @dataclass(frozen=True)
 class EditLatestCommand:
     kind: CommandKind
-    transaction_type: TransactionType
+    transaction_type: TransactionType | Literal["transfer"]
     amount: Decimal
     category: str
     description: str
@@ -76,6 +82,9 @@ class EditLatestCommand:
     explicit_occurred_on: bool
     inference_rule: str
     occurred_time: time | None = None
+    account_id: int | None = None
+    to_account_id: int | None = None
+    account_explicit: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +127,13 @@ class UnresolvedCommand:
 @dataclass(frozen=True)
 class UnresolvedEditCommand(UnresolvedCommand):
     """An edit-prefixed command that cannot safely replace a transaction."""
+
+
+@dataclass(frozen=True)
+class AccountCommandError(UnresolvedCommand):
+    """Account intent must stay outside draft merging and AI inference."""
+
+    choices: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -179,6 +195,7 @@ class BatchError:
     line_number: int
     line_text: str
     reason: str
+    account_choices: tuple[tuple[str, str], ...] = ()
 
 
 ParsedCommand: TypeAlias = (
@@ -675,6 +692,7 @@ def _classify_description(
 
 def parse_command(
     text: str, now: datetime | date | None = None, *, lexicon: Lexicon | None = None,
+    accounts: Mapping[int | None, str] | None = None,
 ) -> ParsedCommand:
     """Parse one Thai chat message into a typed command.
 
@@ -686,9 +704,103 @@ def parse_command(
     """
 
     edit_text = text.lstrip()
-    if _EDIT_PREFIX_PATTERN.match(edit_text):
+    edit = _EDIT_PREFIX_PATTERN.match(edit_text)
+    body = edit_text[edit.end():] if edit else text
+    if body.strip() == "ยอดบัญชี" and edit is None:
+        return SimpleCommand(CommandKind.ACCOUNTS)
+    account_command = _parse_account_command(body, now, lexicon, accounts) if accounts is not None else None
+    if isinstance(account_command, AccountCommandError) and edit:
+        return replace(account_command, choices=tuple(
+            (label, edit.group() + command) for label, command in account_command.choices
+        ))
+    if edit and isinstance(account_command, TransactionCommand):
+        return EditLatestCommand(
+            CommandKind.EDIT_LATEST, account_command.kind.value, account_command.amount,
+            account_command.category, account_command.description, account_command.transaction_date,
+            _has_explicit_date(body), account_command.inference_rule, account_command.occurred_time,
+            account_command.account_id, account_command.to_account_id, True,
+        )
+    if account_command is not None:
+        return account_command
+    if edit:
         return _parse_edit_command(edit_text, now, lexicon)
     return _parse_command_core(text, now, lexicon)
+
+
+def _parse_account_command(
+    text: str, now: datetime | date | None, lexicon: Lexicon | None, accounts: Mapping[int | None, str],
+) -> TransactionCommand | AccountCommandError | None:
+    original = text.strip()
+    # Leave stateless command payloads and arbitrary prose with no amount boundary to the core.
+    if original.startswith(("เสนอแนะ", "แจ้งปัญหา", "ตั้งเป้า", "ออม ", "เก็บเงิน ")):
+        return None
+    known = {account_name_key(name): identifier for identifier, name in accounts.items()}
+    transfer = re.match(r"^(ย้ายเงิน|โอน)\s*(?=[\d+−-])", original)
+    suffix = re.search(r"(?<=\d)\s*(?:บาท\s*)?(เข้า|จาก)\s*(.*)$", original)
+    transfer_sides = transfer is not None and (
+        transfer[1] == "ย้ายเงิน" or "ไป" in original[transfer.end():]
+        or "จาก" in original[transfer.end():]
+    )
+    if not transfer_sides and suffix is None:
+        return None
+
+    def error(reason: str, choices: tuple[tuple[str, str], ...] = ()) -> AccountCommandError:
+        return AccountCommandError(CommandKind.AMBIGUOUS, reason, choices)
+
+    if "\n" in original or "\r" in original:
+        return error("กรุณาระบุบัญชีและรายการในบรรทัดเดียวกัน")
+    if re.search(r"[\x00\ud800-\udfff]", original):
+        return error("กรุณาลบอักขระที่ไม่รองรับแล้วส่งใหม่")
+
+    if transfer_sides:
+        rest = original[transfer.end():]
+        parts = re.fullmatch(r"([\d,.]+)(?=\s|บาท|จาก)\s*(?:บาท\s*)?(?:จาก\s*)?(.+)", rest)
+        if parts is None or re.fullmatch(_AMOUNT_PATTERN, parts[1]) is None or (amount := _amount(parts[1])) is None:
+            return error("กรุณาระบุจำนวนเงินและบัญชี เช่น โอน 500 จากบัญชีหลักไปเงินเก็บ")
+        if amount > Decimal("999999999.99"):
+            return error("จำนวนเงินมากเกินไป (ไม่เกิน 999,999,999.99 บาท)")
+        destinations = [(parts[2][:match.start()].strip(), parts[2][match.end():].strip())
+                        for match in re.finditer("ไป", parts[2])]
+        if not destinations:
+            return error("กรุณาระบุบัญชีต้นทางและปลายทาง เช่น โอน 500 จากบัญชีหลักไปเงินเก็บ")
+        matches = [(account_name_key(source), account_name_key(destination))
+                   for source, destination in destinations]
+        exact = [(known[source], known[destination]) for source, destination in matches
+                 if source in known and destination in known]
+        if len(exact) == 1:
+            source_id, destination_id = exact[0]
+            if source_id == destination_id:
+                return error("กรุณาเลือกบัญชีต้นทางและปลายทางคนละบัญชี")
+            return TransactionCommand(CommandKind.TRANSFER, amount, TRANSFER_CATEGORY,
+                                      _local_date(now), TRANSFER_CATEGORY, "account_transfer",
+                                      account_id=source_id, to_account_id=destination_id, account_explicit=True)
+        if len(exact) > 1:
+            return error("ชื่อบัญชีต้นทางหรือปลายทางยังไม่ชัดเจน กรุณาตรวจสอบชื่อใน Mini App")
+        source, destination = next(
+            (pair for pair in destinations if any(account_name_key(name) in known for name in pair)),
+            destinations[0],
+        )
+        source_known = account_name_key(source) in known
+        peer = source if source_known else destination
+        choices = tuple((name, f"โอน {parts[1]} จาก{source if source_known else name}ไป{name if source_known else destination}")
+                        for name in accounts.values() if account_name_key(name) != account_name_key(peer))
+        return error("หาบัญชีที่ระบุไม่เจอครับ เลือกชื่อบัญชีแล้วลองอีกครั้ง", choices)
+
+    assert suffix is not None
+    base = original[:suffix.start()].rstrip()
+    marker, raw_name = suffix.groups()
+    key = account_name_key(raw_name)
+    parsed = _parse_command_core(base, now, lexicon)
+    if isinstance(parsed, SimpleCommand):
+        return None
+    if key not in known:
+        return error("หาบัญชีที่ระบุไม่เจอครับ เลือกชื่อบัญชีแล้วลองอีกครั้ง", tuple(
+            (name, f"{base} {marker}{name}") for name in accounts.values()
+        ))
+    if isinstance(parsed, TransactionCommand):
+        return replace(parsed, account_id=known[key], account_explicit=True)
+    reason = parsed.reason if isinstance(parsed, UnresolvedCommand) else "กรุณาระบุรายการและจำนวนเงินพร้อมชื่อบัญชี"
+    return error(reason)
 
 
 def _parse_partial_edit(remainder: str, now: datetime | date | None) -> ParsedCommand | None:
@@ -1293,6 +1405,7 @@ def parse_batch(
     now: datetime | date | None = None,
     *,
     lexicon: Lexicon | None = None,
+    accounts: Mapping[int | None, str] | None = None,
 ) -> BatchCommand | BatchError | None:
     """Parse a multi-line message into an atomic batch, or return ``None`` for legacy handling."""
 
@@ -1341,7 +1454,7 @@ def parse_batch(
             if _has_explicit_date(normalized_line):
                 return BatchError(line_num, line_text, "พบวันที่มากกว่าหนึ่งค่า")
 
-        parsed = parse_command(line_text, now=now, lexicon=lexicon)
+        parsed = parse_command(line_text, now=now, lexicon=lexicon, accounts=accounts)
         if isinstance(parsed, TransactionCommand):
             if len(parsed.description) > 500:
                 return BatchError(line_num, line_text, "ชื่อรายการยาวเกิน 500 ตัวอักษร")
@@ -1351,6 +1464,12 @@ def parse_batch(
             items.append(parsed)
             continue
 
+        if isinstance(parsed, AccountCommandError):
+            choices = tuple(
+                (label, "\n".join(raw_lines[:line_num - 1] + [replacement] + raw_lines[line_num:]))
+                for label, replacement in parsed.choices
+            )
+            return BatchError(line_num, line_text, parsed.reason, choices)
         if isinstance(parsed, UnresolvedCommand):
             return BatchError(line_num, line_text, parsed.reason)
         if isinstance(parsed, IncompleteCommand):

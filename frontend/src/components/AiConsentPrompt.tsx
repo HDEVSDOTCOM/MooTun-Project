@@ -40,7 +40,7 @@ export function AiConsentPrompt() {
       <Card>
         <CardTitle>ให้ AI ช่วยอ่านข้อความไหม</CardTitle>
         <p className="mb-3 text-sm text-muted">
-          เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ให้บริการ AI ภายนอก (ผ่าน API)
+          เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API)
           โดยไม่ส่ง LINE user ID และไม่บันทึกจนกว่าคุณจะกด
         </p>
         {data.notice && <p className="mb-3 text-sm font-semibold">{data.notice}</p>}

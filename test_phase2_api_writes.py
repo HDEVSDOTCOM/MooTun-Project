@@ -450,7 +450,8 @@ def test_pending_state_invalidation_and_occ_conflicts_across_writes(web, monkeyp
         ({"request_id": "0123456789ABCDEF0123456789abcdef"}, "request_id"),  # uppercase hex rejected
         ({"request_id": "g" * 32}, "request_id"),
         ({"request_id": 123}, "request_id"),
-        ({"transaction_type": "transfer"}, "transaction_type"),
+        ({"transaction_type": "move"}, "transaction_type"),
+        ({"transaction_type": "transfer"}, "to_account_id"),
         ({"amount_baht": 120}, "amount_baht"),
         ({"amount_baht": 120.5}, "amount_baht"),
         ({"amount_baht": True}, "amount_baht"),

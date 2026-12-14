@@ -2,7 +2,7 @@ import { signedBaht } from "../money";
 
 export function Amount({ value, kind, fit, className = "" }: {
   value: string;
-  kind: "expense" | "income" | "balance";
+  kind: "expense" | "income" | "balance" | "transfer";
   fit?: string;
   className?: string;
 }) {

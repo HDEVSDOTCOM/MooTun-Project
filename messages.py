@@ -36,7 +36,7 @@ AI_FREE_TIER_NOTICE: Final = (
     "ตอนนี้เป็นบริการแบบฟรี ผู้ให้บริการอาจนำสิ่งที่ส่งไปพัฒนาบริการและให้คนเปิดอ่านได้ อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ (สำหรับอายุ 18 ปีขึ้นไป)"
 )
 AI_CONSENT_LINES: Final = (
-    "เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ของวันนี้ และรายชื่อหมวดหมู่ ให้บริการ AI ภายนอก (ผ่าน API) ช่วยอ่าน",
+    "เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ของวันนี้ รายชื่อหมวดหมู่และบัญชี ให้บริการ AI ภายนอก (ผ่าน API) ช่วยอ่าน",
     "หมูตุ๋นไม่ส่ง LINE ID และจะไม่บันทึกรายการที่ AI เสนอจนกว่าคุณจะกดบันทึก",
     'กด "ไม่ใช้" ก็จดได้ตามปกติ เปลี่ยนใจได้ในหน้าตั้งค่าของ Mini App',
 )
@@ -194,6 +194,9 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
             income_total += amount
             sign = "+"
             icon = "🟢"
+        elif kind == "โอน":
+            sign = ""
+            icon = "↔"
         else:
             expense_total += amount
             sign = "−"
@@ -201,6 +204,8 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
         note = _note(item)
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         label = f"{note} · {category}" if note else category
+        if item.get("account_route"):
+            label = f"{label} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time"))
         date_suffix = f" · {happened_on}" if happened_on else ""
         item_lines.append(f"{icon} {label} · {sign}{format_amount(amount)} บาท{date_suffix}")
@@ -255,7 +260,8 @@ def format_batch_error(line_number: int, line_text: str, reason: str | None) -> 
 def signed_amount(transaction: Mapping[str, object]) -> str:
     """Card-style amount: -฿50 for an expense, +฿20,000 for income."""
 
-    sign = "+" if _kind(transaction.get("type")) == "รายรับ" else "-"
+    kind = _kind(transaction.get("type"))
+    sign = {"รายรับ": "+", "รายจ่าย": "-", "โอน": ""}[kind]
     return f"{sign}฿{format_amount(abs(_decimal(transaction.get('amount', 0))))}"
 
 
@@ -275,6 +281,8 @@ def edit_changes(before: Mapping[str, object] | None, after: Mapping[str, object
         changes.append(_format_date(before.get("date")) or "ไม่ระบุวันที่")
     if before.get("occurred_time") != after.get("occurred_time"):
         changes.append(_with_time("", before.get("occurred_time")) or "ไม่ระบุเวลา")
+    if before.get("account_route") != after.get("account_route"):
+        changes.append(str(before.get("account_route") or "บัญชีหลัก"))
     return changes
 
 
@@ -379,10 +387,12 @@ def format_recent_transactions(
     lines = ["🧾 รายการล่าสุด", ""]
     for item in items:
         kind = _kind(item.get("type"))
-        sign = "+" if kind == "รายรับ" else "−"
-        icon = "🟢" if kind == "รายรับ" else "🔴"
+        sign = {"รายรับ": "+", "รายจ่าย": "−", "โอน": ""}[kind]
+        icon = {"รายรับ": "🟢", "รายจ่าย": "🔴", "โอน": "↔"}[kind]
         amount = format_amount(abs(_decimal(item.get("amount", 0))))
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
+        if item.get("account_route"):
+            category = f"{category} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time")) or "ไม่ระบุวันที่"
         lines.append(f"{icon} {happened_on} · {category} · {sign}{amount} บาท")
 
@@ -681,6 +691,8 @@ def _details(transaction: Mapping[str, object], *, missing_date: str = "") -> st
     if note and note != "ไม่ระบุรายการ":
         parts.append(note)
     parts.append(_clean(transaction.get("category"), "ไม่ระบุหมวด"))
+    if transaction.get("account_route"):
+        parts.append(str(transaction["account_route"]))
     happened_on = _with_time(_format_date(transaction.get("date")) or missing_date, transaction.get("occurred_time"))
     if happened_on:
         parts.append(happened_on)
@@ -708,6 +720,8 @@ def _kind(value: object) -> str:
     normalized = str(value or "").strip().lower()
     if normalized in {"income", "รายรับ", "รับ", "+", "credit"}:
         return "รายรับ"
+    if normalized == "transfer":
+        return "โอน"
     return "รายจ่าย"
 
 

@@ -18,6 +18,10 @@ export const transactionOptions = [
   { value: "income", label: "รายรับ", tone: "income" },
 ] as const;
 
+export const transactionEntryOptions = [
+  ...transactionOptions, { value: "transfer", label: "โอน", tone: "transfer" },
+] as const;
+
 export function Card({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
     <section

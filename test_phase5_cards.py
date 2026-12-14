@@ -51,7 +51,7 @@ def test_receipt_and_dashboard_use_owner_and_direction_styles(db_session, monkey
     income = add_transaction(OWNER, "income", "10", NAME, occurred_on=NOW.date(), session=db_session)
     assert_style(_transaction_reply("record", "saved", OWNER, expense, db_session).flex, "coffee", "#7E419D")
     assert_style(_transaction_reply("edit", "edited", OWNER, income, db_session).flex, "gifts", "#16716F")
-    category_card = _dashboard_reply(OWNER, NOW, db_session).flex["contents"][1]
+    category_card = _dashboard_reply(OWNER, NOW, db_session).flex["contents"][2]
     first, second = category_card["body"]["contents"]
     assert_style(first, "coffee", "#7E419D")
     assert_style(second, "gifts", "#16716F")
@@ -75,7 +75,7 @@ def test_unknown_category_uses_other_grey(db_session, monkeypatch):
                          keywords=[], session=db_session)
     item = add_transaction(OWNER, "expense", "65.50", NAME, occurred_on=NOW.date(), session=db_session)
     assert_style(_transaction_reply("record", "saved", OWNER, item, db_session).flex, "other", "#66616C")
-    assert_style(_dashboard_reply(OWNER, NOW, db_session).flex["contents"][1], "other", "#66616C")
+    assert_style(_dashboard_reply(OWNER, NOW, db_session).flex["contents"][2], "other", "#66616C")
 
 
 @pytest.mark.parametrize("kind", ["expense", "income"])
@@ -101,6 +101,6 @@ def test_validate_reply_checks_custom_receipt(monkeypatch, capsys):
         return httpx.Response(200)
 
     assert main(transport=httpx.MockTransport(validate)) == 0
-    assert len(requests) == 4
-    assert_style(requests[-1], "coffee", "#7E419D")
-    assert capsys.readouterr().out.splitlines() == ["200"] * 4
+    assert len(requests) == 6
+    assert_style(requests[3], "coffee", "#7E419D")
+    assert capsys.readouterr().out.splitlines() == ["200"] * 6

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { normalizeAmount } from "../amount";
+import { transferAccountError, useAccountChoices } from "../accounts";
 import {
   ApiError,
   createRequestId,
@@ -88,7 +89,7 @@ interface FormProps {
 }
 
 function defaultCategory(categories: Categories, kind: Kind): string {
-  return categories[kind][0] ?? "";
+  return kind === "transfer" ? "โอน" : categories[kind][0] ?? "";
 }
 
 function payloadSignature(payload: Omit<AddTransactionBody, "request_id">): string {
@@ -104,9 +105,12 @@ function validPrefillDate(value: unknown, today: string): value is string {
 
 function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
+  const accounts = useAccountChoices();
+  const [source, setSource] = useState<number | null>(null);
+  const [destination, setDestination] = useState<number | null | undefined>();
   const [kind, setKind] = useState<Kind>(() => {
     const value = prefill?.transaction_type;
-    return value === "expense" || value === "income" ? value : initialType;
+    return value === "expense" || value === "income" || value === "transfer" ? value : initialType;
   });
   const [amount, setAmount] = useState(() => {
     const value = prefill?.amount_baht;
@@ -116,7 +120,7 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
   });
   const [category, setCategory] = useState(() => {
     const value = prefill?.category;
-    return typeof value === "string" && categories[kind].includes(value)
+    return kind !== "transfer" && typeof value === "string" && categories[kind].includes(value)
       ? value : defaultCategory(categories, kind);
   });
   const [description, setDescription] = useState(() => {
@@ -146,7 +150,7 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
     timers.current.forEach((timer) => window.clearTimeout(timer));
   }, []);
 
-  const options = categories[kind];
+  const options = kind === "transfer" ? [] : categories[kind];
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
   const switchKind = (next: Kind) => {
@@ -171,6 +175,11 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
       setFieldError(timeError);
       return;
     }
+    const accountError = kind === "transfer" ? transferAccountError(source, destination, accounts.data) : null;
+    if (accountError) {
+      setFieldError({ field: "to_account_id", message: accountError });
+      return;
+    }
 
     const basePayload = {
       transaction_type: kind,
@@ -179,6 +188,8 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
       description: description.trim() || null,
       occurred_on: date,
       occurred_time: time || null,
+      ...(source !== null ? { account_id: source } : {}),
+      ...(kind === "transfer" ? { to_account_id: destination } : {}),
     };
     const signature = payloadSignature(basePayload);
     if (pendingRequest.current?.signature !== signature) {
@@ -202,7 +213,10 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
       busy.current = false;
       setSending(false);
       if (error instanceof ApiError && error.status === 401) requireAuth();
-      else if (error instanceof ApiError && error.code === "INVALID_FIELD" && error.field && error.field !== "body") {
+      else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
+        accounts.retry();
+        setFieldError({ field: error.field, message: error.detail ?? "ไม่พบบัญชี" });
+      } else if (error instanceof ApiError && error.code === "INVALID_FIELD" && error.field && error.field !== "body") {
         setFieldError({ field: error.field, message: error.detail ?? FALLBACK_FIELD_HINT });
       } else if (error instanceof ApiError && error.code === "CONFLICT") {
         setErrorMessage(error.detail ?? CONFLICT_HINT);
@@ -228,6 +242,11 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
         date={date}
         time={time}
         fieldError={fieldError}
+        accounts={accounts}
+        source={source}
+        destination={destination}
+        onSourceChange={(next) => { setSource(next); setFieldError(null); }}
+        onDestinationChange={(next) => { setDestination(next); setFieldError(null); }}
         autoFocusAmount
         onKindChange={switchKind}
         onAmountChange={(next) => {

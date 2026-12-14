@@ -81,7 +81,7 @@ class FakeClient:
 
 def test_build_payload_has_no_user_id_parameter():
     params = list(inspect.signature(ai_parser.build_payload).parameters)
-    assert params == ["text", "today_thai", "categories"]
+    assert params == ["text", "today_thai", "categories", "account_names"]
 
 
 def test_payload_never_contains_a_line_user_id():

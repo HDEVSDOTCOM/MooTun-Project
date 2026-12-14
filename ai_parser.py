@@ -353,8 +353,10 @@ def build_payload(
     text: str,
     today_thai: str,
     categories: Mapping[str, Sequence[str]],  # noqa: A002 - contract name
+    *,
+    account_names: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Messages API request body. Contains ONLY the text, today's date and the categories.
+    """Messages API request body with the text, today's date, category names and account names.
 
     There is deliberately no user-id parameter: the LINE user ID can never be
     part of this payload.
@@ -367,10 +369,15 @@ def build_payload(
     category_map = {
         kind: [str(name) for name in categories.get(kind, ())] for kind in TRANSACTION_TYPES
     }
+    account_context = (
+        f"บัญชีที่มี (account names): {json.dumps(list(account_names), ensure_ascii=False)}\n"
+        if account_names else ""
+    )
     context = (
         f"วันนี้ (today, Asia/Bangkok): {today_thai}\n"
         f"หมวดรายจ่าย (expense categories): {json.dumps(category_map['expense'], ensure_ascii=False)}\n"
         f"หมวดรายรับ (income categories): {json.dumps(category_map['income'], ensure_ascii=False)}\n"
+        f"{account_context}"
         f"ข้อความ (message):\n<message>\n{text.strip()}\n</message>"
     )
     model = model_id()
@@ -642,6 +649,7 @@ def propose(
     timeout: object = None,
     api_key: str | None = None,
     category_map: Mapping[str, Sequence[str]] | None = None,
+    account_names: Sequence[str] = (),
 ) -> Proposal | None:
     """Gate, call once and validate. Returns a proposal to show, never saves anything.
 
@@ -652,7 +660,7 @@ def propose(
     if not is_candidate(text):
         return None
     allowed = category_lists() if category_map is None else category_map
-    payload = build_payload(text, thai_today(now), allowed)
+    payload = build_payload(text, thai_today(now), allowed, account_names=account_names)
     result = call_model(payload, client=client, timeout=timeout, api_key=api_key)
     proposal = (
         validate_result(result.tool_input, now, category_map=allowed)

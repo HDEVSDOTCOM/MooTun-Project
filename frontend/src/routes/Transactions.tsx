@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
 import { useDataVersion } from "../add_sheet";
 import { parseCalendarLink } from "../calendar";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { Card, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
+import { Card, Empty, InlineError, Segmented, Skeleton, transactionEntryOptions } from "../components/ui";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useMe, useSession } from "../session";
 
-type Filter = "all" | "expense" | "income";
+type Filter = "all" | TransactionItem["transaction_type"];
 
 const FILTERS = [
   { value: "all", label: "ทั้งหมด" },
-  ...transactionOptions,
+  ...transactionEntryOptions,
 ] as const;
 
 // Items arrive newest first; keep that order while grouping by calendar day.
@@ -102,6 +103,7 @@ export function Transactions() {
 
   const visible = data?.year_ce === month.yearCe && data.month === month.month &&
     data.type === (filter === "all" ? null : filter) ? data : null;
+  const accounts = useAccounts(visible?.items.some((item) => item.account_id != null || item.to_account_id != null) ?? false);
   const groups = visible ? groupByDay(visible.items) : [];
   const hasTarget = targetDay !== null && groups.some(([day]) => day === targetDay);
   useEffect(() => {
@@ -174,6 +176,7 @@ export function Transactions() {
                       key={transactionKey(item)}
                       item={item}
                       showDate={false}
+                      accountRoute={transactionAccountRoute(item, accounts.data)}
                       onSelect={() => setEditing({ id: item.id, fromChat: false })}
                     />
                   ))}

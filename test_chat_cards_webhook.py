@@ -315,7 +315,8 @@ def test_dashboard_reads_bangkok_month_and_owner_streak_and_savings(bot):
     assert _post(client, event).status_code == 200
     message = _last(line)
     assert "สรุปเดือนพฤษภาคม 2569" in message["altText"]
-    hero, categories, pig, goal, calendar = message["contents"]["contents"]
+    hero, accounts, categories, pig, goal, calendar = message["contents"]["contents"]
+    assert "บัญชีหลัก" in _card_texts(accounts)
     assert "↗ รายจ่ายเพิ่ม ฿20\nเทียบถึงวันเดียวกันของเดือนก่อน" in _card_texts(hero)
     assert "−฿30" in _card_texts(categories)
     assert "จดต่อเนื่อง 3 วัน" in _card_texts(pig)
