@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
   createRequestId,
@@ -74,9 +74,18 @@ export function CategoriesSheet({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<View>({ mode: "list" });
   const [status, setStatus] = useState<string | null>(null);
   const title = view.mode === "list" ? "หมวดหมู่" : view.item ? "แก้ไขหมวด" : "เพิ่มหมวด";
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // The sheet itself scrolls; user rows sit below the 9-14 defaults, so without this the editor
+  // (and the list after a save, whose notice is at the top) would open part-way down.
+  useLayoutEffect(() => {
+    const sheet = bodyRef.current?.closest<HTMLElement>('[role="dialog"], dialog');
+    if (sheet) sheet.scrollTop = 0;
+  }, [view]);
 
   return (
     <BottomSheetDialog title={title} onClose={onClose}>
+      <div ref={bodyRef}>
       {view.mode === "edit" ? (
         <CategoryEditor
           key={view.item?.id ?? "new"}
@@ -102,6 +111,7 @@ export function CategoriesSheet({ onClose }: { onClose: () => void }) {
           }}
         />
       )}
+      </div>
     </BottomSheetDialog>
   );
 }
