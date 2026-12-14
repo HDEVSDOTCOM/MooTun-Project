@@ -395,6 +395,11 @@ Owner's choice (2026-12-14): every chat reply and card is formal, natural Thai w
 enforces it for the chat modules. Command words the user types are unchanged. The Mini App
 and the rich menu art have not been reworded yet.
 
+Standing instruction (same date): when a later request, goal prompt or plan file supplies
+user-facing Thai in a casual voice, rewrite it formally without waiting to be told again, and
+say in the report which wording changed. This covers new and edited text in any part of the
+product, including the Mini App and rich menu when a task touches them.
+
 ## Critical invariants
 
 - Money is stored as integer satang (`amount_satang`); parse with `Decimal`, never float.
