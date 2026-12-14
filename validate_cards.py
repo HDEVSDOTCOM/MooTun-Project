@@ -1,7 +1,8 @@
-"""Validate the AI Flex cards with LINE without sending a chat message.
+"""Validate the AI and custom-category Flex cards without sending a chat message.
 
 Run with `python validate_cards.py`. Credentials come from the process environment only.
-Status codes are printed in order: consent, typical proposal, maximum-size proposal.
+Status codes are printed in order: consent, typical proposal, maximum-size proposal,
+and a receipt with a custom category icon.
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ from typing import Iterator
 import httpx
 
 from ai_parser import Proposal
-from flex import ai_consent_card, ai_proposal_card
+from flex import MonthTotal, ai_consent_card, ai_proposal_card, transaction_card
+from media import icon_url
 from messages import AI_CONSENT_LINES, AI_FREE_TIER_NOTICE, AI_CONSENT_TITLE, AI_PROPOSAL_TITLE, format_amount
 from replies import Reply
 from webapp_edit import MAX_DESCRIPTION
@@ -22,7 +24,7 @@ from webapp_edit import MAX_DESCRIPTION
 VALIDATE_REPLY_URL = "https://api.line.me/v2/bot/message/validate/reply"
 
 
-def _card_replies(liff_id: str) -> Iterator[Reply]:
+def _card_replies(liff_id: str, media_base: str) -> Iterator[Reply]:
     # The free-tier variant is the longest one.
     yield Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES, AI_FREE_TIER_NOTICE)),
                 flex=ai_consent_card(notice=AI_FREE_TIER_NOTICE))
@@ -38,6 +40,16 @@ def _card_replies(liff_id: str) -> Iterator[Reply]:
         card = ai_proposal_card(proposal, action_id=str(digit) * 32, liff_id=liff_id)
         yield Reply(alt, flex=card)
 
+    category = "กาแฟร้านโปรด"
+    tx = {"id": 1, "type": "expense", "amount": Decimal("65.50"), "category": category,
+          "note": "ลาเต้", "date": date(2026, 11, 20)}
+    coffee = icon_url("category-coffee", media_base)
+    if coffee is None:
+        raise RuntimeError("Missing custom category validation icon")
+    card = transaction_card("record", tx, MonthTotal(6_550, 6_550), liff_id=liff_id, image_url=None,
+                            icons={"category-coffee": coffee}, styles={"expense": {category: ("coffee", "violet")}})
+    yield Reply(f"จดสำเร็จ · {category}", flex=card)
+
 
 def main(*, transport: httpx.BaseTransport | None = None) -> int:
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
@@ -47,9 +59,11 @@ def main(*, transport: httpx.BaseTransport | None = None) -> int:
 
     # Use a syntactically valid sample when LIFF is unset so the Edit URI is always checked.
     liff_id = os.environ.get("MINIAPP_DEVELOPING_LIFF_ID", "").strip() or "1234567890-AbCdEf12"
+    # This endpoint validates the message object, not delivery or asset hosting.
+    media_base = os.environ.get("PUBLIC_BASE_URL", "").strip() or "https://example.com"
     failed = False
     with httpx.Client(transport=transport, timeout=10.0, follow_redirects=False, trust_env=False) as client:
-        for reply in _card_replies(liff_id):
+        for reply in _card_replies(liff_id, media_base):
             try:
                 response = client.post(
                     VALIDATE_REPLY_URL,

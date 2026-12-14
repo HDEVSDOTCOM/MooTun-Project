@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Mapping, Sequence
 
+from category_style import CHAT_HUE_COLORS, CategoryStyles, resolve_category_style
 from flex import MonthTotal
 from insights import savings_pace
 from messages import _clean, format_amount
@@ -127,12 +128,17 @@ def _money_row(label: str, amount: str, color: str) -> dict:
                 "horizontal", spacing="sm", alignItems="center")
 
 
-def _category_card(categories: Sequence[DashboardCategory], liff_id: str | None, icons: Mapping[str, str]) -> dict:
+def _category_card(categories: Sequence[DashboardCategory], liff_id: str | None,
+                   icons: Mapping[str, str], styles: CategoryStyles | None) -> dict:
     ranked = sorted((row for row in categories if row.satang > 0), key=lambda row: (-row.satang, row.name, row.kind))
     total = sum(row.satang for row in ranked)
     rows = []
     for row in ranked[:5]:
-        key, color = CATEGORY_COLORS.get(row.name, CATEGORY_COLORS["อื่นๆ"])
+        if row.name in CATEGORY_COLORS:
+            key, color = CATEGORY_COLORS[row.name]  # Preserve the original default palette.
+        else:
+            key, hue = resolve_category_style(row.name, row.kind, styles)
+            color = CHAT_HUE_COLORS[hue]
         image = icons.get(f"category-{key}")
         income = row.kind == "income"
         sign = "+" if income else "−"
@@ -198,10 +204,11 @@ def dashboard_carousel(
     *, month: str, income: int, expense: int, comparison: MonthComparison, categories: Sequence[DashboardCategory],
     streak: RecordingStreak, salutation: str, advice: Sequence[str], goal: GoalProgress | None,
     daily: Sequence[DailyTotal], today: date, liff_id: str | None, icons: Mapping[str, str],
+    styles: CategoryStyles | None = None,
 ) -> dict:
     cards = [
         _monthly_card(month, income, expense, comparison, salutation, liff_id),
-        _category_card(categories, liff_id, icons),
+        _category_card(categories, liff_id, icons, styles),
         _insight_card(streak, advice, liff_id),
     ]
     if goal is not None:

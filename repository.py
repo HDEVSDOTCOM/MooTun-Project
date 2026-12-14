@@ -28,7 +28,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS
+from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS, CategoryStyles
 from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
@@ -48,7 +48,7 @@ from models import (
     UserKeyword,
 )
 from parser import MONTHLY_SUMMARY_PHRASES
-from taxonomy import fallback_category, normalize_keyword
+from taxonomy import categories, fallback_category, normalize_keyword
 from typo_match import PROTECTED_WORDS
 
 MAX_USER_KEYWORDS = 500
@@ -359,6 +359,14 @@ def list_user_categories(line_user_id: str, *, session: Session | None = None) -
             select(UserCategory).where(UserCategory.line_user_id == user_id)
             .order_by(UserCategory.sort, UserCategory.id)
         ))
+
+
+def load_category_styles(line_user_id: str, *, session: Session | None = None) -> CategoryStyles:
+    """Owner styles keyed by type then name; the same custom name can occur in both types."""
+    styles = {kind: {name: DEFAULT_STYLE[name] for name in categories(kind)} for kind in ("expense", "income")}
+    for row in list_user_categories(line_user_id, session=session):
+        styles[row.transaction_type][row.name] = (row.icon, row.hue)
+    return styles
 
 
 def get_user_category(

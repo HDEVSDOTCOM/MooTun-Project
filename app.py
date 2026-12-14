@@ -191,6 +191,7 @@ from repository import (
     get_webhook_event,
     list_recent_transactions,
     list_user_categories,
+    load_category_styles,
     load_lexicon,
     lock_user_category_references,
     mark_webhook_processed,
@@ -354,7 +355,8 @@ def _transaction_reply(
 ) -> Reply:
     tx, total = _card_context(line_user_id, item, session)
     card = transaction_card(variant, tx, total, liff_id=_liff_id(), image_url=_card_image(variant),
-                            before=before, icons=_chat_icons())
+                            before=before, icons=_chat_icons(),
+                            styles=load_category_styles(line_user_id, session=session))
     return Reply(text, flex=card)
 
 
@@ -372,7 +374,8 @@ def _deleted_reply(line_user_id: str, item: Any, action_id: str | None, session:
         return Reply(text)
     tx, total = _card_context(line_user_id, item, session)
     return Reply(text, flex=deleted_card(tx, total, action_id=action_id, image_url=_card_image("delete"),
-                                          icons=_chat_icons()))
+                                          icons=_chat_icons(),
+                                          styles=load_category_styles(line_user_id, session=session)))
 
 
 def _pending_prompt(*, amount: Any, description: str | None) -> Reply:
@@ -431,6 +434,7 @@ def _dashboard_reply(line_user_id: str, event_time: datetime, session: Session) 
         streak=streak, salutation=greeting(event_time), advice=tips,
         goal=GoalProgress(goal.title, goal.saved_satang, goal.target_satang, goal.deadline) if goal else None,
         daily=daily.current, today=today, liff_id=_liff_id(), icons=_chat_icons(),
+        styles=load_category_styles(line_user_id, session=session),
     )
     return Reply(format_monthly_summary({**summary, "month": month}), flex=card)
 
@@ -529,10 +533,11 @@ def _ai_consent_reply() -> Reply:
     return Reply("\n".join((AI_CONSENT_TITLE, *lines)), flex=ai_consent_card(icons=_chat_icons(), notice=notice))
 
 
-def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str) -> Reply:
+def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str, owner: str, session: Session) -> Reply:
     kind = "รายรับ" if proposal.transaction_type == "income" else "รายจ่าย"
     text = f"{AI_PROPOSAL_TITLE}\n{kind} {format_amount(proposal.amount)} บาท · {proposal.category}"
-    card = ai_proposal_card(proposal, action_id=action_id, liff_id=_liff_id(), icons=_chat_icons())
+    card = ai_proposal_card(proposal, action_id=action_id, liff_id=_liff_id(), icons=_chat_icons(),
+                            styles=load_category_styles(owner, session=session))
     return Reply(text, flex=card)
 
 
@@ -1511,7 +1516,7 @@ def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
             except PendingActionConflictError:
                 stored = None
             if stored is not None:
-                result = _ai_proposal_reply(proposal, stored.action_id)
+                result = _ai_proposal_reply(proposal, stored.action_id, request.line_user_id, session)
         return _store_webhook_reply(event_id, result, session)
 
 

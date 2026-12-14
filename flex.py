@@ -12,6 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Final, Mapping
 from urllib.parse import urlencode
 
+from category_style import CHAT_HUE_COLORS, DEFAULT_STYLE, CategoryStyles, resolve_category_style
 from messages import (
     AI_CONSENT_LINES,
     AI_CONSENT_TITLE,
@@ -78,6 +79,7 @@ def transaction_card(
     image_url: str | None,
     before: Mapping[str, object] | None = None,
     icons: Mapping[str, str] = _NO_ICONS,
+    styles: CategoryStyles | None = None,
 ) -> dict:
     """Card for a recorded, edited or restored transaction.
 
@@ -96,7 +98,8 @@ def transaction_card(
                                     icons.get("btn-edit")))
     buttons.append(_icon_button("✕", DANGER, {"type": "postback", "label": "ลบ", "data": f"a=del&t={int(tx['id'])}"},
                                 icons.get("btn-delete")))
-    return _bubble(variant, tx, total, image_url, icons, buttons=buttons, replaced=edit_changes(before, tx))
+    return _bubble(variant, tx, total, image_url, icons, styles=styles, buttons=buttons,
+                   replaced=edit_changes(before, tx))
 
 
 def deleted_card(
@@ -106,10 +109,11 @@ def deleted_card(
     action_id: str,
     image_url: str | None,
     icons: Mapping[str, str] = _NO_ICONS,
+    styles: CategoryStyles | None = None,
 ) -> dict:
     """The ref's "ลบสำเร็จ" card (no row buttons), plus MooTun's small undo button."""
 
-    card = _bubble("delete", tx, total, image_url, icons, buttons=[])
+    card = _bubble("delete", tx, total, image_url, icons, styles=styles, buttons=[])
     card["footer"] = {
         "type": "box",
         "layout": "horizontal",
@@ -180,6 +184,7 @@ def ai_proposal_card(
     action_id: str,
     liff_id: str | None,
     icons: Mapping[str, str] = _NO_ICONS,
+    styles: CategoryStyles | None = None,
 ) -> dict:
     """Show a validated proposal, not a receipt; only the save postback can confirm it.
 
@@ -196,7 +201,7 @@ def ai_proposal_card(
         query = urlencode({"ai": action_id})
         buttons.append(_ai_button("แก้", uri=f"https://liff.line.me/{liff_id}/transactions?{query}"))
     buttons.append(_ai_button("ยกเลิก", data=f"a=aix&id={action_id}"))
-    return _ai_bubble(
+    card = _ai_bubble(
         AI_PROPOSAL_TITLE, icons.get("bulb"),
         (
             f"{kind} {format_amount(proposal.amount)} บาท",
@@ -207,6 +212,12 @@ def ai_proposal_card(
         ),
         buttons,
     )
+
+    category_rows = card["body"]["contents"]
+    category_rows[1], _ = _styled_category_label(
+        category_rows[1], proposal.category, proposal.transaction_type, icons, styles,
+    )
+    return card
 
 
 def _ai_button(label: str, *, data: str = "", uri: str = "", primary: bool = False) -> dict:
@@ -286,7 +297,28 @@ def _with_icon(text: dict, url: str | None, *, before: bool = False) -> dict:
             "contents": [icon, label] if before else [label, icon]}
 
 
-def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons: list[dict], replaced: list[str] | None = None) -> dict:
+def _styled_category_label(
+    label: dict, name: str, kind: str, icons: Mapping[str, str], styles: CategoryStyles | None,
+) -> tuple[dict, str | None]:
+    # Keep default receipt/proposal rows exactly as they were before custom categories.
+    if name in DEFAULT_STYLE:
+        return label, None
+    icon, hue = resolve_category_style(name, kind, styles)
+    color = CHAT_HUE_COLORS[hue]
+    label = {**label, "color": color}
+    if url := icons.get(f"category-{icon}"):
+        label = {
+            "type": "box", "layout": "horizontal", "flex": 1, "spacing": "sm", "alignItems": "center",
+            "contents": [
+                {"type": "image", "url": url, "size": "18px", "aspectMode": "fit", "flex": 0},
+                {**label, "flex": 1},
+            ],
+        }
+    return label, color
+
+
+def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, styles: CategoryStyles | None,
+            buttons: list[dict], replaced: list[str] | None = None) -> dict:
     """Ref order: header, pill "- category", date and time, item row, rule, category total."""
 
     income = str(tx.get("type")) == "income"
@@ -296,6 +328,11 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons:
     note = _clean(tx.get("note"), "")
     item = note if note and note != "ไม่ระบุรายการ" else category
     title, title_icon, subtitle = _HEADINGS[variant]
+    category_label, category_color = _styled_category_label(
+        {"type": "text", "text": f"- {category}", "size": "md", "weight": "bold", "color": INK,
+         "flex": 1, "wrap": True, "maxLines": 1},
+        str(tx.get("category")), str(tx.get("type")), icons, styles,
+    )
 
     header_contents: list[dict] = [{
         "type": "box",
@@ -323,8 +360,7 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons:
                 {"type": "box", "layout": "vertical", "flex": 0, "backgroundColor": accent, "cornerRadius": "12px",
                  "paddingStart": "8px", "paddingEnd": "8px", "paddingTop": "2px", "paddingBottom": "2px",
                  "contents": [{"type": "text", "text": kind, "size": "xxs", "color": "#FFFFFF"}]},
-                {"type": "text", "text": f"- {category}", "size": "md", "weight": "bold", "color": INK, "flex": 1,
-                 "wrap": True, "maxLines": 1},
+                category_label,
             ],
         },
         {"type": "text", "text": format_card_datetime(tx.get("date"), tx.get("occurred_time")), "size": "xs",
@@ -342,7 +378,7 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, buttons:
         },
         *_replaced_line(replaced or []),
         {"type": "separator", "margin": "lg", "color": INK},
-        _category_block(category, total, accent),
+        _category_block(category, total, category_color or accent),
     ]
     return {
         "type": "bubble",

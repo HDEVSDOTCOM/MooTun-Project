@@ -37,15 +37,15 @@ def test_only_status_codes_and_only_validation_requests(monkeypatch, capsys, sta
         return httpx.Response(status, text=token, headers={"Location": "https://example.test/"})
 
     assert main(transport=httpx.MockTransport(validate)) == (status != 200)
-    assert len(messages) == 3
-    consent, typical, maximum = [message["contents"] for message in messages]
+    assert len(messages) == 4
+    consent, typical, maximum, _receipt = [message["contents"] for message in messages]
     assert [item["action"]["data"] for item in consent["footer"]["contents"]] == ["a=aic&v=1", "a=aic&v=0"]
     assert typical["body"]["contents"][0]["text"] == "รายจ่าย 65.5 บาท"
     assert "999,999,999.99" in maximum["body"]["contents"][0]["text"]
     assert len(maximum["body"]["contents"][2]["text"].removeprefix("รายการ: ")) == MAX_DESCRIPTION
     assert maximum["body"]["contents"][3]["text"].endswith("23:59")
     assert [item["action"]["type"] for item in maximum["footer"]["contents"]] == ["postback", "uri", "postback"]
-    assert capsys.readouterr() == (f"{status}\n" * 3, "")
+    assert capsys.readouterr() == (f"{status}\n" * 4, "")
 
 
 def test_transport_error_does_not_print_exception(monkeypatch, capsys):
