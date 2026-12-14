@@ -36,7 +36,7 @@ from messages import (
     AI_PROPOSAL_TITLE,
     format_unknown_message,
 )
-from models import AiConsent, AiUsage, AiUsageMonthly, PendingAction, ProcessedWebhookEvent, Transaction
+from models import AiConsent, AiConsentPrompt, AiUsage, AiUsageMonthly, PendingAction, ProcessedWebhookEvent, Transaction
 from repository import AI_PROPOSAL_ACTION
 
 SECRET = "ai-flow-secret"
@@ -582,3 +582,53 @@ def test_old_cached_rows_are_untouched_by_the_ai_path(bot):
     with Session(bot.engine) as session:
         row = session.get(ProcessedWebhookEvent, "row")
         assert row is not None and row.reply_sent is True and row.response_text is None
+
+
+# --- the first contact -------------------------------------------------------------
+
+
+def test_first_message_is_recorded_and_the_card_is_appended_once(bot):
+    _send(bot, text("first", "ข้าว 50"))
+    first, card = bot.line.messages[-1]
+    assert set(_datas(card)) >= {"a=aic&v=1", "a=aic&v=0"}
+    assert card["quickReply"] and "quickReply" not in first  # LINE shows only the last chips
+    assert len(_transactions(bot.engine)) == 1 and bot.fake.calls == []
+    _send(bot, text("second", "ข้าว 60"))
+    assert len(bot.line.messages[-1]) == 1
+
+
+def test_follow_gets_welcome_plus_card(bot):
+    follow = {"type": "follow", "webhookEventId": "f1", "timestamp": 1_793_500_000_000,
+              "replyToken": "rt-f1", "source": {"type": "user", "userId": USER}}
+    _send(bot, follow)
+    assert len(bot.line.messages[-1]) == 2 and "a=aic&v=1" in _datas(_last(bot))
+    _send(bot, text("after-follow", "ข้าว 50"))
+    assert len(bot.line.messages[-1]) == 1
+
+
+def test_a_card_that_is_already_the_reply_is_not_doubled(bot):
+    _send(bot, text("unreadable", AI_TEXT))
+    assert len(bot.line.messages[-1]) == 1 and _visible(bot).startswith(AI_CONSENT_TITLE)
+    _send(bot, text("next", "ข้าว 50"))
+    assert len(bot.line.messages[-1]) == 1
+
+
+@pytest.mark.parametrize("decision", ["a=aic&v=1", "a=aic&v=0"])
+def test_someone_who_already_answered_is_not_asked(bot, decision):
+    _send(bot, postback("decide", decision))
+    _send(bot, text("after", "ข้าว 50"))
+    assert len(bot.line.messages[-1]) == 1
+
+
+def test_no_card_while_ai_is_off(bot, monkeypatch):
+    monkeypatch.setenv("AI_PARSER_ENABLED", "off")
+    _send(bot, text("off", "ข้าว 50"))
+    assert len(bot.line.messages[-1]) == 1
+
+
+def test_delete_all_removes_the_asked_mark_without_writing_a_new_one(bot):
+    _send(bot, text("one", "ข้าว 50"))
+    _send(bot, text("wipe", "ลบข้อมูลทั้งหมด"))
+    _send(bot, text("yes", "ยืนยัน"))
+    assert len(bot.line.messages[-1]) == 1
+    assert _count(bot.engine, AiConsentPrompt) == 0

@@ -32,7 +32,7 @@ it("hides the consent control when server-side AI is unavailable", () => {
 it("explains data sharing and explicitly opts in then out", async () => {
   state.send.mockResolvedValueOnce({ enabled: true, consented: true }).mockResolvedValueOnce({ enabled: true, consented: false });
   render(<Settings />);
-  expect(screen.getByText(/ไปยัง Claude ของ Anthropic/)).toBeTruthy();
+  expect(screen.getByText(/บริการ AI ภายนอก/)).toBeTruthy();
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   expect(state.send).not.toHaveBeenCalled();
   fireEvent.click(toggle());

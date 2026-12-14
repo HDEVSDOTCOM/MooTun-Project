@@ -188,6 +188,19 @@ class AiConsent(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class AiConsentPrompt(Base):
+    """That the first-contact consent card was already sent, so it is not sent on every message.
+
+    One row per user, for the provider the card was about. Removed by Delete All.
+    """
+
+    __tablename__ = "ai_consent_prompt"
+
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(255), nullable=False)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AiUsage(Base):
     """Per-user AI call counter for one Bangkok day, plus the limit-notice day.
 

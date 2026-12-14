@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 import ai_parser
-from messages import ai_consent_lines
+from messages import AI_CONSENT_LINES
 from taxonomy import categories
 
 NOW = datetime(2026, 12, 14, 12, 0)  # treated as Asia/Bangkok
@@ -480,7 +480,7 @@ def test_base_url(monkeypatch, base, expected):
     assert ai_parser.ai_available() is (expected is not None)
 
 
-def test_other_provider_gets_the_call_and_is_named(monkeypatch):
+def test_other_provider_gets_the_call(monkeypatch):
     monkeypatch.setenv("AI_BASE_URL", "https://api.maxplus-ai.cc")
     monkeypatch.setenv("AI_MODEL", "claude-sonnet-5")
     seen = []
@@ -495,8 +495,8 @@ def test_other_provider_gets_the_call_and_is_named(monkeypatch):
     url, key, sent = seen[0]
     assert (url, key) == ("https://api.maxplus-ai.cc/v1/messages", "ccsk-test")
     assert sent["model"] == "claude-sonnet-5" and "temperature" not in sent
-    lines = ai_consent_lines(ai_parser.provider_host())
-    assert "api.maxplus-ai.cc" in lines[0] and "Anthropic" not in lines[0]
+    assert "บริการ AI ภายนอก" in AI_CONSENT_LINES[0]
+    assert not any("Anthropic" in line or "maxplus" in line for line in AI_CONSENT_LINES)
 
 
 def test_bad_base_url_never_calls_anyone(monkeypatch):

@@ -56,7 +56,7 @@ def test_consent_discloses_data_provider_and_control_before_opt_in():
     card = ai_consent_card(icons=ICONS)
     _assert_line_budget(card, AI_CONSENT_TITLE)
     text = " ".join(_plain_lines(card))
-    for word in ("ข้อความนั้น", "วันที่ของวันนี้", "รายชื่อหมวดหมู่", "Anthropic", "นอก LINE",
+    for word in ("ข้อความนั้น", "วันที่ของวันนี้", "รายชื่อหมวดหมู่", "บริการ AI ภายนอก", "API",
                  "ไม่ส่ง LINE ID", "หน้าตั้งค่า", "กดบันทึก"):
         assert word in text
     assert card["header"]["contents"][0]["contents"][0]["url"] == ICONS["lock"]

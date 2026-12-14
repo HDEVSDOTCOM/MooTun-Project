@@ -29,6 +29,7 @@ from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
     AiConsent,
+    AiConsentPrompt,
     AiUsage,
     AiUsageMonthly,
     ExportToken,
@@ -1777,6 +1778,29 @@ def set_ai_consent(
         db.flush()
 
 
+def claim_ai_consent_prompt(
+    line_user_id: str,
+    *,
+    provider: str = ANTHROPIC_HOST,
+    now: datetime | None = None,
+    session: Session | None = None,
+) -> bool:
+    """True exactly once per user and provider: the caller then sends the consent card."""
+
+    user_id = _validate_user_id(line_user_id)
+    current_time = _aware_utc(now)
+    with _session_context(session) as db:
+        values = {"provider": provider, "asked_at": current_time}
+        statement = _dialect_insert(db)(AiConsentPrompt).values(line_user_id=user_id, **values)
+        statement = statement.on_conflict_do_update(
+            index_elements=["line_user_id"], set_=values,
+            where=AiConsentPrompt.provider != provider,
+        ).returning(AiConsentPrompt.line_user_id)
+        claimed = db.execute(statement).scalar_one_or_none() is not None
+        db.flush()
+        return claimed
+
+
 def _validate_limit(value: int, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a non-negative int")
@@ -2171,6 +2195,7 @@ def execute_delete_all(
             UserFeedback,
             ProblemReport,
             AiConsent,
+            AiConsentPrompt,
             AiUsage,
         ):
             db.execute(
@@ -2235,7 +2260,9 @@ def get_user_data_summary(
             select(UserKeyword.keyword).where(UserKeyword.line_user_id == user_id).limit(1)
         ) is not None
         has_ai_data = (
-            db.get(AiConsent, user_id) is not None or db.get(AiUsage, user_id) is not None
+            db.get(AiConsent, user_id) is not None
+            or db.get(AiUsage, user_id) is not None
+            or db.get(AiConsentPrompt, user_id) is not None
         )
     return UserDataSummary(
         transaction_count=transaction_count,

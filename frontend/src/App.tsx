@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
+import { AiConsentPrompt } from "./components/AiConsentPrompt";
 import { AiProposalLink } from "./ai_proposal_link";
 import { TabBar } from "./components/TabBar";
 import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
@@ -85,6 +86,7 @@ function Main() {
 
   return (
     <main>
+      <AiConsentPrompt />
       <Routes>
         <Route index element={<Navigate to="/summary" replace />} />
         <Route path="summary" element={<Summary />} />

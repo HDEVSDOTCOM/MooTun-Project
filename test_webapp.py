@@ -489,7 +489,7 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
     assert set(before) == {"transactions", "savings_goals", "pending_transactions", "pending_actions",
                            "export_tokens", "user_feedback", "problem_reports", "pilot_events",
                            "processed_webhook_events", "user_keywords",
-                           "ai_consent", "ai_usage", "ai_usage_monthly"}
+                           "ai_consent", "ai_consent_prompt", "ai_usage", "ai_usage_monthly"}
 
 
 @pytest.mark.parametrize("operation", ["flush", "commit", "update", "insert", "delete", "text"])

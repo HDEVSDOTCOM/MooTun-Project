@@ -57,7 +57,7 @@ from messages import (
     AI_CANCELLED,
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
-    ai_consent_lines,
+    AI_CONSENT_LINES,
     AI_CONSENT_TITLE,
     AI_EXPIRED,
     AI_LIMIT_NOTICE,
@@ -154,6 +154,7 @@ from repository import (
     cancel_ai_proposal,
     confirm_ai_proposal,
     create_ai_proposal,
+    claim_ai_consent_prompt,
     get_ai_consent,
     reserve_ai_call,
     set_ai_consent,
@@ -512,9 +513,7 @@ class AiRequest:
 
 
 def _ai_consent_reply() -> Reply:
-    lines = ai_consent_lines(ai_parser.provider_host())
-    card = ai_consent_card(icons=_chat_icons(), lines=lines)
-    return Reply("\n".join((AI_CONSENT_TITLE, *lines)), flex=card)
+    return Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)), flex=ai_consent_card(icons=_chat_icons()))
 
 
 def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str) -> Reply:
@@ -1400,17 +1399,48 @@ def _process_webhook_event(
             # Not one of our postbacks (e.g. the rich menu's): claimed, no reply.
             return None
         if not isinstance(result, AiRequest):
-            return _store_webhook_reply(event_id, result, session)
+            consent_card = (
+                None if event_type == "postback"
+                else _first_contact_consent(user_id, result, session)
+            )
+            return _store_webhook_reply(event_id, result, session, extra=consent_card)
         ai_request = result
     # The claim and the AI usage count are committed now. The network call
     # runs with no DB transaction open.
     return _finish_ai_request(event_id, ai_request)
 
 
-def _store_webhook_reply(event_id: str, result: str | Reply, session: Session) -> list[dict]:
+def _first_contact_consent(user_id: str, result: str | Reply, session: Session) -> Reply | None:
+    """The consent card to send along with a user's first answer, at most once per provider."""
+
+    if not ai_parser.ai_available():
+        return None
+    reply = as_reply(result)
+    if reply.text == format_delete_all_success():
+        return None  # asking here would write a new row for someone who just erased everything
+    host = ai_parser.provider_host()
+    if get_ai_consent(user_id, provider=host, session=session) is not None:
+        return None
+    if not claim_ai_consent_prompt(user_id, provider=host, now=_utc_now(), session=session):
+        return None
+    if reply.text.startswith(AI_CONSENT_TITLE):
+        return None  # the reply already is the card
+    return _ai_consent_reply()
+
+
+def _store_webhook_reply(
+    event_id: str, result: str | Reply, session: Session, *, extra: Reply | None = None
+) -> list[dict]:
     reply = as_reply(result)
     messages = reply.to_messages()
-    rich = reply.flex is not None or bool(reply.quick_reply)
+    if extra is not None:
+        card = extra.to_messages()
+        # LINE shows only the last message's chips, so hand them to the card.
+        chips = messages[-1].pop("quickReply", None)
+        if chips is not None:
+            card[-1]["quickReply"] = chips
+        messages = [*messages, *card]
+    rich = extra is not None or reply.flex is not None or bool(reply.quick_reply)
     # Plain text replays from response_text as before; cards need the full list.
     set_webhook_response(
         event_id,
