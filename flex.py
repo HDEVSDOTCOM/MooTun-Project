@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TYPE_CHECKING, Final, Mapping
+from typing import TYPE_CHECKING, Final, Mapping, Sequence
 from urllib.parse import urlencode
 
 from category_style import CHAT_HUE_COLORS, DEFAULT_STYLE, CategoryStyles, resolve_category_style
@@ -55,6 +55,11 @@ _HELP_CHIPS: Final = {
     "other": ("ปัญหาอื่นๆ", "help"),
 }
 _NO_ICONS: Final[Mapping[str, str]] = {}
+# Title icon of each notice card kind (``notice_card``).
+NOTICE_ICONS: Final = {"success": "done", "info": "bulb", "ask": "help", "warn": "warn", "oops": "delete"}
+NOTICE_MAX_LINES: Final = 2
+NOTICE_MAX_BUTTONS: Final = 2
+_BUTTON_COLORS: Final = {"primary": BRAND, "secondary": BUTTON_BG, "danger": DANGER}
 
 
 @dataclass(frozen=True)
@@ -164,6 +169,88 @@ def compose_card() -> dict:
             }],
         },
     }
+
+
+def notice_card(
+    kind: str,
+    title: str,
+    lines: Sequence[str],
+    *,
+    pose_url: str | None = None,
+    buttons: Sequence[dict] = (),
+    footnote: str | None = None,
+    link: tuple[str, str] | None = None,
+    icons: Mapping[str, str] = _NO_ICONS,
+) -> dict:
+    """The short event card: icon and title beside the pig, one or two lines, at most two buttons.
+
+    ``kind`` picks the title icon (``NOTICE_ICONS``), ``buttons`` come from ``notice_button``,
+    ``footnote`` is the small print and ``link`` a ``(label, https uri)`` under it. Without
+    ``pose_url`` or ``icons`` the card is complete, only without pictures.
+    """
+
+    if kind not in NOTICE_ICONS:
+        raise ValueError(f"unknown notice kind: {kind}")
+    if not 1 <= len(lines) <= NOTICE_MAX_LINES:
+        raise ValueError("a notice card has one or two body lines")
+    if len(buttons) > NOTICE_MAX_BUTTONS:
+        raise ValueError("a notice card has at most two buttons")
+    body = [{"type": "text", "text": line, "size": "sm", "color": INK, "wrap": True} for line in lines]
+    if footnote:
+        body.append({"type": "text", "text": footnote, "size": "xs", "color": MUTED, "wrap": True, "margin": "md"})
+    if link:
+        label, uri = link
+        body.append({"type": "text", "text": label, "size": "sm", "color": BRAND, "decoration": "underline",
+                     "margin": "md", "action": {"type": "uri", "label": label, "uri": uri}})
+    card = {
+        "type": "bubble",
+        "size": "mega",
+        "header": _header([_icon_title(title, icons.get(NOTICE_ICONS[kind]))], pose_url),
+        "body": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "16px", "contents": body},
+    }
+    if buttons:
+        card["footer"] = _button_row(buttons)
+    return card
+
+
+def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", style: str = "primary") -> dict:
+    """One footer button: a postback (``data``), link (``uri``) or message (``text``) action."""
+
+    if uri:
+        action = {"type": "uri", "label": label, "uri": uri}
+    elif text:
+        action = {"type": "message", "label": label, "text": text}
+    else:
+        action = {"type": "postback", "label": label, "data": data}
+    return {"type": "button", "height": "sm", "style": "secondary" if style == "secondary" else "primary",
+            "color": _BUTTON_COLORS[style], "action": action}
+
+
+def _button_row(buttons: Sequence[dict]) -> dict:
+    return {"type": "box", "layout": "horizontal", "spacing": "sm", "paddingTop": "none", "contents": list(buttons)}
+
+
+def _icon_title(title: str, icon_url: str | None) -> dict:
+    """A card title that wraps, with its icon in front when it can be served."""
+
+    text = {"type": "text", "text": title, "size": "lg", "weight": "bold", "color": INK, "wrap": True}
+    if not icon_url:
+        return text
+    icon = {"type": "icon", "url": icon_url, "size": "lg", "offsetTop": "2px"}
+    return {"type": "box", "layout": "baseline", "spacing": "sm", "contents": [icon, {**text, "flex": 1}]}
+
+
+def _header(contents: list[dict], image_url: str | None) -> dict:
+    """The cream header of every event card: title block on the left, the pig on the right."""
+
+    row: list[dict] = [{"type": "box", "layout": "vertical", "flex": 1, "justifyContent": "center",
+                        "spacing": "sm", "contents": contents}]
+    if image_url:
+        row.append({"type": "image", "url": image_url, "size": "80px", "flex": 0, "aspectMode": "fit",
+                    "gravity": "bottom"})
+    # The pig sits on the header's bottom edge, as the ref's mascot does.
+    return {"type": "box", "layout": "horizontal", "backgroundColor": HEADER_BG, "paddingAll": "16px",
+            "paddingBottom": "0px" if image_url else "16px", "contents": row}
 
 
 def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS, notice: str | None = None) -> dict:
@@ -335,21 +422,11 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, styles: 
         str(tx.get("category")), str(tx.get("type")), icons, styles,
     )
 
-    header_contents: list[dict] = [{
-        "type": "box",
-        "layout": "vertical",
-        "flex": 1,
-        "justifyContent": "center",
-        "spacing": "sm",
-        "contents": [
-            _with_icon({"type": "text", "text": title, "weight": "bold", "size": "xl", "color": INK},
-                       icons.get(title_icon)),
-            {"type": "text", "text": subtitle, "size": "xxs", "color": INK, "wrap": True},
-        ],
-    }]
-    if image_url:
-        header_contents.append({"type": "image", "url": image_url, "size": "80px", "flex": 0, "aspectMode": "fit",
-                                "gravity": "bottom"})
+    header = _header([
+        _with_icon({"type": "text", "text": title, "weight": "bold", "size": "xl", "color": INK},
+                   icons.get(title_icon)),
+        {"type": "text", "text": subtitle, "size": "xxs", "color": INK, "wrap": True},
+    ], image_url)
 
     body = [
         {
@@ -389,9 +466,7 @@ def _bubble(variant, tx, total, image_url, icons: Mapping[str, str], *, styles: 
     return {
         "type": "bubble",
         "size": "mega",
-        "header": {"type": "box", "layout": "horizontal", "backgroundColor": HEADER_BG, "paddingAll": "16px",
-                   # The pig sits on the header's bottom edge, as the ref's mascot does.
-                   "paddingBottom": "0px" if image_url else "16px", "contents": header_contents},
+        "header": header,
         "body": {"type": "box", "layout": "vertical", "spacing": "xs", "paddingAll": "16px", "contents": body},
     }
 

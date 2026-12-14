@@ -13,7 +13,7 @@ from media import icon_urls
 from repository import add_transaction, create_user_category, load_category_styles
 from taxonomy import categories
 from test_repository import db_session  # noqa: F401
-from validate_cards import main
+from card_preview import main
 
 BASE = "https://mootun.example"
 NOW = datetime(2026, 11, 20, 3, tzinfo=timezone.utc)
@@ -100,7 +100,7 @@ def test_validate_reply_checks_custom_receipt(monkeypatch, capsys):
         requests.append(json.loads(request.content)["messages"][0]["contents"])
         return httpx.Response(200)
 
-    assert main(transport=httpx.MockTransport(validate)) == 0
-    assert len(requests) == 6
-    assert_style(requests[3], "coffee", "#7E419D")
-    assert capsys.readouterr().out.splitlines() == ["200"] * 6
+    assert main(["--validate", "--only", "receipt-custom"], transport=httpx.MockTransport(validate)) == 0
+    card, = requests
+    assert_style(card, "coffee", "#7E419D")
+    assert capsys.readouterr().out == "receipt-custom-category 200\n"

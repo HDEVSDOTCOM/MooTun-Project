@@ -17,6 +17,7 @@ POSES: Final = (
 )
 ICONS: Final = (
     "done", "pencil", "restore", "delete",        # card titles
+    "bulb", "warn",                               # notice card titles
     "btn-edit", "btn-delete", "btn-undo",         # card buttons
     "expense", "income", "chart", "lock", "help",  # Help chips
     "category-food", "category-transport", "category-housing", "category-bills", "category-education",
