@@ -1,6 +1,6 @@
 import {
   ApiError,
-  type Categories, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
+  type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
   type MonthlySeries, type Savings, type Summary, type TransactionItem,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
@@ -9,9 +9,30 @@ import type { PreviewScenario } from "./mode";
 const as_of = "2026-12-13T09:00:00Z";
 const today = "2026-12-13";
 const currentMonth = today.slice(0, 7);
+// Same shape as GET /api/me/categories: the 14 defaults (category_style.DEFAULT_STYLE), then
+// two of the preview user's own categories so pickers and icons show both kinds.
+const defaultStyles: [TransactionItem["transaction_type"], string, string, string][] = [
+  ["expense", "อาหาร", "food", "orange"], ["expense", "เดินทาง", "transport", "blue"],
+  ["expense", "ที่พัก", "housing", "teal"], ["expense", "บิลและบริการ", "bills", "slate"],
+  ["expense", "การศึกษา", "education", "indigo"], ["expense", "สุขภาพ", "health", "cyan"],
+  ["expense", "ชอปปิง", "shopping", "violet"], ["expense", "บันเทิง", "entertainment", "amber"],
+  ["expense", "อื่นๆ", "other", "grey"], ["income", "เงินเดือน", "salary", "green"],
+  ["income", "ขายของ", "sales", "teal"], ["income", "งานพิเศษ", "freelance", "blue"],
+  ["income", "เงินได้รับ", "received", "green"], ["income", "รายรับอื่นๆ", "other-income", "grey"],
+];
+const userCategories: CategoryItem[] = [
+  { id: 1, name: "กาแฟ", transaction_type: "expense", icon: "coffee", hue: "amber", keywords: ["กาแฟ", "ลาเต้"], is_default: false },
+  { id: 2, name: "สัตว์เลี้ยง", transaction_type: "expense", icon: "pets", hue: "teal", keywords: ["อาหารแมว"], is_default: false },
+];
+const categoryItems: CategoryItem[] = [
+  ...defaultStyles.map(([transaction_type, name, icon, hue]) => (
+    { id: null, name, transaction_type, icon, hue, keywords: [], is_default: true })),
+  ...userCategories,
+];
 const categories: Categories = {
-  expense: ["อาหาร", "เดินทาง", "ที่พัก", "บิลและบริการ", "การศึกษา", "สุขภาพ", "ชอปปิง", "บันเทิง", "อื่นๆ"],
-  income: ["เงินเดือน", "ขายของ", "งานพิเศษ", "เงินได้รับ", "รายรับอื่นๆ"],
+  expense: categoryItems.filter((item) => item.transaction_type === "expense").map((item) => item.name),
+  income: categoryItems.filter((item) => item.transaction_type === "income").map((item) => item.name),
+  items: categoryItems,
 };
 type Entry = [day: number, type: TransactionItem["transaction_type"], category: string, description: string, amount: string, time?: string];
 const december: Entry[] = [

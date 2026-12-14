@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { normalizeAmount } from "../amount";
 import { ApiError, sendMe, type Categories, type EditBody, type TransactionItem } from "../api";
+import { useCategories } from "../categories";
+import { buildCategoryLookup } from "../category_lookup";
 import { closeWindow, sendToChat } from "../liff";
 import { useMe, useSession } from "../session";
 import {
@@ -78,7 +80,7 @@ interface Props {
 
 export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const item = useMe<TransactionItem>(`/api/me/transactions/${id}`);
-  const categories = useMe<Categories>("/api/me/categories");
+  const categories = useCategories();
   const [gone, setGone] = useState(false);
   const busy = useRef(false);
   useState(() => {
@@ -200,6 +202,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   };
 
   const options = categoryOptions(categories, kind, item);
+  const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
   const switchKind = (next: Kind) => {
     if (next === kind) return;
@@ -287,6 +290,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
         amount={amount}
         category={category}
         categories={options}
+        lookup={lookup}
         description={description}
         date={date}
         time={time}

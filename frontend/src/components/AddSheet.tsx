@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { normalizeAmount } from "../amount";
 import {
   ApiError,
@@ -8,7 +8,9 @@ import {
   type Categories,
   type TransactionItem,
 } from "../api";
-import { useMe, useSession } from "../session";
+import { useCategories } from "../categories";
+import { buildCategoryLookup } from "../category_lookup";
+import { useSession } from "../session";
 import {
   bangkokToday,
   BottomSheetDialog,
@@ -38,7 +40,7 @@ interface Props {
 }
 
 export function AddSheet({ initialType = "expense", prefill, onClose, onSaved }: Props) {
-  const categories = useMe<Categories>("/api/me/categories");
+  const categories = useCategories();
   const busy = useRef(false);
 
   const close = () => {
@@ -145,6 +147,7 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
   }, []);
 
   const options = categories[kind];
+  const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
   const switchKind = (next: Kind) => {
     if (next === kind) return;
@@ -220,6 +223,7 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
         amount={amount}
         category={category}
         categories={options}
+        lookup={lookup}
         description={description}
         date={date}
         time={time}

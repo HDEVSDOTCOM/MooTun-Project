@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
 import { AiConsentPrompt } from "./components/AiConsentPrompt";
 import { AiProposalLink } from "./ai_proposal_link";
+import { CategoryLookupProvider } from "./categories";
 import { TabBar } from "./components/TabBar";
 import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
 import { tripFundUrl } from "./liff";
@@ -20,12 +21,14 @@ export function App() {
     <BrowserRouter basename="/app">
       <SessionProvider>
         <AddSheetProvider>
-          <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
-            <Header />
-            <AiProposalLink />
-            <Main />
-          </div>
-          <TabBar />
+          <CategoryLookupProvider>
+            <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
+              <Header />
+              <AiProposalLink />
+              <Main />
+            </div>
+            <TabBar />
+          </CategoryLookupProvider>
         </AddSheetProvider>
       </SessionProvider>
     </BrowserRouter>

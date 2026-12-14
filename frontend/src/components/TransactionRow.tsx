@@ -18,7 +18,7 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
   const amountColor = transactionColors[item.transaction_type].text;
   const content = (
     <>
-      {categoryStyle && <CategoryIcon category={item.category} />}
+      {categoryStyle && <CategoryIcon category={item.category} type={item.transaction_type} />}
       <div className={`min-w-0 ${categoryStyle ? "flex-1" : ""}`}>
         <p className={`truncate ${categoryStyle ? "text-sm font-semibold" : ""}`}>{item.description ?? item.category}</p>
         <p className={`text-muted ${categoryStyle ? "text-xs" : "text-sm"}`}>

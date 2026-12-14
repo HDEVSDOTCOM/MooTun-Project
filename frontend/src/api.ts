@@ -163,9 +163,21 @@ const KNOWN: ReadonlySet<string> = new Set([
   "NOT_FOUND", "INVALID_FIELD", "CONFLICT",
 ]);
 
+export interface CategoryItem {
+  id: number | null;
+  name: string;
+  transaction_type: "income" | "expense";
+  icon: string;
+  hue: string;
+  keywords: string[];
+  is_default: boolean;
+}
+
+// expense/income list names (defaults first, then the user's own); items carry the style.
 export interface Categories {
   expense: string[];
   income: string[];
+  items?: CategoryItem[];
 }
 
 export interface EditBody {

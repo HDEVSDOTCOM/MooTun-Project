@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { TransactionItem } from "../api";
+import { findCategoryLook, type CategoryLookup } from "../category_lookup";
+import { CategoryIcon } from "./CategoryIcon";
 import { calendarDate } from "../money";
 import { transactionColors } from "../theme";
 import { inputBase, Segmented, transactionOptions } from "./ui";
@@ -137,6 +139,8 @@ interface FieldsProps {
   amount: string;
   category: string;
   categories: string[];
+  // Icons and colours of the user's own categories, from the same categories read.
+  lookup?: CategoryLookup;
   description: string;
   date: string;
   time: string;
@@ -156,6 +160,7 @@ export function TransactionFormFields({
   amount,
   category,
   categories,
+  lookup,
   description,
   date,
   time,
@@ -206,17 +211,22 @@ export function TransactionFormFields({
 
       <div>
         <label htmlFor={ids.category} className="text-sm text-muted">หมวด</label>
-        <select
-          id={ids.category}
-          value={category}
-          onChange={(event) => onCategoryChange(event.target.value)}
-          aria-invalid={fieldError?.field === "category"}
-          className={`mt-1 ${input}${invalid("category")}`}
-        >
-          {categories.map((name) => (
-            <option key={name} value={name}>{name}</option>
-          ))}
-        </select>
+        {/* The list holds the defaults first, then the user's own categories; the chosen
+            one shows its icon and colour beside the picker. */}
+        <div className="mt-1 flex items-center gap-2.5">
+          <CategoryIcon category={category} type={kind} look={lookup ? findCategoryLook(lookup, category, kind) : undefined} />
+          <select
+            id={ids.category}
+            value={category}
+            onChange={(event) => onCategoryChange(event.target.value)}
+            aria-invalid={fieldError?.field === "category"}
+            className={`min-w-0 flex-1 ${input}${invalid("category")}`}
+          >
+            {categories.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </div>
         <FieldHint message={messageFor("category")} />
       </div>
 

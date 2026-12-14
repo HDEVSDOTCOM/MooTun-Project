@@ -9,7 +9,9 @@ const css = readFileSync("src/index.css", "utf8");
 const svgs = import.meta.glob("../../../icons/category-*.svg", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
 
 function pythonKeys(): { icons: string[]; hues: string[] } {
-  const defaults = [...pythonStyle.matchAll(/\("([a-z-]+)", "([a-z]+)"\)/g)].map((match) => match[1]);
+  // Only DEFAULT_STYLE's entries: other ("icon", "hue") pairs (FALLBACK_STYLE) are not new keys.
+  const defaultBlock = pythonStyle.match(/DEFAULT_STYLE = \{([\s\S]*?)\n\}/)?.[1] ?? "";
+  const defaults = [...defaultBlock.matchAll(/\("([a-z-]+)", "([a-z]+)"\)/g)].map((match) => match[1]);
   const iconBlock = pythonStyle.match(/ICON_KEYS = \(([\s\S]*?)\n\)/)?.[1] ?? "";
   const extra = [...iconBlock.matchAll(/"([a-z-]+)"/g)].map((match) => match[1]);
   const hueBlock = pythonStyle.match(/HUE_KEYS = \(([^)]*)\)/)?.[1] ?? "";
