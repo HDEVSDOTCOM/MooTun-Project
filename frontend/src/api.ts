@@ -223,6 +223,7 @@ export interface DeleteAllActionBody {
 export interface AiConsent {
   enabled: boolean;
   provider?: string;
+  notice?: string;
   consented: boolean | null;
   decided_at: string | null;
 }

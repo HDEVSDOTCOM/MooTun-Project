@@ -160,6 +160,12 @@ def _is_chat_completions(url: str) -> bool:
     return url.endswith("/chat/completions")
 
 
+def is_free_tier() -> bool:
+    """Google's Gemini API counts as free unless AI_PAID_TIER says billing is on."""
+    paid = os.getenv("AI_PAID_TIER", "").strip().lower() in {"on", "1", "true", "yes"}
+    return provider_host() == "generativelanguage.googleapis.com" and not paid
+
+
 def provider_host() -> str:
     """Host that receives the message text. Shown to users before they consent."""
 
@@ -688,6 +694,7 @@ __all__ = [
     "model_id",
     "monthly_limit_global",
     "propose",
+    "is_free_tier",
     "provider_host",
     "thai_today",
     "timeout_seconds",

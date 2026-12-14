@@ -43,6 +43,7 @@ export function AiConsentPrompt() {
           เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ให้บริการ AI ภายนอก (ผ่าน API)
           โดยไม่ส่ง LINE user ID และไม่บันทึกจนกว่าคุณจะกด
         </p>
+        {data.notice && <p className="mb-3 text-sm font-semibold">{data.notice}</p>}
         <div className="flex gap-3">
           <button type="button" disabled={sending} className={`${btnPrimary} flex-1`} onClick={() => void answer(true)}>ยินยอม</button>
           <button type="button" disabled={sending} className={`${btnSecondary} flex-1`} onClick={() => void answer(false)}>ไม่ใช้</button>

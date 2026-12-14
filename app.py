@@ -58,6 +58,7 @@ from messages import (
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
     AI_CONSENT_LINES,
+    AI_FREE_TIER_NOTICE,
     AI_CONSENT_TITLE,
     AI_EXPIRED,
     AI_LIMIT_NOTICE,
@@ -513,7 +514,9 @@ class AiRequest:
 
 
 def _ai_consent_reply() -> Reply:
-    return Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)), flex=ai_consent_card(icons=_chat_icons()))
+    notice = AI_FREE_TIER_NOTICE if ai_parser.is_free_tier() else None
+    lines = (*AI_CONSENT_LINES, *((notice,) if notice else ()))
+    return Reply("\n".join((AI_CONSENT_TITLE, *lines)), flex=ai_consent_card(icons=_chat_icons(), notice=notice))
 
 
 def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str) -> Reply:

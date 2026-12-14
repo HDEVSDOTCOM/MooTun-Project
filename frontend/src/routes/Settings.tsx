@@ -128,6 +128,7 @@ function AiConsentCard() {
       <p id={help} className="mb-3 text-sm text-muted">
         เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
       </p>
+      {consent.notice && <p className="mb-3 text-sm font-semibold">{consent.notice}</p>}
       {consent.provider && <p className="mb-3 text-xs text-muted">ผู้ให้บริการ: {consent.provider}</p>}
       <button type="button" role="switch" aria-checked={checked} aria-labelledby={label} aria-describedby={help}
         disabled={!token || sending} className={`${btnSecondary} w-full`} onClick={() => void toggle()}>

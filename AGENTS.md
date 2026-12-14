@@ -258,7 +258,9 @@ only through the host's secret environment. `AI_BASE_URL` points at another serv
 Messages base; non-https turns AI off, never falls back. `python ai_parser.py` sends one
 made-up message to check key, model and speed. `AI_MODEL` sets its model id (default `claude-haiku-4-5`; `temperature`
 is sent only for that default). The consent card says only "external AI service (via API)";
-Settings shows the configured host in small text. While AI is available, a user with no decision
+Settings shows the configured host in small text. For a Gemini host the consent card and both Mini App
+prompts add `messages.AI_FREE_TIER_NOTICE` (free tier: may be trained on and read by people, 18+) unless
+`AI_PAID_TIER=on`. While AI is available, a user with no decision
 gets the card appended to their first message/follow reply (once per provider,
 `ai_consent_prompt`), and the Mini App shows `AiConsentPrompt` until answered. Rules still
 record the first message; nothing reaches the provider before a yes.

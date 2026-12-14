@@ -15,7 +15,7 @@ import httpx
 
 from ai_parser import Proposal
 from flex import ai_consent_card, ai_proposal_card
-from messages import AI_CONSENT_LINES, AI_CONSENT_TITLE, AI_PROPOSAL_TITLE, format_amount
+from messages import AI_CONSENT_LINES, AI_FREE_TIER_NOTICE, AI_CONSENT_TITLE, AI_PROPOSAL_TITLE, format_amount
 from replies import Reply
 from webapp_edit import MAX_DESCRIPTION
 
@@ -23,7 +23,9 @@ VALIDATE_REPLY_URL = "https://api.line.me/v2/bot/message/validate/reply"
 
 
 def _card_replies(liff_id: str) -> Iterator[Reply]:
-    yield Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)), flex=ai_consent_card())
+    # The free-tier variant is the longest one.
+    yield Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES, AI_FREE_TIER_NOTICE)),
+                flex=ai_consent_card(notice=AI_FREE_TIER_NOTICE))
     proposals = (
         Proposal("expense", Decimal("65.50"), 6_550, "อาหาร", "ข้าวกะเพรา",
                  date(2026, 11, 20), None),

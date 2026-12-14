@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 import ai_parser
+from messages import AI_FREE_TIER_NOTICE
 import database
 import insights
 import media
@@ -976,6 +977,7 @@ async def remove_transaction(tx_id: int, owner: Owner, request: Request):
 
 def _consent_payload(enabled: bool, decision: tuple[bool, datetime] | None) -> dict:
     return {
+        **({"notice": AI_FREE_TIER_NOTICE} if ai_parser.is_free_tier() else {}),
         "enabled": enabled,
         "provider": ai_parser.provider_host(),
         "consented": decision[0] if decision is not None else None,

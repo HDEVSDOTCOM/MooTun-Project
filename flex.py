@@ -162,11 +162,11 @@ def compose_card() -> dict:
     }
 
 
-def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS) -> dict:
+def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS, notice: str | None = None) -> dict:
     """Explain the external data transfer before asking for opt-in."""
 
     return _ai_bubble(
-        AI_CONSENT_TITLE, icons.get("lock"), AI_CONSENT_LINES,
+        AI_CONSENT_TITLE, icons.get("lock"), (*AI_CONSENT_LINES, *((notice,) if notice else ())),
         [
             _ai_button("ยินยอม", data="a=aic&v=1", primary=True),
             _ai_button("ไม่ใช้", data="a=aic&v=0"),
