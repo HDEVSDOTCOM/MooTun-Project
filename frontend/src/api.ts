@@ -240,8 +240,29 @@ export interface AiConsent {
   decided_at: string | null;
 }
 
+// PATCH /api/me/categories/{id}: transaction_type never changes.
+export interface CategoryUpdateBody {
+  name: string;
+  icon: string;
+  hue: string;
+  keywords: string[];
+}
+
+export interface CategoryCreateBody extends CategoryUpdateBody {
+  request_id: string;
+  transaction_type: "income" | "expense";
+}
+
+export interface CategoryDeleteResponse {
+  moved: number;
+  moved_to: string;
+}
+
 export type WriteBody =
   | { consented: boolean }
+  | { confirm: true }
+  | CategoryCreateBody
+  | CategoryUpdateBody
   | EditBody
   | AddTransactionBody
   | SavingsGoalBody

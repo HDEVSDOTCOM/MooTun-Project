@@ -20,6 +20,7 @@ import { canSendToChat, sendChatMessage } from "../liff";
 import { useCsvExport } from "../use_csv_export";
 import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { CategoriesSheet } from "../components/CategoriesSheet";
 import { transactionColors } from "../theme";
 
 const MAX_FEEDBACK_COMMENT = 1000;
@@ -53,6 +54,7 @@ export function Settings() {
         <CardTitle>ธีม</CardTitle>
         <ThemeToggle />
       </Card>
+      <CategoriesCard />
       <ExportCard />
       <LearnedWordsCard />
       <AiConsentCard />
@@ -86,6 +88,23 @@ export function Settings() {
       <DeleteAllCard />
       <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
     </div>
+  );
+}
+
+// Opens as a sheet, so no new path joins SPA_TABS.
+function CategoriesCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <CardTitle>หมวดหมู่</CardTitle>
+      <p className="mb-3 text-sm text-muted">
+        เพิ่มหมวดของคุณเอง เลือกไอคอน สี และคำที่ใช้จับคู่ หมวดตั้งต้น 14 หมวดยังอยู่ครบ
+      </p>
+      <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>
+        จัดการหมวดหมู่
+      </button>
+      {open && <CategoriesSheet onClose={() => setOpen(false)} />}
+    </Card>
   );
 }
 
