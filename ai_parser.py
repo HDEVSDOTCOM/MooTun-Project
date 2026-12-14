@@ -641,6 +641,7 @@ def propose(
     client: HTTPClient | None = None,
     timeout: object = None,
     api_key: str | None = None,
+    category_map: Mapping[str, Sequence[str]] | None = None,
 ) -> Proposal | None:
     """Gate, call once and validate. Returns a proposal to show, never saves anything.
 
@@ -650,9 +651,13 @@ def propose(
 
     if not is_candidate(text):
         return None
-    payload = build_payload(text, thai_today(now), category_lists())
+    allowed = category_lists() if category_map is None else category_map
+    payload = build_payload(text, thai_today(now), allowed)
     result = call_model(payload, client=client, timeout=timeout, api_key=api_key)
-    proposal = validate_result(result.tool_input, now) if result.outcome == "ok" else None
+    proposal = (
+        validate_result(result.tool_input, now, category_map=allowed)
+        if result.outcome == "ok" else None
+    )
     if result.outcome == "ok" and proposal is None:
         outcome = "rejected"
     else:

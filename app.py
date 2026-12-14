@@ -190,6 +190,7 @@ from repository import (
     get_user_data_summary,
     get_webhook_event,
     list_recent_transactions,
+    list_user_categories,
     load_lexicon,
     lock_user_category_references,
     mark_webhook_processed,
@@ -512,6 +513,14 @@ class AiRequest:
     text: str
     event_time: datetime
     fallback: str
+    category_map: dict[str, tuple[str, ...]]
+
+
+def _ai_category_map(owner: str, session: Session) -> dict[str, tuple[str, ...]]:
+    names = {kind: list(defaults) for kind, defaults in ai_parser.category_lists().items()}
+    for category in list_user_categories(owner, session=session):
+        names[category.transaction_type].append(category.name)
+    return {kind: tuple(values) for kind, values in names.items()}
 
 
 def _ai_consent_reply() -> Reply:
@@ -560,7 +569,7 @@ def _unresolved_reply(
     )
     if not reservation.allowed:
         return f"{fallback}\n\n{AI_LIMIT_NOTICE}" if reservation.notify_limit else fallback
-    return AiRequest(line_user_id, text, event_time, fallback)
+    return AiRequest(line_user_id, text, event_time, fallback, _ai_category_map(line_user_id, session))
 
 
 def handle_text_message(
@@ -1471,18 +1480,30 @@ def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
 
     proposal: ai_parser.Proposal | None = None
     try:
-        proposal = ai_parser.propose(request.text, request.event_time, client=AI_CLIENT)
+        proposal = ai_parser.propose(
+            request.text, request.event_time, client=AI_CLIENT, category_map=request.category_map,
+        )
     except Exception as exc:  # noqa: BLE001 - any failure = the existing unresolved reply
         logger.warning("ai_parser failed: %s", type(exc).__name__)
     with session_scope() as session:
+        if proposal is not None:
+            # A category can be renamed/deleted during the external call. Lock
+            # before checking it again and writing the pending snapshot.
+            lock_user_category_references(
+                request.line_user_id, session=session, reserve_sqlite_writer=True,
+            )
         processed = get_webhook_event(event_id, session=session)
         if processed is None or processed.reply_sent or processed.response_text:
             return None
         result: str | Reply = request.fallback
         # Consent is re-read: the user may have switched AI off during the call.
-        if proposal is not None and get_ai_consent(
-            request.line_user_id, provider=ai_parser.provider_host(), session=session
-        ) is True:
+        if (
+            proposal is not None
+            and get_ai_consent(
+                request.line_user_id, provider=ai_parser.provider_host(), session=session
+            ) is True
+            and proposal.category in _ai_category_map(request.line_user_id, session)[proposal.transaction_type]
+        ):
             try:
                 stored = create_ai_proposal(
                     request.line_user_id, proposal, now=_utc_now(), session=session

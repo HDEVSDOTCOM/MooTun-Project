@@ -277,14 +277,16 @@ def remember_keyword(
 def load_lexicon(
     line_user_id: str, *, session: Session | None = None
 ) -> dict[str, tuple[str, str]]:
-    """Return only the owner's learned words as data for the pure parser."""
+    """Return owner category keywords with remembered corrections taking precedence."""
     user_id = _validate_user_id(line_user_id)
     with _session_context(session) as db:
+        lexicon = load_category_lexicon(user_id, session=db)
         rows = db.execute(
             select(UserKeyword.keyword, UserKeyword.transaction_type, UserKeyword.category)
             .where(UserKeyword.line_user_id == user_id)
         )
-        return {keyword: (kind, category) for keyword, kind, category in rows}
+        lexicon.update((keyword, (kind, category)) for keyword, kind, category in rows)
+        return lexicon
 
 
 def clear_keywords(line_user_id: str, *, session: Session | None = None) -> int:
