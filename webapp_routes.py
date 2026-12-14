@@ -49,6 +49,7 @@ from repository import (
     daily_totals,
     delete_pending_action,
     delete_transaction_with_undo,
+    delete_user_category,
     execute_delete_all,
     get_ai_consent_decision,
     get_latest_transaction,
@@ -72,6 +73,7 @@ from repository import (
     set_savings_goal,
     top_expense_comparison,
     update_transaction,
+    update_user_category,
 )
 from taxonomy import categories
 from webapp_edit import (
@@ -86,6 +88,8 @@ from webapp_edit import (
     parse_create_category_body,
     validate_transaction_category,
     parse_delete_all_action_body,
+    parse_delete_category_body,
+    parse_update_category_body,
     parse_edit_body,
     parse_empty_body,
     parse_feedback_body,
@@ -1106,6 +1110,50 @@ async def create_category(owner: Owner, request: Request):
     request_id, fields = parse_create_category_body(await _read_body(request))
     status_code, payload = await run_in_threadpool(_apply_create_category, owner, request_id, fields)
     return JSONResponse(status_code=status_code, content=payload)
+
+
+def _category_path_id(raw: str) -> int:
+    # Defaults have no id. Also keep unbounded integers out of database bindings.
+    if len(raw) > 19 or not raw.isascii() or not raw.isdecimal():
+        raise WebAppError(404, "NOT_FOUND")
+    category_id = int(raw)
+    if not 0 < category_id <= 2**63 - 1:
+        raise WebAppError(404, "NOT_FOUND")
+    return category_id
+
+
+def _apply_category_mutation(owner: str, category_id: int, fields: dict[str, object] | None) -> dict:
+    try:
+        with database.session_scope() as session:
+            if fields is None:
+                result = delete_user_category(owner, category_id, session=session)
+                if result is not None:
+                    return {"moved": result.moved, "moved_to": result.moved_to}
+            else:
+                row = update_user_category(owner, category_id, session=session, **fields)
+                if row is not None:
+                    return _category_item(row)
+            raise WebAppError(404, "NOT_FOUND")
+    except UserCategoryValidationError as exc:
+        raise WebAppError(422, "INVALID_FIELD", exc.field, exc.message) from None
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.patch("/api/me/categories/{category_id}")
+async def patch_category(owner: Owner, category_id: str, request: Request):
+    identifier = _category_path_id(category_id)
+    fields = parse_update_category_body(await _read_body(request))
+    return await run_in_threadpool(_apply_category_mutation, owner, identifier, fields)
+
+
+@router.delete("/api/me/categories/{category_id}")
+async def delete_category(owner: Owner, category_id: str, request: Request):
+    identifier = _category_path_id(category_id)
+    parse_delete_category_body(await _read_body(request))
+    return await run_in_threadpool(_apply_category_mutation, owner, identifier, None)
 
 
 def register_webapp(app: FastAPI) -> None:

@@ -145,14 +145,16 @@ def parse_occurred_time(raw: object) -> time | None:
     return time.fromisoformat(raw)
 
 
-def _parse_json_object(raw: bytes, expected_fields: frozenset[str]) -> dict[str, object]:
+def _parse_json_object(
+    raw: bytes, expected_fields: frozenset[str], *, optional_fields: frozenset[str] = frozenset(),
+) -> dict[str, object]:
     if len(raw) > MAX_BODY_BYTES:
         raise _invalid("body", "ข้อมูลที่ส่งมามีขนาดใหญ่เกินไป")
     try:
         body = json.loads(raw)
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise _invalid("body", "ข้อมูลที่ส่งมาไม่อยู่ในรูปแบบ JSON ที่ถูกต้อง") from None
-    if not isinstance(body, dict) or set(body) != expected_fields:
+    if not isinstance(body, dict) or not expected_fields <= body.keys() <= expected_fields | optional_fields:
         raise _invalid("body", "ข้อมูลที่ส่งมาไม่ครบหรือมีช่องที่ไม่รู้จัก")
     return body
 
@@ -166,6 +168,18 @@ def parse_request_id(raw: object, *, field: str = "request_id") -> str:
 def parse_create_category_body(raw: bytes) -> tuple[str, dict[str, object]]:
     body = _parse_json_object(raw, CREATE_CATEGORY_FIELDS)
     return parse_request_id(body.pop("request_id")), body
+
+
+def parse_update_category_body(raw: bytes) -> dict[str, object]:
+    return _parse_json_object(raw, CATEGORY_FIELDS)
+
+
+def parse_delete_category_body(raw: bytes) -> None:
+    if not raw.strip():
+        raise _invalid("confirm", "กรุณายืนยันการลบหมวดหมู่")
+    body = _parse_json_object(raw, frozenset(), optional_fields=frozenset({"confirm"}))
+    if body.get("confirm") is not True:
+        raise _invalid("confirm", "กรุณายืนยันการลบหมวดหมู่")
 
 
 def reject_unsafe_text(value: str, *, field: str, label: str) -> None:
