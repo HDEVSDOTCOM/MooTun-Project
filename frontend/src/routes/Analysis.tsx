@@ -81,7 +81,7 @@ function MonthlyHistory() {
       <div className="mt-5">
         {loading && <Skeleton className="h-60" />}
         {error && <InlineError onRetry={retry} />}
-        {data && empty && <Empty title="ยังไม่มีข้อมูลในช่วงนี้" hint="จดรายการในแชตแล้วกลับมาดูกราฟได้เลย" />}
+        {data && empty && <Empty title="ยังไม่มีข้อมูลในช่วงนี้" hint="กรุณาบันทึกรายการในแชต แล้วกลับมาดูกราฟ" />}
         {data && !empty && (
           <>
             <div className="h-60" aria-hidden="true">

@@ -57,7 +57,7 @@ it("preserves consent on failure and requires login on 401", async () => {
   expect(toggle().getAttribute("aria-checked")).toBe("true");
 });
 
-// The chat consent card's "อ่านเพิ่ม" link opens /settings?section=ai.
+// The chat consent card's "อ่านรายละเอียด" link opens /settings?section=ai.
 it.each([["?section=ai", 1], ["", 0]])("scrolls to the AI section for %s", (search, times) => {
   const scroll = vi.fn();
   Element.prototype.scrollIntoView = scroll;

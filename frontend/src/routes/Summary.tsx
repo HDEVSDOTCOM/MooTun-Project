@@ -45,7 +45,7 @@ export function Summary() {
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div>
               <h2 className="text-lg font-semibold text-ink">{insights.greeting}</h2>
-              <p className="text-sm text-muted">มาจดเงินกับหมูตุ๋นกันครับ</p>
+              <p className="text-sm text-muted">บันทึกรายรับรายจ่ายกับหมูตุ๋น</p>
             </div>
             <StreakChip days={insights.streak.days} />
           </div>
@@ -133,7 +133,7 @@ function TopCategories({ data }: { data: SummaryData }) {
       {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
       {error && <InlineError onRetry={retry} />}
       {totals && totals.items.length === 0 && (
-        <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="จดในแท็บรายการหรือพิมพ์ “ข้าว 50” ในแชต"
+        <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="บันทึกได้ในแท็บรายการ หรือพิมพ์ “ข้าว 50” ในแชต"
           action={<Link to="/transactions" className={btnPrimary}>ไปหน้ารายการ</Link>} />
       )}
       {totals && totals.items.length > 0 && <ShareBar totals={totals} />}
@@ -151,7 +151,7 @@ function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accoun
       {loading && <div className="space-y-3"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}
       {error && <InlineError onRetry={retry} />}
       {data && data.items.length === 0 && (
-        <EmptyState title="ยังไม่มีรายการ" hint="จดในแท็บรายการหรือผ่านแชตกับหมูตุ๋น"
+        <EmptyState title="ยังไม่มีรายการ" hint="บันทึกได้ในแท็บรายการหรือผ่านแชต"
           action={<Link to="/transactions" className={btnPrimary}>ไปหน้ารายการ</Link>} />
       )}
       {data && data.items.length > 0 && (

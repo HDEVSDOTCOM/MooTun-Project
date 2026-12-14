@@ -56,7 +56,7 @@ it("encodes the month as one query value and preserves the backend's Thai 422 de
 it("GETs insights with no query and parses the nested checklist and nullable streak date", async () => {
   const { fetchInsights } = await loadApi();
   const body: Insights = {
-    greeting: "สวัสดีตอนบ่ายครับ", advice: [], streak: { days: 0, last_recorded_on: null },
+    greeting: "สวัสดีตอนบ่าย", advice: [], streak: { days: 0, last_recorded_on: null },
     checklist: { items: [{ key: "first_transaction", done: false }, { key: "savings_goal", done: false },
       { key: "three_day_streak", done: false }], done_count: 0, total: 3, complete: false },
     as_of: "2026-12-13T09:00:00Z",

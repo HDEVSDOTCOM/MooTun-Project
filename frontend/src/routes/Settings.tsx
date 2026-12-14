@@ -32,15 +32,15 @@ const RATINGS = [1, 2, 3, 4, 5] as const;
 
 // Mirrors the chat commands in PRODUCT_SPEC.md; common actions also work directly in the Mini App.
 const COMMANDS: [command: string, meaning: string, kind?: keyof typeof transactionColors][] = [
-  ["ข้าว 50", "จดรายจ่าย (ไม่ต้องพิมพ์ “จ่าย” ถ้าชัดเจน)", "expense"],
-  ["เงินเดือน 20000", "จดรายรับ", "income"],
-  ["ได้เงิน 200 เข้าเงินเก็บ", "จดรายรับเข้าบัญชีที่ระบุ", "income"],
+  ["ข้าว 50", "บันทึกรายจ่าย (ไม่จำเป็นต้องพิมพ์ “จ่าย” หากข้อความชัดเจน)", "expense"],
+  ["เงินเดือน 20000", "บันทึกรายรับ", "income"],
+  ["ได้เงิน 200 เข้าเงินเก็บ", "บันทึกรายรับเข้าบัญชีที่ระบุ", "income"],
   ["โอน 500 จากบัญชีหลักไปเงินเก็บ", "โอนระหว่างบัญชี", "transfer"],
   ["ยอดบัญชี", "ดูยอดแต่ละบัญชี"],
-  ["เมื่อวานจ่าย 40 เดินทาง", "จดย้อนหลัง", "expense"],
-  ["กะเพรา 50 ↵ ชาไทย 45", "จดหลายรายการพร้อมกัน (แยกบรรทัดละรายการ)", "expense"],
-  ["แก้ 60 / แก้ เมื่อวาน", "แก้เฉพาะยอดเงินหรือวันที่ของรายการล่าสุด"],
-  ["แก้ ข้าว 60", "แก้รายการล่าสุดแบบเต็ม", "expense"],
+  ["เมื่อวานจ่าย 40 เดินทาง", "บันทึกย้อนหลัง", "expense"],
+  ["กะเพรา 50 ↵ ชาไทย 45", "บันทึกหลายรายการพร้อมกัน (แยกบรรทัดละรายการ)", "expense"],
+  ["แก้ 60 / แก้ เมื่อวาน", "แก้ไขเฉพาะยอดเงินหรือวันที่ของรายการล่าสุด"],
+  ["แก้ ข้าว 60", "แก้ไขรายการล่าสุดทั้งรายการ", "expense"],
   ["ลบรายการล่าสุด", "ลบรายการล่าสุด (ต้องยืนยัน)"],
   ["เลิกทำ", "กู้คืนรายการที่เพิ่งลบ"],
   ["ตั้งเป้า 1500 ซื้อหนังสือ", "ตั้งเป้าหมายการออม"],
@@ -68,7 +68,7 @@ export function Settings() {
       <Card>
         <CardTitle>คำสั่งในแชต</CardTitle>
         <p className="mb-3 text-sm text-muted">
-          แตะรายการในแท็บ “รายการ” เพื่อเพิ่ม แก้ไขหรือลบได้ทันที ตั้งเป้าออมเงิน ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมดได้ใน Mini App หรือพิมพ์คำสั่งในแชตกับน้องหมูตุ๋น
+          สามารถเพิ่ม แก้ไข หรือลบรายการได้ในแท็บ “รายการ” ส่วนการตั้งเป้าหมายการออม ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมด ทำได้ใน Mini App หรือพิมพ์คำสั่งในแชต
         </p>
         <ul className="divide-y divide-dashed divide-line">
           {COMMANDS.map(([command, meaning, kind]) => (
@@ -85,7 +85,7 @@ export function Settings() {
         <ul className="list-disc space-y-2 pl-5 text-sm text-ink-2">
           <li>ใช้การยืนยันตัวตน LINE เพื่อเรียกดูเฉพาะข้อมูลของคุณ ไม่ขอชื่อ รูปโปรไฟล์ หรืออีเมล</li>
           <li>Mini App จำเฉพาะธีมที่คุณเลือกในเบราว์เซอร์ โดยไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวร การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
-          <li>ออกจากหน้านี้แล้ว ข้อมูลที่แสดงจะถูกล้าง กลับมาเมื่อไรจะโหลดใหม่ การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE</li>
+          <li>เมื่อออกจากหน้านี้ ข้อมูลที่แสดงจะถูกล้าง และจะโหลดใหม่เมื่อกลับมา การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE แล้ว</li>
           <li>ยอดสุทธิของเดือนไม่ใช่ยอดเงินในธนาคาร และการออมแยกจากรายรับรายจ่าย</li>
         </ul>
       </Card>
@@ -116,7 +116,7 @@ function CategoriesCard() {
     <Card>
       <CardTitle>หมวดหมู่</CardTitle>
       <p className="mb-3 text-sm text-muted">
-        เพิ่มหมวดของคุณเอง เลือกไอคอน สี และคำที่ใช้จับคู่ หมวดตั้งต้น 14 หมวดยังอยู่ครบ
+        สามารถเพิ่มหมวดของคุณเอง โดยเลือกไอคอน สี และคำที่ใช้จับคู่ หมวดตั้งต้น 14 หมวดยังอยู่ครบ
       </p>
       <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>
         จัดการหมวดหมู่
@@ -140,7 +140,7 @@ function AiConsentCard() {
   const section = useRef<HTMLDivElement>(null);
   const consent = saved && saved.signal === signal ? saved.data : data;
   const shown = consent?.enabled === true;
-  // The chat consent card's "อ่านเพิ่ม" opens /settings?section=ai.
+  // The chat consent card's "อ่านรายละเอียด" opens /settings?section=ai.
   useEffect(() => {
     if (shown && new URLSearchParams(window.location.search).get("section") === "ai") {
       section.current?.scrollIntoView?.({ block: "start" });
@@ -172,7 +172,7 @@ function AiConsentCard() {
     <Card>
       <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
       <p id={help} className="mb-3 text-sm text-muted">
-        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
+        เมื่อระบบไม่สามารถอ่านรายการได้ ระบบจะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง สามารถปิดได้ตลอดเวลา
       </p>
       {consent.notice && <p className="mb-3 text-sm font-semibold">{consent.notice}</p>}
       {consent.provider && <p className="mb-3 text-xs text-muted">ผู้ให้บริการ: {consent.provider}</p>}
@@ -237,7 +237,7 @@ function LearnedWordsCard() {
       const result = await sendMe<ClearKeywordsResponse>("POST", "/api/me/keywords/clear", token, {});
       const cleared = typeof result?.cleared === "number" ? result.cleared : 0;
       setConfirming(false);
-      setDoneMessage(cleared > 0 ? `ล้างคำที่จำไว้แล้ว ${cleared} คำ` : "ยังไม่มีคำที่จำไว้ให้ล้าง");
+      setDoneMessage(cleared > 0 ? `ล้างคำที่จำไว้ ${cleared} คำเรียบร้อยแล้ว` : "ยังไม่มีคำที่จำไว้ให้ล้าง");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         requireAuth();
@@ -256,7 +256,7 @@ function LearnedWordsCard() {
     <Card>
       <CardTitle>คำที่จำไว้</CardTitle>
       <p className="mb-3 text-sm text-muted">
-        เมื่อคุณแก้หมวดหมู่ของรายการ น้องหมูตุ๋นจะจำคำนั้นไว้ใช้จดครั้งต่อไป ล้างได้ทุกเมื่อ รายการที่จดไว้แล้วไม่ถูกลบ
+        เมื่อคุณแก้ไขหมวดหมู่ของรายการ ระบบจะจำคำนั้นไว้ใช้ในการบันทึกครั้งต่อไป สามารถล้างได้ตลอดเวลา โดยรายการที่บันทึกไว้จะไม่ถูกลบ
       </p>
       {doneMessage && (
         <div role="status" className={`mb-3 ${noticeGood}`}>
@@ -283,7 +283,7 @@ function LearnedWordsCard() {
       ) : (
         <div role="alert" className="space-y-3 rounded-xl border border-line bg-track p-4">
           <p className="text-sm text-ink-2">
-            น้องหมูตุ๋นจะลืมคำที่เคยจำจากการแก้หมวดหมู่ทั้งหมด และจัดหมวดตามกติกามาตรฐานแทน
+            ระบบจะลบคำที่จำจากการแก้ไขหมวดหมู่ทั้งหมด และจัดหมวดตามเกณฑ์มาตรฐานแทน
           </p>
           <div className="flex gap-3">
             <button
@@ -416,14 +416,14 @@ function FeedbackCard() {
         </div>
 
         <div>
-          <label htmlFor={commentId} className="text-sm text-muted">ข้อเสนอแนะเพิ่มเติม (ไม่ใส่ก็ได้)</label>
+          <label htmlFor={commentId} className="text-sm text-muted">ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)</label>
           <textarea
             id={commentId}
             rows={3}
             maxLength={MAX_FEEDBACK_COMMENT}
             disabled={sending}
             value={comment}
-            placeholder="บอกสิ่งที่ชอบหรืออยากให้ปรับปรุง"
+            placeholder="ระบุสิ่งที่ชอบหรือต้องการให้ปรับปรุง"
             onChange={(event) => {
               setComment(event.target.value);
               setDoneMessage(null);
@@ -495,9 +495,9 @@ function ProblemReportCard() {
     if (sent) {
       setText("");
       setOpen(false);
-      setDoneMessage("ส่งแจ้งปัญหาในแชตแล้ว น้องหมูตุ๋นจะตอบรหัสอ้างอิง PR- ในแชต");
+      setDoneMessage("ส่งรายงานปัญหาในแชตเรียบร้อยแล้ว ระบบจะตอบรหัสอ้างอิง PR- ในแชต");
     } else {
-      setErrorMessage("ส่งข้อความเข้าแชตไม่สำเร็จ ลองพิมพ์ “แจ้งปัญหา <ข้อความ>” ในแชตกับน้องหมูตุ๋นแทน");
+      setErrorMessage("ไม่สามารถส่งข้อความเข้าแชตได้ กรุณาพิมพ์ “แจ้งปัญหา <ข้อความ>” ในแชตแทน");
     }
   };
 
@@ -505,12 +505,12 @@ function ProblemReportCard() {
     <Card>
       <CardTitle>แจ้งปัญหา</CardTitle>
       <p className="mb-3 text-sm text-muted">
-        พบปัญหาในการใช้งาน? ส่งรายละเอียดให้ทีมงาน ระบบจะตอบรหัสอ้างอิง PR- ในแชต ไม่กระทบรายการที่จดไว้
+        หากพบปัญหาในการใช้งาน กรุณาส่งรายละเอียดให้ทีมงาน ระบบจะตอบรหัสอ้างอิง PR- ในแชต โดยไม่กระทบรายการที่บันทึกไว้
       </p>
 
       {!available && (
         <p role="note" className="mb-3 rounded-xl bg-track px-3 py-2 text-sm text-ink-2">
-          ส่งได้เมื่อเปิดหน้านี้จากแชตกับน้องหมูตุ๋นในแอป LINE หรือพิมพ์ “แจ้งปัญหา &lt;ข้อความ&gt;” ในแชตได้เลย
+          สามารถส่งได้เมื่อเปิดหน้านี้จากแชตในแอป LINE หรือพิมพ์ “แจ้งปัญหา &lt;ข้อความ&gt;” ในแชต
         </p>
       )}
 

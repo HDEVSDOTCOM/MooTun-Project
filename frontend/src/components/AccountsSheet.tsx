@@ -108,19 +108,19 @@ function AccountEditor({ item, busy, onCancel, onDone }: {
     try {
       if (action === "delete") {
         const result = await sendMe<{ archived: boolean }>("DELETE", path, token, { confirm: true });
-        onDone(result?.archived ? "เก็บบัญชีถาวรแล้ว" : "ลบบัญชีแล้ว");
+        onDone(result?.archived ? "เก็บบัญชีถาวรเรียบร้อยแล้ว" : "ลบบัญชีเรียบร้อยแล้ว");
       } else if (action === "archive" && item) {
         await sendMe("PATCH", path, token, {
           name: item.name, kind: item.kind, icon: item.icon, hue: item.hue,
           opening_balance_baht: item.opening_balance_baht, archived: !item.archived,
         });
-        onDone(item.archived ? "เปิดใช้บัญชีอีกครั้งแล้ว" : "เก็บบัญชีถาวรแล้ว");
+        onDone(item.archived ? "เปิดใช้บัญชีอีกครั้งเรียบร้อยแล้ว" : "เก็บบัญชีถาวรเรียบร้อยแล้ว");
       } else if (draft) {
         const signature = JSON.stringify(draft);
         if (!item && pending.current?.signature !== signature) pending.current = { signature, id: createRequestId() };
         const body = !item && pending.current ? { ...draft, request_id: pending.current.id } : draft;
         await sendMe(item ? "PATCH" : "POST", path, token, body);
-        onDone("บันทึกบัญชีแล้ว");
+        onDone("บันทึกบัญชีเรียบร้อยแล้ว");
       }
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) requireAuth();
@@ -164,7 +164,7 @@ function AccountEditor({ item, busy, onCancel, onDone }: {
           <label htmlFor={`${id}-opening`} className="text-sm text-muted">ยอดเริ่มต้น (บาท)</label>
           <input id={`${id}-opening`} className={`mt-1 tabular-nums ${inputBase}`} value={opening}
             inputMode={kind === "debt" ? "text" : "decimal"} onChange={(event) => setOpening(event.target.value)} />
-          {kind === "debt" && <p className="mt-1 text-xs text-muted">ใส่ยอดหนี้เป็นจำนวนติดลบ เช่น −500</p>}
+          {kind === "debt" && <p className="mt-1 text-xs text-muted">กรุณาระบุยอดหนี้เป็นจำนวนติดลบ เช่น −500</p>}
           {hint("opening_balance_baht")}
         </div>
         <div className="flex items-end gap-2">
@@ -197,7 +197,7 @@ function AccountEditor({ item, busy, onCancel, onDone }: {
         <div className="space-y-2 border-t border-line pt-2">
           {confirm ? (
             <>
-              <p className="text-sm text-muted">บัญชีที่มีรายการจะถูกเก็บถาวรและยังดูประวัติได้</p>
+              <p className="text-sm text-muted">บัญชีที่มีรายการจะถูกเก็บถาวรและยังสามารถดูประวัติได้</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btnDanger} disabled={sending} onClick={() => void run("delete")}>ยืนยันการลบ</button>
                 <button type="button" className={btnGhost} disabled={sending} onClick={() => setConfirm(false)}>ยกเลิก</button>

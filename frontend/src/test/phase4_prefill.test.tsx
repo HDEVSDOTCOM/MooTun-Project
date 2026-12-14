@@ -52,7 +52,7 @@ it("loads with the token, consumes the URL and does not write until the user sav
   expect(state.send).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("รายละเอียด"), { target: { value: "แก้จากข้อเสนอ" } });
   fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
-  await screen.findByText("บันทึกแล้ว");
+  await screen.findByText("บันทึกเรียบร้อยแล้ว");
   expect(state.send).toHaveBeenCalledExactlyOnceWith("POST", "/api/me/transactions", "tok", {
     ...proposal, description: "แก้จากข้อเสนอ", request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
   });

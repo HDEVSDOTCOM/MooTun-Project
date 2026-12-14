@@ -83,7 +83,7 @@ describe("Savings forms", () => {
       deadline: null,
     });
     expect(retry).toHaveBeenCalledOnce();
-    expect(screen.getByRole("status").textContent).toContain("ตั้งเป้าหมายการออมแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("ตั้งเป้าหมายการออมเรียบร้อยแล้ว");
   });
 
   it("blocks invalid target amount locally and shows server 422 field error on goal edit", async () => {
@@ -108,7 +108,7 @@ describe("Savings forms", () => {
     fireEvent.click(screen.getByRole("button", { name: "แก้ไขเป้าหมาย" }));
     expect((screen.getByLabelText("ชื่อเป้าหมาย") as HTMLInputElement).value).toBe("หนังสือ");
     expect((screen.getByLabelText("ยอดเป้าหมาย (บาท)") as HTMLInputElement).value).toBe("1500.00");
-    expect((screen.getByLabelText("วันครบกำหนด (ไม่ใส่ก็ได้)") as HTMLInputElement).value).toBe("2026-12-31");
+    expect((screen.getByLabelText("วันครบกำหนด (ไม่บังคับ)") as HTMLInputElement).value).toBe("2026-12-31");
 
     fireEvent.change(screen.getByLabelText("ยอดเป้าหมาย (บาท)"), { target: { value: "1,20.5" } });
     await act(async () => {
@@ -252,7 +252,7 @@ describe("Settings actions", () => {
     expect(screen.getByRole("alert").textContent).toContain("กรุณาเลือกคะแนนระหว่าง 1 ถึง 5 ดาว");
 
     fireEvent.click(screen.getByRole("radio", { name: "5 ดาว" }));
-    fireEvent.change(screen.getByLabelText("ข้อเสนอแนะเพิ่มเติม (ไม่ใส่ก็ได้)"), {
+    fireEvent.change(screen.getByLabelText("ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)"), {
       target: { value: "  ใช้งานสะดวกขึ้นมาก  " },
     });
 
@@ -270,7 +270,7 @@ describe("Settings actions", () => {
     const secondBody = state.send.mock.calls[1][3] as { request_id: string };
     expect(secondBody.request_id).toBe(firstBody.request_id);
     expect(screen.getByRole("status").textContent).toContain("ขอบคุณสำหรับคะแนนและข้อเสนอแนะ");
-    expect((screen.getByLabelText("ข้อเสนอแนะเพิ่มเติม (ไม่ใส่ก็ได้)") as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByLabelText("ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)") as HTMLTextAreaElement).value).toBe("");
   });
 
   it("executes two-step delete-all confirm flow and reloads session on success", async () => {

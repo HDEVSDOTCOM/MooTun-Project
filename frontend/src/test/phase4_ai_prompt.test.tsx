@@ -37,7 +37,7 @@ it("asks only an undecided user, outside Settings, when AI is on", () => {
 it("records the answer once and disappears, sending nothing before a press", async () => {
   show();
   expect(state.send).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "ไม่ใช้" }));
+  fireEvent.click(screen.getByRole("button", { name: "ไม่ใช้งาน" }));
   await waitFor(() => expect(yes()).toBeNull());
   expect(state.send.mock.calls).toEqual([["PUT", "/api/me/ai-consent", "tok", { consented: false }]]);
 });

@@ -44,8 +44,8 @@ afterEach(() => {
 it.each([
   ["บันทึกรายจ่าย", "รายจ่าย"],
   ["บันทึกรายรับ", "รายรับ"],
-  ["จดรายการแรก", "รายจ่าย"],
-  ["จด 3 วันติด", "รายจ่าย"],
+  ["บันทึกรายการแรก", "รายจ่าย"],
+  ["บันทึกครบ 3 วันติดต่อกัน", "รายจ่าย"],
 ])("opens the real AddSheet in the correct mode from %s", async (label, type) => {
   showSummary();
   fireEvent.click(await screen.findByRole("button", { name: label }));
@@ -54,7 +54,7 @@ it.each([
   expect(radio.getAttribute("aria-checked")).toBe("true");
 });
 
-it.each(["ออม", "ตั้งเป้าออม"])("navigates to the savings tab from %s", async (label) => {
+it.each(["ออม", "ตั้งเป้าหมายการออม"])("navigates to the savings tab from %s", async (label) => {
   showSummary();
   fireEvent.click(await screen.findByRole("link", { name: label }));
   expect(window.location.pathname).toBe("/app/savings");
@@ -82,7 +82,7 @@ it("does not offer export in preview", async () => {
 it("hides the complete checklist and remembers it across remounts after the streak lapses", async () => {
   expect(ready.checklist.complete).toBe(true);
   const mounted = showSummary(ready);
-  await screen.findByText(`จดติดกัน ${ready.streak.days} วัน`);
+  await screen.findByText(`บันทึกต่อเนื่อง ${ready.streak.days} วัน`);
   await waitFor(() => expect(localStorage.getItem(storageKey)).toBe("1"));
   expect(screen.queryByRole("region", { name: "เริ่มต้นกับหมูตุ๋น" })).toBeNull();
   mounted.unmount();
@@ -98,7 +98,7 @@ it("shows the greeting and checklist progress, but no advice or streak for an em
   expect(within(checklist).getByText("0/3")).toBeTruthy();
   expect(within(checklist).getAllByRole("listitem")).toHaveLength(3);
   expect(screen.queryByRole("region", { name: "หมูตุ๋นแนะนำ" })).toBeNull();
-  expect(screen.queryByText(/จดติดกัน/)).toBeNull();
+  expect(screen.queryByText(/บันทึกต่อเนื่อง/)).toBeNull();
 });
 
 it("shows at most two pieces of advice in API order", async () => {

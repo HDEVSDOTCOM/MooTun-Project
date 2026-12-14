@@ -118,7 +118,8 @@ def test_card_and_help_copy_keep_the_pig():
 
 # Owner's choice (2026-12-14): chat copy is formal Thai without polite particles or chatty endings.
 CASUAL = re.compile(r"ครับ|ค่ะ|นะคะ|จ้า|เลยนะ|ได้เลย|โอเค")
-CHAT_SOURCES = ("messages.py", "app.py", "flex.py", "dashboard.py", "insights.py", "replies.py")
+CHAT_SOURCES = ("messages.py", "app.py", "flex.py", "dashboard.py", "insights.py", "replies.py",
+                "repository.py", "webapp_auth.py", "webapp_edit.py", "webapp_routes.py")
 
 
 def _strings(name: str) -> list[str]:
@@ -141,6 +142,15 @@ def test_chat_copy_is_formal(name):
     # The one exception is the title the owner worded for turning AI on.
     casual = [text for text in _strings(name)
               if CASUAL.search(text) and text != messages.AI_CONSENT_GRANTED.title]
+    assert casual == []
+
+
+def test_mini_app_copy_is_formal():
+    source = Path(messages.__file__).parent / "frontend" / "src"
+    casual = [f"{path.name}:{number}: {line.strip()}"
+              for path in sorted(source.rglob("*.ts*")) if "test" not in path.parts
+              for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+              if CASUAL.search(line)]
     assert casual == []
 
 

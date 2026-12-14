@@ -113,7 +113,7 @@ def normalize_amount_baht(raw: object, *, field: str = "amount_baht", signed: bo
     if not trimmed:
         raise _invalid(field, "กรุณากรอกจำนวนเงิน")
     if TOO_MANY_DECIMALS.fullmatch(trimmed) is not None:
-        raise _invalid(field, "ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง")
+        raise _invalid(field, "กรุณาระบุทศนิยมไม่เกิน 2 ตำแหน่ง")
     if PLAIN_AMOUNT.fullmatch(trimmed) is None and GROUPED_AMOUNT.fullmatch(trimmed) is None:
         if "," in trimmed:
             raise _invalid(field, "คั่นหลักพันด้วยลูกน้ำไม่ถูกต้อง เช่น 1,200.50")
@@ -141,7 +141,7 @@ def parse_occurred_on(raw: object, *, today: date, field: str = "occurred_on") -
     except ValueError:
         raise _invalid(field, "วันที่ไม่มีอยู่จริงในปฏิทิน") from None
     if occurred_on > today:
-        raise _invalid(field, "เลือกวันที่ในอนาคตไม่ได้")
+        raise _invalid(field, "ไม่สามารถเลือกวันที่ในอนาคตได้")
     if occurred_on < EARLIEST:
         raise _invalid(field, "เลือกได้ตั้งแต่วันที่ 1 ม.ค. 2543 เป็นต้นไป")
     return occurred_on
@@ -151,7 +151,7 @@ def parse_occurred_time(raw: object) -> time | None:
     if raw is None:
         return None
     if not isinstance(raw, str) or ISO_TIME.fullmatch(raw) is None:
-        raise _invalid("occurred_time", "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30 ครับ")
+        raise _invalid("occurred_time", "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30")
     return time.fromisoformat(raw)
 
 
@@ -222,7 +222,7 @@ def reject_unsafe_text(value: str, *, field: str, label: str) -> None:
     """422 for text PostgreSQL cannot store (NUL, lone surrogates) instead of a 500 from the driver."""
 
     if UNSAFE_TEXT.search(value) is not None:
-        raise _invalid(field, f"{label}มีอักขระพิเศษที่ระบบบันทึกไม่ได้ กรุณาลบอักขระนั้นแล้วลองใหม่")
+        raise _invalid(field, f"{label}มีอักขระพิเศษที่ระบบไม่สามารถบันทึกได้ กรุณาลบอักขระนั้นแล้วลองอีกครั้ง")
 
 
 def _parse_description(raw: object) -> str | None:

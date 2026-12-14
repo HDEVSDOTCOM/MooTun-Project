@@ -32,12 +32,12 @@ export function Savings() {
 
   const handleGoalSaved = (isUpdate: boolean) => {
     setEditingGoal(false);
-    setStatusMessage(isUpdate ? "อัปเดตเป้าหมายการออมแล้ว" : "ตั้งเป้าหมายการออมแล้ว");
+    setStatusMessage(isUpdate ? "อัปเดตเป้าหมายการออมเรียบร้อยแล้ว" : "ตั้งเป้าหมายการออมเรียบร้อยแล้ว");
     retry();
   };
 
   const handleProgressSaved = () => {
-    setStatusMessage("เพิ่มเงินออมแล้ว");
+    setStatusMessage("เพิ่มเงินออมเรียบร้อยแล้ว");
     retry();
   };
 
@@ -55,7 +55,7 @@ export function Savings() {
           <CardTitle>เป้าหมายการออม</CardTitle>
           <Empty
             title="ยังไม่มีเป้าหมาย"
-            hint="ตั้งเป้าหมายด้านล่างได้เลย หรือพิมพ์ “ตั้งเป้า 1500 ซื้อหนังสือ” ในแชต"
+            hint="กรุณาตั้งเป้าหมายด้านล่าง หรือพิมพ์ “ตั้งเป้า 1500 ซื้อหนังสือ” ในแชต"
           />
           <div className="mt-2">
             <GoalForm goal={null} onSaved={() => handleGoalSaved(false)} />
@@ -114,8 +114,8 @@ export function pacePlan(goal: SavingsGoal, today = bangkokToday()): string | nu
   const [year, month] = goal.deadline.split("-").map(Number);
   const [thisYear, thisMonth] = today.split("-").map(Number);
   const months = year * 12 + month - (thisYear * 12 + thisMonth);
-  if (months <= 1) return `ต้องออมอีก ${baht(goal.remaining_baht)} ก่อนถึงกำหนด`;
-  return `ออมเดือนละ ${baht(fromSatang(Math.ceil(remaining / months)))} จะถึงเป้าทันกำหนด`;
+  if (months <= 1) return `ควรออมอีก ${baht(goal.remaining_baht)} ก่อนถึงกำหนด`;
+  return `ควรออมเดือนละ ${baht(fromSatang(Math.ceil(remaining / months)))} เพื่อให้ถึงเป้าหมายทันกำหนด`;
 }
 
 function Goal({
@@ -174,7 +174,7 @@ function Goal({
 
       {(done || pace) && (
         <p className={`mt-4 rounded-xl px-3 py-2 text-sm font-medium ${done ? "bg-income-soft text-income-ink" : overdue ? "bg-expense-soft text-negative" : "bg-inset text-ink"}`}>
-          {done ? "ถึงเป้าแล้ว" : pace}
+          {done ? "ถึงเป้าหมายแล้ว" : pace}
         </p>
       )}
 
@@ -314,7 +314,7 @@ function GoalForm({
 
       <div>
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={ids.deadline} className="text-sm text-muted">วันครบกำหนด (ไม่ใส่ก็ได้)</label>
+          <label htmlFor={ids.deadline} className="text-sm text-muted">วันครบกำหนด (ไม่บังคับ)</label>
           {deadline && (
             <button
               type="button"
@@ -438,7 +438,7 @@ function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputR
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
       <p className="text-sm text-muted">
-        ยอดออมแยกจากรายรับรายจ่ายของเดือน ทำที่นี่ได้ทันทีหรือพิมพ์ <span className="font-medium text-ink">“ออม 100”</span> ในแชต
+        ยอดออมแยกจากรายรับรายจ่ายของเดือน สามารถบันทึกที่นี่หรือพิมพ์ <span className="font-medium text-ink">“ออม 100”</span> ในแชต
       </p>
       <div>
         <label htmlFor={amountId} className="text-sm text-muted">จำนวนเงินที่ต้องการออม (บาท)</label>

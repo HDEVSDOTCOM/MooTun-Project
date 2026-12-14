@@ -55,13 +55,13 @@ describe("day totals", () => {
 describe("savings", () => {
   it("splits what is left over the months to the deadline, rounded up", () => {
     // December to March: four months for an April deadline.
-    expect(pacePlan(goal("17500.00", "2027-04-01"), "2026-12-12")).toBe("ออมเดือนละ ฿4,375.00 จะถึงเป้าทันกำหนด");
-    expect(pacePlan(goal("100.00", "2027-03-15"), "2026-12-12")).toBe("ออมเดือนละ ฿33.34 จะถึงเป้าทันกำหนด");
+    expect(pacePlan(goal("17500.00", "2027-04-01"), "2026-12-12")).toBe("ควรออมเดือนละ ฿4,375.00 เพื่อให้ถึงเป้าหมายทันกำหนด");
+    expect(pacePlan(goal("100.00", "2027-03-15"), "2026-12-12")).toBe("ควรออมเดือนละ ฿33.34 เพื่อให้ถึงเป้าหมายทันกำหนด");
   });
 
   it("covers a deadline this month or next, a past one, and no deadline", () => {
-    expect(pacePlan(goal("500.00", "2026-12-31"), "2026-12-12")).toBe("ต้องออมอีก ฿500.00 ก่อนถึงกำหนด");
-    expect(pacePlan(goal("500.00", "2027-01-05"), "2026-12-12")).toBe("ต้องออมอีก ฿500.00 ก่อนถึงกำหนด");
+    expect(pacePlan(goal("500.00", "2026-12-31"), "2026-12-12")).toBe("ควรออมอีก ฿500.00 ก่อนถึงกำหนด");
+    expect(pacePlan(goal("500.00", "2027-01-05"), "2026-12-12")).toBe("ควรออมอีก ฿500.00 ก่อนถึงกำหนด");
     expect(pacePlan(goal("500.00", "2026-12-01"), "2026-12-12")).toBe("เลยกำหนดแล้ว ยังขาด ฿500.00");
     expect(pacePlan(goal("500.00", null), "2026-12-12")).toBeNull();
     expect(pacePlan(goal("0.00", "2027-04-01"), "2026-12-12")).toBeNull();

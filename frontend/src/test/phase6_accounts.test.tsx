@@ -89,7 +89,7 @@ it("shows debt in red with its label and creates a signed opening balance from t
   fireEvent.change(screen.getByLabelText("ไอคอน"), { target: { value: "bills" } });
   fireEvent.change(screen.getByLabelText("สี"), { target: { value: "slate" } });
   fireEvent.click(screen.getByRole("button", { name: "บันทึกบัญชี" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("บันทึกบัญชีแล้ว"));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("บันทึกบัญชีเรียบร้อยแล้ว"));
   expect(send).toHaveBeenCalledExactlyOnceWith("POST", "/api/me/accounts", "tok", expect.objectContaining({
     name: "บัตรใหม่", kind: "debt", icon: "bills", hue: "slate", opening_balance_baht: "-500.25",
   }));

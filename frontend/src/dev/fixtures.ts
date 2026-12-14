@@ -190,8 +190,8 @@ function insights(scenario: PreviewScenario): Insights {
   const hasTransaction = scenario !== "empty";
   const full = scenario === "full";
   return {
-    greeting: "สวัสดีตอนบ่ายครับ",
-    advice: full ? ["จดติดกันครบ 3 วันแล้วครับ!", "ออมเดือนละ 1,469.9 บาท จะถึงเป้าทันกำหนดครับ"] : [],
+    greeting: "สวัสดีตอนบ่าย",
+    advice: full ? ["บันทึกต่อเนื่องครบ 3 วันแล้ว", "ควรออมเดือนละ 1,469.9 บาท เพื่อให้ถึงเป้าหมายทันกำหนด"] : [],
     streak: { days: full ? 3 : hasTransaction ? 1 : 0, last_recorded_on: hasTransaction ? today : null },
     checklist: {
       items: [

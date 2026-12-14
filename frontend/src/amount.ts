@@ -30,7 +30,7 @@ export function normalizeAmount(raw: string, signed = false): AmountResult {
     return { ok: false, error: "กรุณากรอกจำนวนเงิน" };
   }
   if (TOO_MANY_DECIMALS.test(trimmed)) {
-    return { ok: false, error: "ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง" };
+    return { ok: false, error: "กรุณาระบุทศนิยมไม่เกิน 2 ตำแหน่ง" };
   }
   if (!PLAIN_AMOUNT.test(trimmed) && !GROUPED_AMOUNT.test(trimmed)) {
     if (trimmed.includes(",")) {

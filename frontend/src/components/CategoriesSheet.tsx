@@ -179,8 +179,8 @@ function CategoryList({ kind, status, onKindChange, onOpen }: {
       {status && <div role="status" className={noticeGood}>{status}</div>}
       {body}
       <p className="text-sm text-muted">
-        หมวดตั้งต้นแก้หรือลบไม่ได้ · หมวดของคุณ {ownCount}/{MAX_USER_CATEGORIES}
-        {full ? " ครบจำนวนแล้ว ลบหมวดที่ไม่ใช้ก่อนเพิ่มใหม่" : ""}
+        ไม่สามารถแก้ไขหรือลบหมวดตั้งต้นได้ · หมวดของคุณ {ownCount}/{MAX_USER_CATEGORIES}
+        {full ? " ครบจำนวนแล้ว กรุณาลบหมวดที่ไม่ใช้ก่อนเพิ่มใหม่" : ""}
       </p>
       <button
         type="button"
@@ -244,7 +244,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       return null;
     }
     if (list.length >= MAX_CATEGORY_KEYWORDS) {
-      setFieldError({ field: "keywords", message: `ใส่คำได้ไม่เกิน ${MAX_CATEGORY_KEYWORDS} คำ` });
+      setFieldError({ field: "keywords", message: `เพิ่มคำได้ไม่เกิน ${MAX_CATEGORY_KEYWORDS} คำ` });
       return null;
     }
     return [...list, word];
@@ -265,7 +265,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       setFieldError({ field: error.field, message: error.detail ?? FALLBACK_FIELD_HINT });
     } else if (error instanceof ApiError && error.code === "NOT_FOUND") {
       refresh();
-      setErrorMessage("ไม่พบหมวดนี้แล้ว อาจถูกลบไปก่อนหน้า");
+      setErrorMessage("ไม่พบหมวดนี้ อาจถูกลบไปก่อนหน้านี้");
     } else if (error instanceof ApiError && error.code === "CONFLICT") {
       setErrorMessage(error.detail ?? CONFLICT_HINT);
     } else if (error instanceof ApiError && error.detail) {
@@ -281,7 +281,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
     setErrorMessage(null);
     const trimmed = name.trim();
     if (!trimmed) {
-      setFieldError({ field: "name", message: "กรุณาใส่ชื่อหมวด" });
+      setFieldError({ field: "name", message: "กรุณาระบุชื่อหมวด" });
       return;
     }
     if (trimmed.length > MAX_CATEGORY_NAME) {
@@ -315,7 +315,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       busy.current = false;
       refresh();
       bump();
-      onDone(editingId !== null ? `บันทึกหมวด ${trimmed} แล้ว` : `เพิ่มหมวด ${trimmed} แล้ว`);
+      onDone(editingId !== null ? `บันทึกหมวด ${trimmed} เรียบร้อยแล้ว` : `เพิ่มหมวด ${trimmed} เรียบร้อยแล้ว`);
     } catch (error) {
       busy.current = false;
       setSending(false);
@@ -336,7 +336,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       bump();
       const moved = typeof result?.moved === "number" ? result.moved : 0;
       const target = typeof result?.moved_to === "string" ? result.moved_to : FALLBACK[kind];
-      onDone(moved > 0 ? `ลบหมวด ${item?.name} แล้ว ย้าย ${moved} รายการไปที่ ${target}` : `ลบหมวด ${item?.name} แล้ว`);
+      onDone(moved > 0 ? `ลบหมวด ${item?.name} เรียบร้อยแล้ว ย้าย ${moved} รายการไปที่ ${target}` : `ลบหมวด ${item?.name} เรียบร้อยแล้ว`);
     } catch (error) {
       busy.current = false;
       setSending(false);
@@ -455,7 +455,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
         <label htmlFor={keywordId} className="text-sm text-muted">
           คำที่ใช้จับคู่ ({keywords.length}/{MAX_CATEGORY_KEYWORDS})
         </label>
-        <p className="text-xs text-muted">พิมพ์ในแชตแล้วมีคำเหล่านี้ น้องหมูตุ๋นจะจัดเข้าหมวดนี้</p>
+        <p className="text-xs text-muted">เมื่อข้อความในแชตมีคำเหล่านี้ ระบบจะจัดเข้าหมวดนี้</p>
         <div className="mt-2 flex gap-2">
           <input
             id={keywordId}

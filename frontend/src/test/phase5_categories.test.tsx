@@ -113,7 +113,7 @@ describe("categories sheet", () => {
     expect(screen.getByRole("button", { name: "ลบคำ ไข่มุก" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
 
-    expect(await screen.findByText("เพิ่มหมวด ชานม แล้ว")).toBeTruthy();
+    expect(await screen.findByText("เพิ่มหมวด ชานม เรียบร้อยแล้ว")).toBeTruthy();
     const [method, path, token, body] = call();
     expect([method, path, token]).toEqual(["POST", "/api/me/categories", "tok"]);
     expect(Object.keys(body).sort()).toEqual(["hue", "icon", "keywords", "name", "request_id", "transaction_type"]);
@@ -141,7 +141,7 @@ describe("categories sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "ลบคำ ลาเต้" }));
     fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
 
-    expect(await screen.findByText("บันทึกหมวด กาแฟเย็น แล้ว")).toBeTruthy();
+    expect(await screen.findByText("บันทึกหมวด กาแฟเย็น เรียบร้อยแล้ว")).toBeTruthy();
     expect(call()).toEqual(["PATCH", "/api/me/categories/4", "tok", { name: "กาแฟเย็น", icon: "coffee", hue: "amber", keywords: [] }]);
     expect(bump).toHaveBeenCalledOnce();
   });
@@ -161,7 +161,7 @@ describe("categories sheet", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "ลบหมวดนี้" }));
     fireEvent.click(screen.getByRole("button", { name: "ยืนยันลบ" }));
-    expect(await screen.findByText("ลบหมวด กาแฟ แล้ว ย้าย 3 รายการไปที่ อื่นๆ")).toBeTruthy();
+    expect(await screen.findByText("ลบหมวด กาแฟ เรียบร้อยแล้ว ย้าย 3 รายการไปที่ อื่นๆ")).toBeTruthy();
     expect(call()).toEqual(["DELETE", "/api/me/categories/4", "tok", { confirm: true }]);
     expect(bump).toHaveBeenCalledOnce();
   });
@@ -194,7 +194,7 @@ describe("categories sheet", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "เพิ่มหมวด" }));
     fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
-    expect(screen.getByText("กรุณาใส่ชื่อหมวด")).toBeTruthy();
+    expect(screen.getByText("กรุณาระบุชื่อหมวด")).toBeTruthy();
     expect(state.send).not.toHaveBeenCalled();
   });
 });

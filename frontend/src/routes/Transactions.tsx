@@ -140,7 +140,7 @@ export function Transactions() {
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
-            hint="กดปุ่ม + กลางแถบด้านล่าง หรือจดผ่านแชต เช่น “ข้าว 50”"
+            hint="กรุณากดปุ่ม + กลางแถบด้านล่าง หรือบันทึกผ่านแชต เช่น “ข้าว 50”"
           />
         </Card>
       )}
@@ -189,7 +189,7 @@ export function Transactions() {
       )}
       {visible?.truncated && (
         <p className="text-center text-sm text-muted">
-          แสดง {visible.limit} รายการล่าสุดของเดือน ดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
+          แสดง {visible.limit} รายการล่าสุดของเดือน สามารถดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
         </p>
       )}
       {editing && (

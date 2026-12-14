@@ -43,7 +43,7 @@ it("POSTs explicit null for a blank time", async () => {
   add();
   expect(timeInput().value).toBe("");
   fireEvent.click(saveButton());
-  await screen.findByText("บันทึกแล้ว");
+  await screen.findByText("บันทึกเรียบร้อยแล้ว");
   expect(state.send).toHaveBeenCalledWith("POST", "/api/me/transactions", "tok", expect.objectContaining({ occurred_time: null }));
 });
 
@@ -73,7 +73,7 @@ it("prefills the stored time in EditSheet and PATCHes null when cleared", async 
   expect(timeInput().value).toBe("14:30");
   fireEvent.change(timeInput(), { target: { value: "" } });
   fireEvent.click(saveButton());
-  await screen.findByText("บันทึกแล้ว");
+  await screen.findByText("บันทึกเรียบร้อยแล้ว");
   expect(state.send).toHaveBeenCalledWith("PATCH", "/api/me/transactions/7", "tok", expect.objectContaining({ occurred_time: null }));
 });
 

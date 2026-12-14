@@ -68,7 +68,7 @@ describe("Settings: ล้างคำที่จำไว้", () => {
     });
     expect(state.api).toHaveBeenCalledOnce();
     expect(state.api).toHaveBeenCalledWith("POST", "/api/me/keywords/clear", "tok", {});
-    expect(screen.getByRole("status").textContent).toContain("ล้างคำที่จำไว้แล้ว 3 คำ");
+    expect(screen.getByRole("status").textContent).toContain("ล้างคำที่จำไว้ 3 คำเรียบร้อยแล้ว");
     expect(screen.queryByRole("button", { name: "ยืนยันล้างคำ" })).toBeNull();
   });
 

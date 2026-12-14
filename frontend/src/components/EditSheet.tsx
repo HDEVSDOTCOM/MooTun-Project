@@ -37,7 +37,7 @@ const DELETE_NOTICE_MS = 1600;
 const ARM_MS = 3000;
 // A second touch this soon after arming is a double tap, not a confirmation.
 const CONFIRM_AFTER_MS = 400;
-const DELETE_UNDO_NOTE = "เอาคืนได้โดยพิมพ์ “เลิกทำ” ในแชตภายใน 10 นาที";
+const DELETE_UNDO_NOTE = "สามารถกู้คืนได้โดยพิมพ์ “เลิกทำ” ในแชตภายใน 10 นาที";
 
 // The row's own category stays selectable for its own type, so legacy rows save unchanged.
 // A row saved without a category gets a real one instead, since an empty one cannot be saved.
@@ -282,7 +282,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
       setFieldError({ field: "to_account_id", message: accountError });
       return;
     }
-    void run("PATCH", "บันทึกแล้ว", normalized.value);
+    void run("PATCH", "บันทึกเรียบร้อยแล้ว", normalized.value);
   };
 
   const remove = () => {
@@ -294,7 +294,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
       return;
     }
     if (Date.now() - armedAt.current < CONFIRM_AFTER_MS) return;
-    void run("DELETE", "ลบแล้ว");
+    void run("DELETE", "ลบเรียบร้อยแล้ว");
   };
 
   if (done) {

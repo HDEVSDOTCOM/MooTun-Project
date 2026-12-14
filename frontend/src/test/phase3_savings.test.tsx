@@ -65,12 +65,12 @@ describe("Phase 3 savings goal card", () => {
   it("shows the deadline and pacePlan's rounded-up monthly amount", () => {
     showGoal({ ...baseGoal, saved_baht: "1900.00", remaining_baht: "100.00", progress_percent: "95.00", deadline: "2027-03-15" });
     expect(screen.getByText("กำหนด 15 มี.ค. 2570")).toBeTruthy();
-    expect(screen.getByText("ออมเดือนละ ฿33.34 จะถึงเป้าทันกำหนด")).toBeTruthy();
+    expect(screen.getByText("ควรออมเดือนละ ฿33.34 เพื่อให้ถึงเป้าหมายทันกำหนด")).toBeTruthy();
   });
 
   it("shows 100% and completion instead of overdue advice even with a past deadline", () => {
     showGoal({ ...baseGoal, saved_baht: "2050.02", remaining_baht: "0.00", progress_percent: "100.00", deadline: "2026-12-01" });
-    expect(screen.getByText("ถึงเป้าแล้ว")).toBeTruthy();
+    expect(screen.getByText("ถึงเป้าหมายแล้ว")).toBeTruthy();
     expect(screen.getByText("100%")).toBeTruthy();
     expect(screen.getByText("฿0.00")).toBeTruthy();
     expect(screen.getByText("฿2,050.02")).toBeTruthy();
@@ -82,7 +82,7 @@ describe("Phase 3 savings goal card", () => {
     showGoal({ ...baseGoal, saved_baht: "1999.99", remaining_baht: "0.01", progress_percent: "100.00", deadline: "2026-12-01" });
     expect(screen.getByText("เลยกำหนดแล้ว ยังขาด ฿0.01")).toBeTruthy();
     expect(screen.getByText("99%")).toBeTruthy();
-    expect(screen.queryByText("ถึงเป้าแล้ว")).toBeNull();
+    expect(screen.queryByText("ถึงเป้าหมายแล้ว")).toBeNull();
     expect(progressBar().value).toBe(9999);
     expect(screen.queryByText(/ออมเดือนละ/)).toBeNull();
   });

@@ -46,6 +46,6 @@ export function AiProposalLink() {
   }, [phase, token, signal, pathname, search, hash, navigate, requireAuth, open]);
 
   return failed && failed === signal && !signal.aborted && pathname === "/transactions" ? (
-    <p role="status" className="mb-4 text-sm text-muted">เปิดข้อเสนอไม่ได้ ลิงก์อาจหมดอายุแล้ว คุณเพิ่มรายการเองได้ด้วยปุ่ม +</p>
+    <p role="status" className="mb-4 text-sm text-muted">ไม่สามารถเปิดข้อเสนอได้ ลิงก์อาจหมดอายุแล้ว สามารถเพิ่มรายการได้ด้วยปุ่ม +</p>
   ) : null;
 }

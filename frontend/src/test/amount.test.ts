@@ -19,9 +19,9 @@ describe("normalizeAmount", () => {
   });
 
   it("rejects more than 2 decimal places", () => {
-    expect(normalizeAmount("12.345")).toEqual({ ok: false, error: "ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง" });
-    expect(normalizeAmount("1,200.500")).toEqual({ ok: false, error: "ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง" });
-    expect(normalizeAmount("๑๒.๓๔๕")).toEqual({ ok: false, error: "ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง" });
+    expect(normalizeAmount("12.345")).toEqual({ ok: false, error: "กรุณาระบุทศนิยมไม่เกิน 2 ตำแหน่ง" });
+    expect(normalizeAmount("1,200.500")).toEqual({ ok: false, error: "กรุณาระบุทศนิยมไม่เกิน 2 ตำแหน่ง" });
+    expect(normalizeAmount("๑๒.๓๔๕")).toEqual({ ok: false, error: "กรุณาระบุทศนิยมไม่เกิน 2 ตำแหน่ง" });
   });
 
   it("rejects malformed comma grouping", () => {

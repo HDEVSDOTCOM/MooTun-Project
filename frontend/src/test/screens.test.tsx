@@ -266,7 +266,7 @@ describe("Savings", () => {
 describe("Settings", () => {
   it("explains that transactions can be edited and deleted in the app", () => {
     render(<Settings />);
-    expect(screen.getByText(/แก้ไขหรือลบได้ทันที/)).toBeTruthy();
+    expect(screen.getByText(/เพิ่ม แก้ไข หรือลบรายการได้/)).toBeTruthy();
     expect(screen.queryByText(/ดูข้อมูลอย่างเดียว/)).toBeNull();
   });
 

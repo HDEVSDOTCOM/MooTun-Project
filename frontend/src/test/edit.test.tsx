@@ -107,7 +107,7 @@ describe("EditSheet", () => {
       transaction_type: "expense", amount_baht: "1200.50", category: "อาหารเก่า", description: null,
       occurred_on: "2026-01-03", occurred_time: null,
     });
-    expect(screen.getByRole("status").textContent).toContain("บันทึกแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("บันทึกเรียบร้อยแล้ว");
     await act(async () => vi.advanceTimersByTime(800));
     expect(state.chat).toHaveBeenCalledWith("แก้รายการ #7 แล้ว");
     expect(state.chat.mock.invocationCallOrder[0]).toBeLessThan(state.close.mock.invocationCallOrder[0]);
@@ -147,7 +147,7 @@ describe("EditSheet", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
     });
-    expect(screen.getByRole("status").textContent).toContain("ลบแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("ลบเรียบร้อยแล้ว");
     expect(screen.getByRole("status").textContent).not.toContain("เลิกทำ");
     await act(async () => vi.advanceTimersByTime(800));
     expect(state.chat).toHaveBeenCalledWith(deleteReceipt(7));
@@ -166,7 +166,7 @@ describe("EditSheet", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
     });
-    expect(screen.getByRole("status").textContent).toContain("ลบแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("ลบเรียบร้อยแล้ว");
     expect(screen.getByRole("status").textContent).toContain("เลิกทำ");
     expect(screen.getByRole("status").textContent).toContain("10 นาที");
     await act(async () => vi.advanceTimersByTime(1600));
@@ -208,7 +208,7 @@ describe("EditSheet", () => {
       fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
     });
     expect(state.send).toHaveBeenCalledWith("DELETE", "/api/me/transactions/7", "tok", undefined);
-    expect(screen.getByRole("status").textContent).toContain("ลบแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("ลบเรียบร้อยแล้ว");
   });
 
   it("ignores an accidental double tap on delete", () => {
@@ -241,14 +241,14 @@ describe("EditSheet", () => {
 
   it("shows the server message under the rejected field and keeps the input", async () => {
     state.send = vi.fn(async () => {
-      throw new ApiError(422, "INVALID_FIELD", "occurred_on", "เลือกวันที่ในอนาคตไม่ได้");
+      throw new ApiError(422, "INVALID_FIELD", "occurred_on", "ไม่สามารถเลือกวันที่ในอนาคตได้");
     });
     renderSheet();
     fireEvent.change(screen.getByLabelText("วันที่"), { target: { value: "2026-01-04" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    expect(screen.getByRole("alert").textContent).toBe("เลือกวันที่ในอนาคตไม่ได้");
+    expect(screen.getByRole("alert").textContent).toBe("ไม่สามารถเลือกวันที่ในอนาคตได้");
     expect(screen.getByLabelText("วันที่").getAttribute("aria-invalid")).toBe("true");
     expect((screen.getByLabelText("วันที่") as HTMLInputElement).value).toBe("2026-01-04");
   });
@@ -413,7 +413,7 @@ describe("AddSheet", () => {
     });
     expect((body as { request_id: string }).request_id).toMatch(/^[0-9a-f]{32}$/);
 
-    expect(screen.getByRole("status").textContent).toContain("บันทึกแล้ว");
+    expect(screen.getByRole("status").textContent).toContain("บันทึกเรียบร้อยแล้ว");
     await act(async () => vi.advanceTimersByTime(800));
     expect(onSaved).toHaveBeenCalledWith(created);
     expect(onClose).toHaveBeenCalledOnce();

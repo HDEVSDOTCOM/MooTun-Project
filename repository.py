@@ -634,7 +634,7 @@ def save_account(
         raise AccountValidationError("opening_balance_baht", message)
     if row is not None and row.is_main:
         if name != MAIN_ACCOUNT_NAME or kind != "cash" or archived:
-            raise AccountValidationError("name", "บัญชีหลักเปลี่ยนชื่อ ประเภท หรือเก็บถาวรไม่ได้")
+            raise AccountValidationError("name", "ไม่สามารถเปลี่ยนชื่อ ประเภท หรือเก็บถาวรบัญชีหลักได้")
     others = list(session.scalars(select(Account).where(Account.line_user_id == user_id)))
     if any(other is not row and account_name_key(other.name) == account_name_key(name) for other in others):
         raise AccountValidationError("name", "มีบัญชีชื่อนี้แล้ว")
@@ -661,7 +661,7 @@ def remove_account(line_user_id: str, account_id: int, *, now: datetime, session
     if row is None:
         raise AccountValidationError("account_id", "ไม่พบบัญชี", missing=True)
     if row.is_main:
-        raise AccountValidationError("account_id", "ลบบัญชีหลักไม่ได้")
+        raise AccountValidationError("account_id", "ไม่สามารถลบบัญชีหลักได้")
     in_use = session.scalar(select(Transaction.id).where(
         Transaction.line_user_id == user_id,
         or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id),

@@ -280,7 +280,7 @@ only through the host's secret environment. `AI_BASE_URL` points at another serv
 Messages base; non-https turns AI off, never falls back. `python ai_parser.py` sends one
 made-up message to check key, model and speed. `AI_MODEL` sets its model id (default `claude-haiku-4-5`; `temperature`
 is sent only for that default). The consent card says only "external AI service", in two lines,
-and links ("อ่านเพิ่ม", when LIFF is configured) to `/app/settings?section=ai`, which scrolls to
+and links ("อ่านรายละเอียด", when LIFF is configured) to `/app/settings?section=ai`, which scrolls to
 the full text and the configured host. For a Gemini host the card adds
 `messages.AI_FREE_TIER_FOOTNOTE` and both Mini App prompts `messages.AI_FREE_TIER_NOTICE` (free
 tier: may be trained on and read by people, 18+) unless `AI_PAID_TIER=on`. The Mini App shows
@@ -392,13 +392,14 @@ Owner's choice (2026-12-14): every chat reply and card is formal, natural Thai w
 ครับ/ค่ะ and no chatty endings ("ได้เลย", "โอเค"); ask with "กรุณา", say "ไม่สามารถ" and
 "เรียบร้อยแล้ว", and call the app "ระบบ". The one exception is the card title
 "เปิดระบบ AI ของหมูตุ๋น พร้อมให้บริการแล้วครับ". `test_copy.py::test_chat_copy_is_formal`
-enforces it for the chat modules. Command words the user types are unchanged. The Mini App
-and the rich menu art have not been reworded yet.
+enforces it for the chat modules, the web routes and the Mini App source. Command words the
+user types are unchanged. The rich menu art keeps its own wording ("จด") by the owner's
+choice.
 
 Standing instruction (same date): when a later request, goal prompt or plan file supplies
 user-facing Thai in a casual voice, rewrite it formally without waiting to be told again, and
 say in the report which wording changed. This covers new and edited text in any part of the
-product, including the Mini App and rich menu when a task touches them.
+product, including the Mini App; leave the rich menu art alone unless the owner asks.
 
 ## Critical invariants
 

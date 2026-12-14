@@ -227,7 +227,7 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
   };
 
   if (done) {
-    return <SheetDone title="บันทึกแล้ว" />;
+    return <SheetDone title="บันทึกเรียบร้อยแล้ว" />;
   }
 
   return (

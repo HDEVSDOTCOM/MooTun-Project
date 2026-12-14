@@ -13,7 +13,7 @@ export const FALLBACK_FIELD_HINT = "ข้อมูลในช่องนี�
 export const CONFLICT_HINT = "มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง";
 export const MAX_TRANSACTION_DESCRIPTION = 500;
 export const EARLIEST_TRANSACTION_DATE = "2000-01-01";
-const TIME_HINT = "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30 ครับ";
+const TIME_HINT = "เวลาไม่ถูกต้อง ใช้รูปแบบ 24 ชั่วโมง HH:MM เช่น 14:30";
 
 export function validateTime(value: string, form: HTMLFormElement): FieldError | null {
   const input = form.elements.namedItem("occurred_time");
@@ -263,7 +263,7 @@ export function TransactionFormFields({
           id={ids.description}
           value={description}
           maxLength={MAX_TRANSACTION_DESCRIPTION}
-          placeholder="ไม่ใส่ก็ได้"
+          placeholder="ไม่บังคับ"
           onChange={(event) => onDescriptionChange(event.target.value)}
           aria-invalid={fieldError?.field === "description"}
           className={`mt-1 placeholder:text-muted ${input}${invalid("description")}`}

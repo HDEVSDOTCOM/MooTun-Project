@@ -38,15 +38,15 @@ export function AiConsentPrompt() {
   return (
     <div className="mb-6">
       <Card>
-        <CardTitle>ให้ AI ช่วยอ่านข้อความไหม</CardTitle>
+        <CardTitle>ต้องการให้ AI ช่วยอ่านข้อความหรือไม่</CardTitle>
         <p className="mb-3 text-sm text-muted">
-          เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API)
-          โดยไม่ส่ง LINE user ID และไม่บันทึกจนกว่าคุณจะกด
+          เมื่อระบบไม่สามารถอ่านข้อความบันทึกรายการได้ ระบบจะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API)
+          โดยไม่ส่ง LINE user ID และไม่บันทึกจนกว่าคุณจะกดบันทึก
         </p>
         {data.notice && <p className="mb-3 text-sm font-semibold">{data.notice}</p>}
         <div className="flex gap-3">
           <button type="button" disabled={sending} className={`${btnPrimary} flex-1`} onClick={() => void answer(true)}>ยินยอม</button>
-          <button type="button" disabled={sending} className={`${btnSecondary} flex-1`} onClick={() => void answer(false)}>ไม่ใช้</button>
+          <button type="button" disabled={sending} className={`${btnSecondary} flex-1`} onClick={() => void answer(false)}>ไม่ใช้งาน</button>
         </div>
         {failed && <InlineError message="บันทึกการตั้งค่าไม่สำเร็จ กรุณาลองอีกครั้ง" />}
       </Card>

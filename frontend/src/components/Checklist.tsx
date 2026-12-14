@@ -8,9 +8,9 @@ import { Card, CardTitle } from "./ui";
 type ChecklistData = Insights["checklist"];
 const storageKey = "mootun:checklist-done";
 const labels: Record<ChecklistData["items"][number]["key"], string> = {
-  first_transaction: "จดรายการแรก",
-  savings_goal: "ตั้งเป้าออม",
-  three_day_streak: "จด 3 วันติด",
+  first_transaction: "บันทึกรายการแรก",
+  savings_goal: "ตั้งเป้าหมายการออม",
+  three_day_streak: "บันทึกครบ 3 วันติดต่อกัน",
 };
 const row = "flex min-h-11 w-full items-center gap-3 px-1 py-2 text-start text-sm";
 const actionable = `${row} rounded-lg font-medium text-ink hover:bg-inset`;
