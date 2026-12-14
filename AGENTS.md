@@ -262,7 +262,8 @@ With `AI_BASE_URL` set the key is `AI_API_KEY`, never `ANTHROPIC_API_KEY`. A sto
 counts only for the host it was given to (`ai_consent.provider`, NULL = Anthropic); a no stays a no. Missing key or flag off leaves the existing
 chat reply unchanged, without AI-specific DB reads in the chat parser path.
 `AI_DAILY_LIMIT_PER_USER` defaults to `20`; `AI_MONTHLY_LIMIT_GLOBAL` defaults to `3000`;
-`AI_TIMEOUT_SECONDS` defaults to `3.5` and is capped at `4.0`. To turn the feature off for
+`AI_TIMEOUT_SECONDS` defaults to `7` and is capped at `7` (TripFund's forwarder to `/webhook`
+gives up after 8 s; raise both together). To turn the feature off for
 all users, set `AI_PARSER_ENABLED=off` on Vercel and redeploy for the change to take effect.
 
 ## Critical invariants

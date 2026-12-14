@@ -40,8 +40,9 @@ fixed outcome token. They never contain the message, the AI reply or the key.
 Deadline
 --------
 One attempt, no retries. The HTTP call runs in a small worker pool and the
-caller waits at most the deadline (``AI_TIMEOUT_SECONDS``, default 3.5 s,
-hard cap 4.0 s). Not measured with a real key, so the default stays 3.5 s.
+caller waits at most the deadline (``AI_TIMEOUT_SECONDS``, default and hard cap
+7.0 s). Measured 2026-12-14 on MaxPlus ``claude-haiku-5-5``: 4.4-6.8 s. TripFund,
+which forwards the webhook here, gives up after 8 s, so do not raise the cap alone.
 A late answer is dropped, never replied to.
 """
 
@@ -88,8 +89,8 @@ MAX_TOKENS = 300
 MAX_TEXT_CHARS = 300
 MAX_RESPONSE_BYTES = 64 * 1024
 
-DEFAULT_TIMEOUT_SECONDS = 3.5
-MAX_TIMEOUT_SECONDS = 4.0
+DEFAULT_TIMEOUT_SECONDS = 7.0
+MAX_TIMEOUT_SECONDS = 7.0
 MIN_TIMEOUT_SECONDS = 0.01
 DEFAULT_DAILY_LIMIT_PER_USER = 20
 DEFAULT_MONTHLY_LIMIT_GLOBAL = 3000
@@ -171,7 +172,7 @@ def model_id() -> str:
 
 
 def clamp_timeout(value: object) -> float:
-    """Return a deadline in seconds within (0, 4.0]; anything unusable -> 3.5."""
+    """Return a deadline in seconds within (0, 7.0]; anything unusable -> 7.0."""
 
     if isinstance(value, bool):
         return DEFAULT_TIMEOUT_SECONDS
@@ -583,7 +584,7 @@ def call_model(
     timeout: object = None,
     api_key: str | None = None,
 ) -> CallResult:
-    """One attempt, no retry, hard total deadline <= 4.0 s.
+    """One attempt, no retry, hard total deadline <= 7.0 s.
 
     The key comes from the ``api_key`` argument or the env (see :func:`api_key`)
     and is only ever put in the request header.

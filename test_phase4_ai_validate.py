@@ -290,8 +290,8 @@ def test_kill_switch_and_key(monkeypatch):
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [("10", 4.0), ("4.5", 4.0), ("4", 4.0), ("2.5", 2.5), ("abc", 3.5), ("0", 3.5), ("-1", 3.5),
-     ("nan", 3.5), ("inf", 4.0), (None, 3.5), (True, 3.5), (9, 4.0), (1, 1.0)],
+    [("10", 7.0), ("7.5", 7.0), ("7", 7.0), ("2.5", 2.5), ("abc", 7.0), ("0", 7.0), ("-1", 7.0),
+     ("nan", 7.0), ("inf", 7.0), (None, 7.0), (True, 7.0), (9, 7.0), (1, 1.0)],
 )
 def test_deadline_clamp(raw, expected):
     assert ai_parser.clamp_timeout(raw) == expected
@@ -299,9 +299,9 @@ def test_deadline_clamp(raw, expected):
 
 def test_timeout_env(monkeypatch):
     monkeypatch.delenv("AI_TIMEOUT_SECONDS", raising=False)
-    assert ai_parser.timeout_seconds() == 3.5
+    assert ai_parser.timeout_seconds() == 7.0
     monkeypatch.setenv("AI_TIMEOUT_SECONDS", "30")
-    assert ai_parser.timeout_seconds() == 4.0
+    assert ai_parser.timeout_seconds() == 7.0
     monkeypatch.setenv("AI_TIMEOUT_SECONDS", "1.5")
     assert ai_parser.timeout_seconds() == 1.5
 
