@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -21,6 +22,8 @@ EARLIEST = date(2000, 1, 1)
 EMPTY_FIELDS: frozenset[str] = frozenset()
 FIELDS = frozenset({"transaction_type", "amount_baht", "category", "description", "occurred_on", "occurred_time"})
 ADD_TRANSACTION_FIELDS = frozenset({"request_id", *FIELDS})
+CATEGORY_FIELDS = frozenset({"name", "icon", "hue", "keywords"})
+CREATE_CATEGORY_FIELDS = frozenset({"request_id", "transaction_type", *CATEGORY_FIELDS})
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
 SAVINGS_PROGRESS_FIELDS = frozenset({"request_id", "amount_baht"})
 FEEDBACK_FIELDS = frozenset({"request_id", "rating", "comment"})
@@ -160,6 +163,11 @@ def parse_request_id(raw: object, *, field: str = "request_id") -> str:
     return raw
 
 
+def parse_create_category_body(raw: bytes) -> tuple[str, dict[str, object]]:
+    body = _parse_json_object(raw, CREATE_CATEGORY_FIELDS)
+    return parse_request_id(body.pop("request_id")), body
+
+
 def reject_unsafe_text(value: str, *, field: str, label: str) -> None:
     """422 for text PostgreSQL cannot store (NUL, lone surrogates) instead of a 500 from the driver."""
 
@@ -199,7 +207,19 @@ def parse_deadline(raw: object, *, field: str = "deadline") -> date | None:
     return deadline
 
 
-def parse_edit_body(raw: bytes, *, today: date, current_type: str, current_category: str) -> EditFields:
+def validate_transaction_category(
+    kind: str, category: str, *, custom_categories: Mapping[str, Collection[str]] | None = None,
+) -> None:
+    if category not in categories(kind) and (
+        custom_categories is None or category not in custom_categories.get(kind, ())
+    ):
+        raise _invalid("category", "หมวดหมู่ไม่ตรงกับประเภทรายการที่เลือก")
+
+
+def parse_edit_body(
+    raw: bytes, *, today: date, current_type: str, current_category: str,
+    custom_categories: Mapping[str, Collection[str]] | None = None,
+) -> EditFields:
     """Strictly validate one edit; raise 422 naming the first bad field and its Thai reason."""
 
     body = _parse_json_object(raw, FIELDS)
@@ -217,8 +237,8 @@ def parse_edit_body(raw: bytes, *, today: date, current_type: str, current_categ
     if not category:
         raise _invalid("category", "กรุณาเลือกหมวดหมู่")
     # The row's own category stays valid for its own type, so legacy rows save unchanged.
-    if category not in categories(kind) and (kind, category) != (current_type, current_category.strip()):
-        raise _invalid("category", "หมวดหมู่ไม่ตรงกับประเภทรายการที่เลือก")
+    if (kind, category) != (current_type, current_category.strip()):
+        validate_transaction_category(kind, category, custom_categories=custom_categories)
 
     description = _parse_description(body["description"])
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
@@ -245,9 +265,7 @@ def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFiel
     category = category.strip()
     if not category:
         raise _invalid("category", "กรุณาเลือกหมวดหมู่")
-    if category not in categories(kind):
-        raise _invalid("category", "หมวดหมู่ไม่ตรงกับประเภทรายการที่เลือก")
-
+    # Membership is checked in the write transaction under the category lock.
     description = _parse_description(body["description"])
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
     occurred_time = parse_occurred_time(body["occurred_time"])

@@ -220,13 +220,20 @@ def _lock_keyword_writes(db: Session, user_id: str) -> str:
     return "sqlite"
 
 
-def lock_user_category_references(line_user_id: str, *, session: Session) -> None:
-    """On PostgreSQL, take the category/keyword lock before touching references.
+def lock_user_category_references(
+    line_user_id: str, *, session: Session, reserve_sqlite_writer: bool = False,
+) -> None:
+    """Take the PostgreSQL category/keyword lock before touching references.
 
     Call at the entry to a write flow, before reading category metadata or taking
-    action/draft/transaction row locks. Keep OCC checks even under this lock.
+    action/draft/transaction row locks. Keep OCC checks even under this lock. For
+    SQLite flows that read before their first write, opt in to reserving the writer.
     """
-    _lock_keyword_writes(session, _validate_user_id(line_user_id))
+    user_id = _validate_user_id(line_user_id)
+    if reserve_sqlite_writer:
+        _lock_category_writes(session, user_id)
+    else:
+        _lock_keyword_writes(session, user_id)
 
 
 def remember_keyword(

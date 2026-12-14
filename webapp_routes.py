@@ -22,6 +22,8 @@ from sqlalchemy.orm.exc import StaleDataError
 import ai_parser
 from messages import AI_FREE_TIER_NOTICE
 import database
+from category_style import DEFAULT_STYLE
+from models import UserCategory
 import insights
 import media
 from pilot_metrics import record_event as record_pilot_event
@@ -40,6 +42,10 @@ from repository import (
     clear_keywords,
     create_export_token,
     create_pending_action,
+    create_user_category,
+    get_user_category,
+    list_user_categories,
+    UserCategoryValidationError,
     daily_totals,
     delete_pending_action,
     delete_transaction_with_undo,
@@ -77,6 +83,8 @@ from webapp_edit import (
     SavingsProgressFields,
     parse_add_transaction_body,
     parse_ai_consent_body,
+    parse_create_category_body,
+    validate_transaction_category,
     parse_delete_all_action_body,
     parse_edit_body,
     parse_empty_body,
@@ -536,17 +544,25 @@ def transaction_item(tx_id: int, owner: Owner, session: ReadSession, request: Re
     return _transaction_item(item)
 
 
+def _custom_category_names(owner: str, *, session: Session) -> dict[str, set[str]]:
+    names: dict[str, set[str]] = {"expense": set(), "income": set()}
+    for row in list_user_categories(owner, session=session):
+        names[row.transaction_type].add(row.name)
+    return names
+
+
 def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
     now = utc_now()
     today = now.astimezone(BANGKOK).date()
     try:
         with database.session_scope() as session:
-            lock_user_category_references(owner, session=session)
+            lock_user_category_references(owner, session=session, reserve_sqlite_writer=True)
             current = get_transaction(owner, tx_id, session=session)
             if current is None:
                 raise WebAppError(404, "NOT_FOUND")
             fields = parse_edit_body(
                 raw, today=today, current_type=current.transaction_type, current_category=current.category,
+                custom_categories=_custom_category_names(owner, session=session),
             )
             # Like add/delete/savings/feedback: a Mini App edit discards a pending delete-all of
             # either channel (OCC; a concurrent change of that action is a 409, not a silent keep).
@@ -629,6 +645,10 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
                 return 200, _transaction_item(item)
 
             lock_user_category_references(owner, session=session)
+            validate_transaction_category(
+                fields.transaction_type, fields.category,
+                custom_categories=_custom_category_names(owner, session=session),
+            )
             _invalidate_pending_confirmations(
                 owner, types=CONFIRM_DELETE_TYPES, now=now, session=session
             )
@@ -1029,9 +1049,63 @@ def get_ai_proposal_prefill(action_id: str, owner: Owner, session: ReadSession):
     }
 
 
+def _category_item(row: UserCategory) -> dict:
+    return {
+        "id": row.id, "name": row.name, "transaction_type": row.transaction_type,
+        "icon": row.icon, "hue": row.hue, "keywords": row.keywords, "is_default": False,
+    }
+
+
 @router.get("/api/me/categories")
-def category_list(owner: Owner):
-    return {"expense": list(categories("expense")), "income": list(categories("income"))}
+def category_list(owner: Owner, session: ReadSession):
+    names = {kind: list(categories(kind)) for kind in ("expense", "income")}
+    items = [
+        {"id": None, "name": name, "transaction_type": kind,
+         "icon": DEFAULT_STYLE[name][0], "hue": DEFAULT_STYLE[name][1],
+         "keywords": [], "is_default": True}
+        for kind, defaults in names.items() for name in defaults
+    ]
+    for row in list_user_categories(owner, session=session):
+        names[row.transaction_type].append(row.name)
+        items.append(_category_item(row))
+    return {**names, "items": items}
+
+
+def _apply_create_category(owner: str, request_id: str, fields: dict[str, object]) -> tuple[int, dict]:
+    key = _web_request_key(owner, "POST /api/me/categories", request_id)
+    try:
+        with database.session_scope() as session:
+            if not mark_webhook_processed(key, session=session):
+                existing = get_webhook_event(key, session=session)
+                saved_id = existing.response_text if existing is not None else None
+                if not saved_id or not saved_id.isascii() or not saved_id.isdecimal():
+                    raise WebAppError(404, "NOT_FOUND")
+                row = get_user_category(owner, int(saved_id), session=session)
+                if row is None:
+                    raise WebAppError(404, "NOT_FOUND")
+                return 200, _category_item(row)
+
+            row = create_user_category(owner, session=session, **fields)
+            _invalidate_pending_confirmations(owner, types=DELETE_ALL_ACTION_TYPES, now=utc_now(), session=session)
+            claim = get_webhook_event(key, session=session)
+            if claim is None:
+                raise WebAppError(503, "DATA_UNAVAILABLE")
+            claim.reply_sent = True
+            claim.response_text = str(row.id)
+            return 201, _category_item(row)
+    except UserCategoryValidationError as exc:
+        raise WebAppError(422, "INVALID_FIELD", exc.field, exc.message) from None
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.post("/api/me/categories", status_code=201)
+async def create_category(owner: Owner, request: Request):
+    request_id, fields = parse_create_category_body(await _read_body(request))
+    status_code, payload = await run_in_threadpool(_apply_create_category, owner, request_id, fields)
+    return JSONResponse(status_code=status_code, content=payload)
 
 
 def register_webapp(app: FastAPI) -> None:
