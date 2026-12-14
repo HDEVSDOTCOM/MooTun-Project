@@ -197,7 +197,7 @@ def test_patch_rejects_non_string_amount_json_types(web, json_number):
 @pytest.mark.parametrize(
     "change, expected_field, expected_substring",
     [
-        ({"transaction_type": "transfer"}, "transaction_type", "ประเภท"),
+        ({"transaction_type": "move"}, "transaction_type", "ประเภท"),
         ({"category": "   "}, "category", "เลือกหมวดหมู่"),
         ({"category": "เงินเดือน"}, "category", "ไม่ตรงกับประเภท"),
         ({"description": "ก" * 501}, "description", "500"),

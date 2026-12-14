@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
+from account_rules import TRANSFER_CATEGORY
+from repository import ACCOUNT_OMITTED, AccountSelection
 from taxonomy import categories
 from webapp_auth import WebAppError
 
@@ -22,6 +24,8 @@ EARLIEST = date(2000, 1, 1)
 EMPTY_FIELDS: frozenset[str] = frozenset()
 FIELDS = frozenset({"transaction_type", "amount_baht", "category", "description", "occurred_on", "occurred_time"})
 ADD_TRANSACTION_FIELDS = frozenset({"request_id", *FIELDS})
+TRANSACTION_ACCOUNT_FIELDS = frozenset({"account_id", "to_account_id"})
+ACCOUNT_FIELDS = frozenset({"name", "kind", "icon", "hue", "opening_balance_baht"})
 CATEGORY_FIELDS = frozenset({"name", "icon", "hue", "keywords"})
 CREATE_CATEGORY_FIELDS = frozenset({"request_id", "transaction_type", *CATEGORY_FIELDS})
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
@@ -51,6 +55,8 @@ class EditFields:
     description: str | None
     occurred_on: date
     occurred_time: time | None
+    account_id: AccountSelection = ACCOUNT_OMITTED
+    to_account_id: AccountSelection = ACCOUNT_OMITTED
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,8 @@ class AddTransactionFields:
     description: str | None
     occurred_on: date
     occurred_time: time | None
+    account_id: AccountSelection = ACCOUNT_OMITTED
+    to_account_id: AccountSelection = ACCOUNT_OMITTED
 
 
 @dataclass(frozen=True)
@@ -94,12 +102,15 @@ def _invalid(field: str, message: str) -> WebAppError:
     return WebAppError(422, "INVALID_FIELD", field, message)
 
 
-def normalize_amount_baht(raw: object, *, field: str = "amount_baht") -> str:
+def normalize_amount_baht(raw: object, *, field: str = "amount_baht", signed: bool = False) -> str:
     """Validate and normalize a baht input string without floating-point math."""
 
     if not isinstance(raw, str):
         raise _invalid(field, "จำนวนเงินต้องส่งเป็นข้อความตัวเลข")
     trimmed = raw.strip().translate(THAI_DIGITS)
+    negative = signed and trimmed.startswith(("-", "−"))
+    if negative:
+        trimmed = trimmed[1:]
     if not trimmed:
         raise _invalid(field, "กรุณากรอกจำนวนเงิน")
     if TOO_MANY_DECIMALS.fullmatch(trimmed) is not None:
@@ -112,9 +123,9 @@ def normalize_amount_baht(raw: object, *, field: str = "amount_baht") -> str:
     integer_part = normalized.split(".", 1)[0]
     if len(integer_part) > MAX_INTEGER_DIGITS:
         raise _invalid(field, "จำนวนเงินมากเกินไป (ไม่เกิน 999,999,999.99 บาท)")
-    if Decimal(normalized) <= 0:
+    if not signed and Decimal(normalized) <= 0:
         raise _invalid(field, "จำนวนเงินต้องมากกว่า 0 บาท")
-    return normalized
+    return f"-{normalized}" if negative else normalized
 
 
 def parse_occurred_on(raw: object, *, today: date, field: str = "occurred_on") -> date:
@@ -182,6 +193,32 @@ def parse_delete_category_body(raw: bytes) -> None:
         raise _invalid("confirm", "กรุณายืนยันการลบหมวดหมู่")
 
 
+def parse_account_body(raw: bytes, *, creating: bool) -> tuple[str | None, dict[str, object]]:
+    expected = ACCOUNT_FIELDS | {"request_id"} if creating else ACCOUNT_FIELDS
+    body = _parse_json_object(raw, expected, optional_fields=frozenset() if creating else frozenset({"archived"}))
+    request_id = parse_request_id(body.pop("request_id")) if creating else None
+    if "archived" in body and type(body["archived"]) is not bool:
+        raise _invalid("archived", "กรุณาระบุสถานะบัญชีให้ถูกต้อง")
+    amount = normalize_amount_baht(body.pop("opening_balance_baht"), field="opening_balance_baht", signed=True)
+    body["opening_balance_satang"] = int(Decimal(amount).scaleb(2))
+    return request_id, body
+
+
+def parse_delete_account_body(raw: bytes) -> None:
+    body = _parse_json_object(raw, EMPTY_FIELDS, optional_fields=frozenset({"confirm"})) if raw.strip() else {}
+    if body.get("confirm") is not True:
+        raise _invalid("confirm", "กรุณายืนยันการลบบัญชี")
+
+
+def _account_id(body: dict[str, object], field: str) -> AccountSelection:
+    value = body.get(field, ACCOUNT_OMITTED)
+    if value is None or value is ACCOUNT_OMITTED:
+        return value
+    if type(value) is not int or not 0 < value <= MAX_ACTION_VERSION:
+        raise _invalid(field, "กรุณาเลือกบัญชีให้ถูกต้อง")
+    return value
+
+
 def reject_unsafe_text(value: str, *, field: str, label: str) -> None:
     """422 for text PostgreSQL cannot store (NUL, lone surrogates) instead of a 500 from the driver."""
 
@@ -224,6 +261,8 @@ def parse_deadline(raw: object, *, field: str = "deadline") -> date | None:
 def validate_transaction_category(
     kind: str, category: str, *, custom_categories: Mapping[str, Collection[str]] | None = None,
 ) -> None:
+    if kind == "transfer" and category == TRANSFER_CATEGORY:
+        return
     if category not in categories(kind) and (
         custom_categories is None or category not in custom_categories.get(kind, ())
     ):
@@ -236,15 +275,15 @@ def parse_edit_body(
 ) -> EditFields:
     """Strictly validate one edit; raise 422 naming the first bad field and its Thai reason."""
 
-    body = _parse_json_object(raw, FIELDS)
+    body = _parse_json_object(raw, FIELDS, optional_fields=TRANSACTION_ACCOUNT_FIELDS)
 
     kind = body["transaction_type"]
-    if kind not in ("expense", "income"):
-        raise _invalid("transaction_type", "กรุณาเลือกประเภทรายการเป็นรายจ่ายหรือรายรับ")
+    if kind not in ("expense", "income", "transfer"):
+        raise _invalid("transaction_type", "กรุณาเลือกประเภทรายการเป็นรายจ่าย รายรับ หรือโอน")
 
     amount = normalize_amount_baht(body["amount_baht"])
 
-    category = body["category"]
+    category = TRANSFER_CATEGORY if kind == "transfer" else body["category"]
     if not isinstance(category, str):
         raise _invalid("category", "กรุณาเลือกหมวดหมู่ให้ถูกต้อง")
     category = category.strip()
@@ -258,22 +297,23 @@ def parse_edit_body(
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
     occurred_time = parse_occurred_time(body["occurred_time"])
 
-    return EditFields(kind, amount, category, description, occurred_on, occurred_time)
+    return EditFields(kind, amount, category, description, occurred_on, occurred_time,
+                      _account_id(body, "account_id"), _account_id(body, "to_account_id"))
 
 
 def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFields:
     """Strictly validate a new transaction body before claiming request_id."""
 
-    body = _parse_json_object(raw, ADD_TRANSACTION_FIELDS)
+    body = _parse_json_object(raw, ADD_TRANSACTION_FIELDS, optional_fields=TRANSACTION_ACCOUNT_FIELDS)
     request_id = parse_request_id(body["request_id"])
 
     kind = body["transaction_type"]
-    if kind not in ("expense", "income"):
-        raise _invalid("transaction_type", "กรุณาเลือกประเภทรายการเป็นรายจ่ายหรือรายรับ")
+    if kind not in ("expense", "income", "transfer"):
+        raise _invalid("transaction_type", "กรุณาเลือกประเภทรายการเป็นรายจ่าย รายรับ หรือโอน")
 
     amount = normalize_amount_baht(body["amount_baht"])
 
-    category = body["category"]
+    category = TRANSFER_CATEGORY if kind == "transfer" else body["category"]
     if not isinstance(category, str):
         raise _invalid("category", "กรุณาเลือกหมวดหมู่ให้ถูกต้อง")
     category = category.strip()
@@ -284,7 +324,8 @@ def parse_add_transaction_body(raw: bytes, *, today: date) -> AddTransactionFiel
     occurred_on = parse_occurred_on(body["occurred_on"], today=today)
     occurred_time = parse_occurred_time(body["occurred_time"])
 
-    return AddTransactionFields(request_id, kind, amount, category, description, occurred_on, occurred_time)
+    return AddTransactionFields(request_id, kind, amount, category, description, occurred_on, occurred_time,
+                                _account_id(body, "account_id"), _account_id(body, "to_account_id"))
 
 
 def parse_savings_goal_body(raw: bytes) -> SavingsGoalFields:

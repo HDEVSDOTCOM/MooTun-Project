@@ -21,17 +21,20 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, insert, or_, select, text, update
+from sqlalchemy import case, delete, func, insert, literal, or_, select, text, union_all, update
 from sqlalchemy.dialects.postgresql import dialect as postgresql_dialect
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased, with_expression
+
+from account_rules import ACCOUNT_KINDS, MAIN_ACCOUNT_NAME, TRANSFER_CATEGORY, account_name_key
 
 from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS, CategoryStyles
 from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
+    Account,
     AiConsent,
     AiConsentPrompt,
     AiUsage,
@@ -164,6 +167,7 @@ class UserDataSummary:
     has_keywords: bool = False
     has_ai_data: bool = False
     has_categories: bool = False
+    has_accounts: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -178,6 +182,7 @@ class UserDataSummary:
             or self.has_keywords
             or self.has_ai_data
             or self.has_categories
+            or self.has_accounts
         )
 
 
@@ -519,6 +524,198 @@ def _category_keyword_matches(rows: list[UserCategory]) -> dict[str | None, dict
     return {None: untyped, **by_type}
 
 
+class AccountValidationError(ValueError):
+    def __init__(self, field: str, message: str, *, missing: bool = False):
+        super().__init__(message)
+        self.field = field
+        self.message = message
+        self.missing = missing
+
+
+@dataclass(frozen=True)
+class AccountBalance:
+    id: int | None
+    name: str
+    kind: str
+    icon: str
+    hue: str
+    opening_balance_satang: int
+    is_main: bool
+    archived: bool
+    sort: int
+    balance_satang: int
+
+
+def get_account(line_user_id: str, account_id: int, *, session: Session) -> Account | None:
+    return session.scalar(select(Account).where(
+        Account.line_user_id == line_user_id, Account.id == account_id,
+    ))
+
+
+def _ensure_main_account(db: Session, user_id: str) -> Account:
+    main = db.scalar(select(Account).where(Account.line_user_id == user_id, Account.is_main))
+    if main is None:
+        main = Account(line_user_id=user_id, name=MAIN_ACCOUNT_NAME, kind="cash", icon="other",
+                       hue="violet", opening_balance_satang=0, is_main=True, sort=0)
+        db.add(main)
+        db.flush()
+    return main
+
+
+def list_account_names(line_user_id: str, *, session: Session) -> dict[int | None, str]:
+    rows = session.execute(select(Account.id, Account.name).where(
+        Account.line_user_id == line_user_id, ~Account.archived, ~Account.is_main,
+    ).order_by(Account.sort, Account.id))
+    return {None: MAIN_ACCOUNT_NAME, **dict(rows)}
+
+
+def account_balances(line_user_id: str, *, session: Session | None = None) -> list[AccountBalance]:
+    """Read account metadata and both sides of the ledger in one database snapshot."""
+    owner = _validate_user_id(line_user_id)
+    accounts = select(
+        Account.id, Account.name, Account.kind, Account.icon, Account.hue,
+        Account.opening_balance_satang, Account.is_main, Account.archived, Account.sort,
+    ).where(Account.line_user_id == owner).cte("owner_accounts")
+    main = select(accounts.c.id).where(accounts.c.is_main).scalar_subquery()
+    source_id = func.coalesce(Transaction.account_id, main)
+    movements = union_all(
+        select(source_id.label("account_id"), case(
+            (Transaction.transaction_type == "income", Transaction.amount_satang),
+            else_=-Transaction.amount_satang,
+        ).label("delta")).where(Transaction.line_user_id == owner),
+        select(Transaction.to_account_id, Transaction.amount_satang).where(
+            Transaction.line_user_id == owner, Transaction.transaction_type == "transfer",
+        ),
+    ).subquery()
+    totals = select(
+        movements.c.account_id, func.sum(movements.c.delta).label("delta"),
+    ).group_by(movements.c.account_id).subquery()
+    balances = union_all(
+        select(*accounts.c, (accounts.c.opening_balance_satang + func.coalesce(totals.c.delta, 0)).label("balance"))
+        .outerjoin(totals, accounts.c.id == totals.c.account_id),
+        select(literal(None), literal(MAIN_ACCOUNT_NAME), literal("cash"), literal("other"),
+               literal("violet"), literal(0), literal(True), literal(False), literal(0),
+               func.coalesce(select(totals.c.delta).where(totals.c.account_id.is_(None)).scalar_subquery(), 0))
+        .where(main.is_(None)),
+    ).subquery()
+    statement = select(balances).order_by(balances.c.sort, balances.c.id)
+    with _session_context(session) as db:
+        return [AccountBalance(*row[:-1], int(row[-1])) for row in db.execute(statement)]
+
+
+def save_account(
+    line_user_id: str, *, session: Session, name: object, kind: object, icon: object,
+    hue: object, opening_balance_satang: int, account_id: int | None = None,
+    editing_main: bool = False, archived: bool | None = None,
+) -> Account:
+    user_id = _validate_user_id(line_user_id)
+    _lock_category_writes(session, user_id)
+    main = _ensure_main_account(session, user_id)
+    row = main if editing_main else get_account(user_id, account_id, session=session) if account_id is not None else None
+    if account_id is not None and row is None:
+        raise AccountValidationError("account_id", "ไม่พบบัญชี", missing=True)
+    if not isinstance(name, str) or not _valid_category_text(name):
+        raise AccountValidationError("name", "กรุณากรอกชื่อบัญชีไม่เกิน 40 ตัวอักษร")
+    name = unicodedata.normalize("NFC", name).strip()
+    if not 1 <= len(name) <= 40:
+        raise AccountValidationError("name", "กรุณากรอกชื่อบัญชีไม่เกิน 40 ตัวอักษร")
+    if kind not in ACCOUNT_KINDS:
+        raise AccountValidationError("kind", "กรุณาเลือกประเภทบัญชี")
+    if icon not in ICON_KEYS:
+        raise AccountValidationError("icon", "กรุณาเลือกไอคอนบัญชี")
+    if hue not in HUE_KEYS:
+        raise AccountValidationError("hue", "กรุณาเลือกสีบัญชี")
+    if (kind == "debt" and opening_balance_satang > 0) or (kind != "debt" and opening_balance_satang < 0):
+        message = "ยอดเริ่มต้นของบัญชีหนี้ต้องไม่เกิน 0 บาท" if kind == "debt" else "ยอดเริ่มต้นต้องไม่น้อยกว่า 0 บาท"
+        raise AccountValidationError("opening_balance_baht", message)
+    if row is not None and row.is_main:
+        if name != MAIN_ACCOUNT_NAME or kind != "cash" or archived:
+            raise AccountValidationError("name", "บัญชีหลักเปลี่ยนชื่อ ประเภท หรือเก็บถาวรไม่ได้")
+    others = list(session.scalars(select(Account).where(Account.line_user_id == user_id)))
+    if any(other is not row and account_name_key(other.name) == account_name_key(name) for other in others):
+        raise AccountValidationError("name", "มีบัญชีชื่อนี้แล้ว")
+    if row is None:
+        row = Account(line_user_id=user_id, is_main=False, archived=False,
+                      sort=max(other.sort for other in others) + 1)
+        session.add(row)
+    row.name = name
+    row.kind = kind
+    row.icon = icon
+    row.hue = hue
+    row.opening_balance_satang = opening_balance_satang
+    if archived is not None:
+        row.archived = archived
+    session.flush()
+    return row
+
+
+def remove_account(line_user_id: str, account_id: int, *, now: datetime, session: Session) -> bool:
+    """Return true when a ledger reference requires archiving the account."""
+    user_id = _validate_user_id(line_user_id)
+    _lock_category_writes(session, user_id)
+    row = get_account(user_id, account_id, session=session)
+    if row is None:
+        raise AccountValidationError("account_id", "ไม่พบบัญชี", missing=True)
+    if row.is_main:
+        raise AccountValidationError("account_id", "ลบบัญชีหลักไม่ได้")
+    in_use = session.scalar(select(Transaction.id).where(
+        Transaction.line_user_id == user_id,
+        or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id),
+    ).limit(1)) is not None or session.scalar(select(PendingAction.action_id).where(
+        PendingAction.line_user_id == user_id, PendingAction.action_type == "undo_delete",
+        PendingAction.expires_at > now,
+        or_(PendingAction.snapshot_account_id == account_id, PendingAction.snapshot_to_account_id == account_id),
+    )) is not None
+    if in_use:
+        row.archived = True
+    else:
+        session.delete(row)
+    session.flush()
+    return in_use
+
+
+class AccountOmitted(Enum):
+    VALUE = "omitted"
+
+
+ACCOUNT_OMITTED = AccountOmitted.VALUE
+AccountSelection = int | None | AccountOmitted
+
+
+def _transaction_accounts(
+    db: Session, owner: str, kind: str, account_id: AccountSelection,
+    to_account_id: AccountSelection, *, current: Transaction | None = None,
+) -> tuple[int | None, int | None]:
+    _lock_category_writes(db, owner)
+    main = _ensure_main_account(db, owner)
+    previous_source = current.account_id if current is not None else None
+    previous_destination = current.to_account_id if current is not None else None
+
+    def resolve(value: int | None, previous: int | None, field: str) -> Account:
+        if value is None or value == main.id:
+            return main
+        row = get_account(owner, value, session=db) if type(value) is int and 0 < value <= 2**31 - 1 else None
+        if row is None:
+            raise AccountValidationError(field, "ไม่พบบัญชี", missing=True)
+        if row.archived and value != previous:
+            raise AccountValidationError(field, "บัญชีนี้ถูกเก็บถาวรแล้ว")
+        return row
+
+    source = resolve(previous_source if account_id is ACCOUNT_OMITTED else account_id,
+                     previous_source, "account_id")
+    if kind != "transfer":
+        if to_account_id is not ACCOUNT_OMITTED and to_account_id is not None:
+            raise AccountValidationError("to_account_id", "เลือกบัญชีปลายทางได้เฉพาะรายการโอน")
+        return (None if source.is_main else source.id), None
+    if to_account_id is ACCOUNT_OMITTED and previous_destination is None:
+        raise AccountValidationError("to_account_id", "กรุณาเลือกบัญชีปลายทาง")
+    destination = resolve(previous_destination if to_account_id is ACCOUNT_OMITTED else to_account_id,
+                          previous_destination, "to_account_id")
+    if source.id == destination.id:
+        raise AccountValidationError("to_account_id", "กรุณาเลือกบัญชีต้นทางและปลายทางคนละบัญชี")
+    return (None if source.is_main else source.id), destination.id
+
+
 def add_transaction(
     line_user_id: str,
     transaction_type: str,
@@ -528,13 +725,15 @@ def add_transaction(
     description: str | None = None,
     occurred_on: date | datetime | None = None,
     occurred_time: time | None = None,
+    account_id: AccountSelection = ACCOUNT_OMITTED,
+    to_account_id: AccountSelection = ACCOUNT_OMITTED,
     session: Session | None = None,
 ) -> Transaction:
     user_id = _validate_user_id(line_user_id)
     kind = transaction_type.strip().lower()
-    if kind not in {"income", "expense"}:
-        raise ValueError("transaction_type must be 'income' or 'expense'")
-    category_value = category.strip()
+    if kind not in {"income", "expense", "transfer"}:
+        raise ValueError("invalid transaction type")
+    category_value = TRANSFER_CATEGORY if kind == "transfer" else category.strip()
     if not category_value:
         raise ValueError("category is required")
     if isinstance(occurred_on, datetime):
@@ -550,6 +749,9 @@ def add_transaction(
         occurred_time=occurred_time,
     )
     with _session_context(session) as db:
+        item.account_id, item.to_account_id = _transaction_accounts(
+            db, user_id, kind, account_id, to_account_id,
+        )
         db.add(item)
         db.flush()
     return item
@@ -755,9 +957,18 @@ def fetch_export_transactions(
         if now.tzinfo is None
         else now.astimezone(timezone.utc)
     )
+    source = aliased(Account)
+    destination = aliased(Account)
     statement = (
         select(Transaction)
         .join(ExportToken, ExportToken.line_user_id == Transaction.line_user_id)
+        .outerjoin(source, (source.id == Transaction.account_id) & (source.line_user_id == Transaction.line_user_id))
+        .outerjoin(destination, (destination.id == Transaction.to_account_id) & (destination.line_user_id == Transaction.line_user_id))
+        .options(
+            with_expression(Transaction.export_account_name, func.coalesce(source.name, MAIN_ACCOUNT_NAME)),
+            with_expression(Transaction.export_to_account_name, destination.name),
+        )
+        .execution_options(populate_existing=True)
         .where(ExportToken.token_hash == token_hash, ExportToken.expires_at > current_time)
         .order_by(
             Transaction.occurred_on.asc(),
@@ -829,6 +1040,8 @@ def update_latest_transaction(
     description: str | None = None,
     occurred_on: date | datetime | None = None,
     occurred_time: time | None = None,
+    account_id: AccountSelection = ACCOUNT_OMITTED,
+    to_account_id: AccountSelection = ACCOUNT_OMITTED,
     session: Session | None = None,
     now: datetime | None = None,
 ) -> Transaction | None:
@@ -842,9 +1055,9 @@ def update_latest_transaction(
 
     user_id = _validate_user_id(line_user_id)
     kind = transaction_type.strip().lower()
-    if kind not in {"income", "expense"}:
-        raise ValueError("transaction_type must be 'income' or 'expense'")
-    category_value = category.strip()
+    if kind not in {"income", "expense", "transfer"}:
+        raise ValueError("invalid transaction type")
+    category_value = TRANSFER_CATEGORY if kind == "transfer" else category.strip()
     if not category_value:
         raise ValueError("category is required")
     if isinstance(occurred_on, datetime):
@@ -866,8 +1079,10 @@ def update_latest_transaction(
         if item is None:
             return None
         category_changed = item.category != category_value
+        source, destination = _transaction_accounts(db, user_id, kind, account_id, to_account_id, current=item)
         _remember_before_edit(item, now)
         item.transaction_type = kind
+        item.account_id, item.to_account_id = source, destination
         item.amount_satang = amount_satang
         item.category = category_value
         item.description = (
@@ -878,7 +1093,7 @@ def update_latest_transaction(
         if occurred_time is not None:
             item.occurred_time = occurred_time
         db.flush()
-        if category_changed:
+        if category_changed and kind != "transfer":
             remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
         return item
 
@@ -941,6 +1156,8 @@ def _remember_before_edit(item: Transaction, now: datetime | None) -> None:
             "amount_satang": item.amount_satang,
             "category": item.category,
             "description": item.description,
+            **({"account_id": item.account_id} if item.account_id is not None else {}),
+            **({"to_account_id": item.to_account_id} if item.to_account_id is not None else {}),
             "occurred_on": item.occurred_on.isoformat(),
             **({"occurred_time": item.occurred_time.isoformat(timespec="minutes")}
                if item.occurred_time is not None else {}),
@@ -968,6 +1185,7 @@ def recent_edit_before(item: Transaction, *, now: datetime) -> dict[str, Any] | 
             "amount": Decimal(int(data["amount_satang"])) / Decimal(100),
             "category": str(data["category"]),
             "note": data.get("description"),
+            **{key: data[key] for key in ("account_id", "to_account_id") if key in data},
             "date": date.fromisoformat(data["occurred_on"]),
             "occurred_time": time.fromisoformat(old_time) if old_time is not None else None,
         }
@@ -1000,7 +1218,8 @@ def list_month_transactions(
     """Return up to ``limit + 1`` rows so callers can detect truncation."""
 
     user_id = _validate_user_id(line_user_id)
-    _validate_transaction_type(transaction_type)
+    if transaction_type != "transfer":
+        _validate_transaction_type(transaction_type)
     if limit < 1 or limit > 500:
         raise ValueError("limit must be between 1 and 500")
     start, end = _month_bounds(year, month)
@@ -1053,6 +1272,7 @@ def _daily_amounts(user_id: str, start: date, end: date, session: Session | None
         )
         .where(
             Transaction.line_user_id == user_id,
+            Transaction.transaction_type.in_(("income", "expense")),
             Transaction.occurred_on >= start,
             Transaction.occurred_on <= end,
         )
@@ -1146,7 +1366,8 @@ def recording_streak(
     next_midnight = (local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).astimezone(timezone.utc)
     statement = (
         select(Transaction.created_at)
-        .where(Transaction.line_user_id == user_id, Transaction.created_at < next_midnight)
+        .where(Transaction.line_user_id == user_id, Transaction.created_at < next_midnight,
+               Transaction.transaction_type.in_(("income", "expense")))
         .order_by(Transaction.created_at.desc())
         .execution_options(yield_per=256)
     )
@@ -1253,6 +1474,7 @@ def monthly_summary(
         )
         .where(
             Transaction.line_user_id == user_id,
+            Transaction.transaction_type.in_(("income", "expense")),
             Transaction.occurred_on >= start,
             Transaction.occurred_on <= end,
         )
@@ -1808,6 +2030,8 @@ def confirm_delete_transaction(
                 action_type="undo_delete",
                 version=expected_version + 1,
                 snapshot_transaction_id=item.id,
+                snapshot_account_id=item.account_id,
+                snapshot_to_account_id=item.to_account_id,
                 snapshot_transaction_type=item.transaction_type,
                 snapshot_amount_satang=item.amount_satang,
                 snapshot_category=item.category,
@@ -1867,6 +2091,8 @@ def replace_pending_action_with_confirm(
                 action_type="confirm_delete",
                 target_transaction_id=target_transaction_id,
                 snapshot_transaction_id=None,
+                snapshot_account_id=None,
+                snapshot_to_account_id=None,
                 snapshot_transaction_type=None,
                 snapshot_amount_satang=None,
                 snapshot_category=None,
@@ -1927,6 +2153,8 @@ def replace_pending_action_with_delete_all(
                 action_type=new_action_type,
                 target_transaction_id=DELETE_ALL_TARGET_SENTINEL,
                 snapshot_transaction_id=None,
+                snapshot_account_id=None,
+                snapshot_to_account_id=None,
                 snapshot_transaction_type=None,
                 snapshot_amount_satang=None,
                 snapshot_category=None,
@@ -2452,6 +2680,7 @@ def execute_delete_all(
             PendingTransaction,
             SavingsGoal,
             Transaction,
+            Account,
             ExportToken,
             UserFeedback,
             ProblemReport,
@@ -2524,6 +2753,11 @@ def get_user_data_summary(
         has_categories = db.scalar(
             select(UserCategory.id).where(UserCategory.line_user_id == user_id).limit(1)
         ) is not None
+        has_accounts = db.scalar(select(Account.id).where(
+            Account.line_user_id == user_id,
+            or_(~Account.is_main, Account.opening_balance_satang != 0,
+                Account.icon != "other", Account.hue != "violet"),
+        ).limit(1)) is not None
         has_ai_data = (
             db.get(AiConsent, user_id) is not None
             or db.get(AiUsage, user_id) is not None
@@ -2540,6 +2774,7 @@ def get_user_data_summary(
         has_keywords=has_keywords,
         has_ai_data=has_ai_data,
         has_categories=has_categories,
+        has_accounts=has_accounts,
     )
 
 
@@ -2611,6 +2846,8 @@ def restore_deleted_transaction(
             "id": action.snapshot_transaction_id,
             "line_user_id": user_id,
             "transaction_type": action.snapshot_transaction_type,
+            "account_id": action.snapshot_account_id,
+            "to_account_id": action.snapshot_to_account_id,
             "amount_satang": action.snapshot_amount_satang,
             "category": action.snapshot_category,
             "description": action.snapshot_description,
@@ -2666,6 +2903,8 @@ def update_transaction(
     description: str | None,
     occurred_on: date,
     occurred_time: time | None = None,
+    account_id: AccountSelection = ACCOUNT_OMITTED,
+    to_account_id: AccountSelection = ACCOUNT_OMITTED,
     session: Session | None = None,
     now: datetime | None = None,
 ) -> Transaction | None:
@@ -2673,10 +2912,10 @@ def update_transaction(
 
     user_id = _validate_user_id(line_user_id)
     kind = transaction_type.strip().lower()
-    if kind not in {"income", "expense"}:
-        raise ValueError("transaction_type must be 'income' or 'expense'")
+    if kind not in {"income", "expense", "transfer"}:
+        raise ValueError("invalid transaction type")
     amount_satang = baht_to_satang(amount)
-    category_value = category.strip()
+    category_value = TRANSFER_CATEGORY if kind == "transfer" else category.strip()
     if not category_value:
         raise ValueError("category is required")
     with _session_context(session) as db:
@@ -2685,8 +2924,10 @@ def update_transaction(
         if item is None:
             return None
         category_changed = item.category != category_value
+        source, destination = _transaction_accounts(db, user_id, kind, account_id, to_account_id, current=item)
         _remember_before_edit(item, now)
         item.transaction_type = kind
+        item.account_id, item.to_account_id = source, destination
         item.amount_satang = amount_satang
         item.category = category_value
         item.description = description.strip() if description and description.strip() else None
@@ -2694,7 +2935,7 @@ def update_transaction(
         item.occurred_time = occurred_time
         _drop_confirm_delete_for(user_id, transaction_id, db)
         db.flush()
-        if category_changed:
+        if category_changed and kind != "transfer":
             remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
         return item
 
@@ -2811,6 +3052,8 @@ def delete_transaction_with_undo(
                         created_at=current_time,
                         expires_at=current_time + UNDO_DELETE_TTL,
                         snapshot_transaction_id=item.id,
+                        snapshot_account_id=item.account_id,
+                        snapshot_to_account_id=item.to_account_id,
                         snapshot_transaction_type=item.transaction_type,
                         snapshot_amount_satang=item.amount_satang,
                         snapshot_category=item.category,
@@ -2830,7 +3073,7 @@ def delete_transaction_with_undo(
 
 
 def get_latest_transaction(
-    line_user_id: str, *, session: Session | None = None
+    line_user_id: str, *, session: Session | None = None, include_transfers: bool = True,
 ) -> Transaction | None:
     user_id = _validate_user_id(line_user_id)
     statement = (
@@ -2839,6 +3082,8 @@ def get_latest_transaction(
         .order_by(Transaction.created_at.desc(), Transaction.id.desc())
         .limit(1)
     )
+    if not include_transfers:
+        statement = statement.where(Transaction.transaction_type.in_(("income", "expense")))
     with _session_context(session) as db:
         return db.scalar(statement)
 

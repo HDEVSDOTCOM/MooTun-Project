@@ -16,6 +16,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     JSON,
@@ -23,8 +24,9 @@ from sqlalchemy import (
     Text,
     Time,
     UniqueConstraint,
+    text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, query_expression
 
 
 def utc_now() -> datetime:
@@ -40,8 +42,14 @@ class Transaction(Base):
     __table_args__ = (
         CheckConstraint("amount_satang > 0", name="ck_transactions_positive_amount"),
         CheckConstraint(
-            "transaction_type IN ('income', 'expense')",
+            "transaction_type IN ('income', 'expense', 'transfer')",
             name="ck_transactions_valid_type",
+        ),
+        CheckConstraint(
+            "(transaction_type = 'transfer' AND to_account_id IS NOT NULL "
+            "AND (account_id IS NULL OR account_id <> to_account_id)) OR "
+            "(transaction_type <> 'transfer' AND to_account_id IS NULL)",
+            name="ck_transactions_account_sides",
         ),
         Index(
             "ix_transactions_user_date_created",
@@ -55,6 +63,8 @@ class Transaction(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     line_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     transaction_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    to_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
     amount_satang: Mapped[int] = mapped_column(BigInteger, nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -66,12 +76,43 @@ class Transaction(Base):
     # What the latest edit replaced (JSON), so the next "แก้แล้ว" card can strike it through.
     edited_from: Mapped[str | None] = mapped_column(Text, nullable=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    export_account_name: Mapped[str | None] = query_expression()
+    export_to_account_name: Mapped[str | None] = query_expression()
 
     @property
     def amount(self) -> Decimal:
         """Amount expressed in baht as an exact Decimal."""
 
         return Decimal(self.amount_satang) / Decimal(100)
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    __table_args__ = (
+        UniqueConstraint("line_user_id", "name", name="uq_accounts_owner_name"),
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="ck_accounts_name_length"),
+        CheckConstraint("kind IN ('cash', 'savings', 'debt', 'other')", name="ck_accounts_kind"),
+        CheckConstraint(
+            "(kind = 'debt' AND opening_balance_satang <= 0) OR "
+            "(kind <> 'debt' AND opening_balance_satang >= 0)",
+            name="ck_accounts_opening_balance",
+        ),
+        Index("ix_accounts_one_main", "line_user_id", unique=True,
+              postgresql_where=text("is_main"), sqlite_where=text("is_main")),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    line_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    icon: Mapped[str] = mapped_column(String(32), nullable=False)
+    hue: Mapped[str] = mapped_column(String(16), nullable=False)
+    opening_balance_satang: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    is_main: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sort: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
 class UserKeyword(Base):
@@ -183,6 +224,8 @@ class PendingAction(Base):
     # and for ``confirm_ai_tx`` (Phase 4B) to hold the AI-proposed values
     # (``snapshot_transaction_id`` NULL, ``target_transaction_id`` = 0).
     snapshot_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    snapshot_account_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    snapshot_to_account_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     snapshot_transaction_type: Mapped[str | None] = mapped_column(
         String(16), nullable=True
     )

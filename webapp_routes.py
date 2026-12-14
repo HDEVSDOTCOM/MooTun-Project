@@ -28,6 +28,8 @@ import insights
 import media
 from pilot_metrics import record_event as record_pilot_event
 from repository import (
+    AccountBalance,
+    AccountValidationError,
     DELETE_ALL_ACTION_TYPES,
     DELETE_ALL_TARGET_SENTINEL,
     DailyTotal,
@@ -35,6 +37,7 @@ from repository import (
     PendingActionConflictError,
     WEB_CONFIRM_DELETE_ALL_TTL,
     WEB_DELETE_ALL_ACTION,
+    account_balances,
     add_savings_progress,
     add_transaction,
     add_user_feedback,
@@ -68,9 +71,11 @@ from repository import (
     monthly_summary,
     monthly_totals_series,
     recording_streak,
+    remove_account,
     replace_pending_action_with_delete_all,
     set_ai_consent,
     set_savings_goal,
+    save_account,
     top_expense_comparison,
     update_transaction,
     update_user_category,
@@ -83,11 +88,13 @@ from webapp_edit import (
     MAX_BODY_BYTES,
     SavingsGoalFields,
     SavingsProgressFields,
+    parse_account_body,
     parse_add_transaction_body,
     parse_ai_consent_body,
     parse_create_category_body,
     validate_transaction_category,
     parse_delete_all_action_body,
+    parse_delete_account_body,
     parse_delete_category_body,
     parse_update_category_body,
     parse_edit_body,
@@ -207,10 +214,13 @@ Owner = Annotated[str, Depends(verified_owner)]
 ReadSession = Annotated[Session, Depends(read_session)]
 
 month_query = owner_with_query({"month": MONTH, "type": TYPE})
+transaction_month_query = owner_with_query({"month": MONTH, "type": QueryRule(re.compile(r"income|expense|transfer"))})
 months_query = owner_with_query({"months": QueryRule(re.compile("|".join(ANALYTICS_MONTHS)))})
 MonthQuery = Annotated[OwnerQuery, Depends(month_query)]
 MonthsQuery = Annotated[OwnerQuery, Depends(months_query)]
 MonthSession = Annotated[Session, Depends(read_session_after(month_query))]
+TransactionMonthQuery = Annotated[OwnerQuery, Depends(transaction_month_query)]
+TransactionMonthSession = Annotated[Session, Depends(read_session_after(transaction_month_query))]
 MonthsSession = Annotated[Session, Depends(read_session_after(months_query))]
 
 daily_query = owner_with_query({
@@ -238,6 +248,8 @@ def _transaction_item(item) -> dict:
         "occurred_on": item.occurred_on.isoformat(),
         "occurred_time": item.occurred_time.isoformat(timespec="minutes") if item.occurred_time else None,
         "created_at": bangkok_timestamp(item.created_at),
+        **({"account_id": item.account_id, "to_account_id": item.to_account_id}
+           if item.account_id is not None or item.to_account_id is not None else {}),
     }
 
 
@@ -329,7 +341,7 @@ def recent(owner: Owner, session: ReadSession):
 
 
 @router.get("/api/me/transactions")
-def month_transactions(query: MonthQuery, session: MonthSession):
+def month_transactions(query: TransactionMonthQuery, session: TransactionMonthSession):
     now = utc_now()
     year, month = _month_param(query)
     transaction_type = query.params.get("type")
@@ -408,7 +420,8 @@ def user_insights(query: InsightsQuery, session: InsightsSession):
     # A recorded transaction may be backdated, so don't use this month's totals
     # for the checklist. A known recording date already proves one exists.
     has_transaction = (
-        streak.last_recorded_on is not None or get_latest_transaction(owner, session=session) is not None
+        streak.last_recorded_on is not None
+        or get_latest_transaction(owner, session=session, include_transfers=False) is not None
     )
     items = [
         {"key": "first_transaction", "done": has_transaction},
@@ -578,6 +591,7 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
                 transaction_type=fields.transaction_type, amount=fields.amount_baht,
                 category=fields.category, description=fields.description,
                 occurred_on=fields.occurred_on, occurred_time=fields.occurred_time,
+                account_id=fields.account_id, to_account_id=fields.to_account_id,
                 session=session, now=now,
             )
             if item is None:
@@ -585,6 +599,8 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
             record_pilot_event(session, owner, "active", at=now)
             record_pilot_event(session, owner, "edit", at=now)
             return _transaction_item(item)
+    except AccountValidationError as exc:
+        raise _account_error(exc) from None
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
     except StaleDataError:
@@ -664,6 +680,8 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
                 description=fields.description,
                 occurred_on=fields.occurred_on,
                 occurred_time=fields.occurred_time,
+                account_id=fields.account_id,
+                to_account_id=fields.to_account_id,
                 session=session,
             )
             claim = get_webhook_event(key, session=session)
@@ -676,6 +694,8 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
             record_pilot_event(session, owner, "save", at=now)
             session.flush()
             return 201, _transaction_item(item)
+    except AccountValidationError as exc:
+        raise _account_error(exc) from None
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
     except StaleDataError:
@@ -1154,6 +1174,101 @@ async def delete_category(owner: Owner, category_id: str, request: Request):
     identifier = _category_path_id(category_id)
     parse_delete_category_body(await _read_body(request))
     return await run_in_threadpool(_apply_category_mutation, owner, identifier, None)
+
+
+def _account_error(exc: AccountValidationError) -> WebAppError:
+    if exc.missing:
+        return WebAppError(404, "NOT_FOUND")
+    return WebAppError(422, "INVALID_FIELD", exc.field, exc.message)
+
+
+def _account_item(row: AccountBalance) -> dict:
+    return {
+        "id": row.id, "name": row.name, "kind": row.kind, "icon": row.icon, "hue": row.hue,
+        "opening_balance_baht": _satang_baht(row.opening_balance_satang),
+        "balance_baht": _satang_baht(row.balance_satang),
+        "is_main": row.is_main, "archived": row.archived, "sort": row.sort,
+    }
+
+
+@router.get("/api/me/accounts")
+def accounts(owner: Owner, session: ReadSession):
+    return {"items": [_account_item(row) for row in account_balances(owner, session=session)]}
+
+
+def _apply_account_save(
+    owner: str, fields: dict, *, request_id: str | None = None, account_id: int | None = None,
+) -> tuple[int, dict]:
+    try:
+        with database.session_scope() as session:
+            key = _web_request_key(owner, "POST /api/me/accounts", request_id) if request_id is not None else None
+            if key is not None and not mark_webhook_processed(key, session=session):
+                claim = get_webhook_event(key, session=session)
+                saved_id = claim.response_text if claim is not None else None
+                for row in account_balances(owner, session=session):
+                    if row.id is not None and str(row.id) == saved_id:
+                        return 200, _account_item(row)
+                raise WebAppError(404, "NOT_FOUND")
+            saved = save_account(owner, session=session, account_id=account_id,
+                                 editing_main=key is None and account_id is None, **fields)
+            _invalidate_pending_confirmations(owner, types=DELETE_ALL_ACTION_TYPES, now=utc_now(), session=session)
+            if key is not None:
+                claim = get_webhook_event(key, session=session)
+                if claim is None:
+                    raise WebAppError(503, "DATA_UNAVAILABLE")
+                claim.reply_sent = True
+                claim.response_text = str(saved.id)
+            row = next(row for row in account_balances(owner, session=session) if row.id == saved.id)
+            return (201 if key is not None else 200), _account_item(row)
+    except AccountValidationError as exc:
+        raise _account_error(exc) from None
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+def _apply_account_removal(owner: str, account_id: int) -> dict:
+    try:
+        with database.session_scope() as session:
+            now = utc_now()
+            archived = remove_account(owner, account_id, now=now, session=session)
+            _invalidate_pending_confirmations(owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session)
+            return {"archived": archived}
+    except AccountValidationError as exc:
+        raise _account_error(exc) from None
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.post("/api/me/accounts", status_code=201)
+async def create_account(owner: Owner, request: Request):
+    request_id, fields = parse_account_body(await _read_body(request), creating=True)
+    status, payload = await run_in_threadpool(_apply_account_save, owner, fields, request_id=request_id)
+    return JSONResponse(status_code=status, content=payload)
+
+
+def _account_path_id(raw: str) -> int:
+    if len(raw) > 10 or not raw.isascii() or not raw.isdecimal() or not 0 < int(raw) <= 2**31 - 1:
+        raise WebAppError(404, "NOT_FOUND")
+    return int(raw)
+
+
+@router.patch("/api/me/accounts/{account_id}")
+async def patch_account(owner: Owner, account_id: str, request: Request):
+    identifier = None if account_id == "main" else _account_path_id(account_id)
+    _, fields = parse_account_body(await _read_body(request), creating=False)
+    _, payload = await run_in_threadpool(_apply_account_save, owner, fields, account_id=identifier)
+    return payload
+
+
+@router.delete("/api/me/accounts/{account_id}")
+async def delete_account(owner: Owner, account_id: str, request: Request):
+    identifier = _account_path_id(account_id)
+    parse_delete_account_body(await _read_body(request))
+    return await run_in_threadpool(_apply_account_removal, owner, identifier)
 
 
 def register_webapp(app: FastAPI) -> None:

@@ -9,8 +9,9 @@ from contextlib import contextmanager, nullcontext
 from dotenv import load_dotenv
 from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateTable
 
-from models import Base
+from models import Base, Transaction
 
 
 DEFAULT_DATABASE_URL = "sqlite:///./mootoon.db"
@@ -115,10 +116,50 @@ def _upgrade_transaction_table(db_engine: Engine | Connection) -> None:
         for name, sql_type in additions.items()
         if name not in columns
     ]
+    if "account_id" not in columns:
+        if db_engine.dialect.name == "sqlite":
+            _upgrade_sqlite_transactions(db_engine)
+            return
+        statements.extend([
+            "ALTER TABLE transactions ADD COLUMN account_id INTEGER REFERENCES accounts(id)",
+            "ALTER TABLE transactions ADD COLUMN to_account_id INTEGER REFERENCES accounts(id)",
+        ])
+        constraints = {item.name: item for item in Transaction.__table__.constraints}
+        statements.append("ALTER TABLE transactions DROP CONSTRAINT IF EXISTS ck_transactions_valid_type")
+        for name in ("ck_transactions_valid_type", "ck_transactions_account_sides"):
+            statements.append(f"ALTER TABLE transactions ADD CONSTRAINT {name} CHECK ({constraints[name].sqltext})")
     if statements:
         with _ddl_connection(db_engine) as connection:
             for statement in statements:
                 connection.execute(text(statement))
+
+
+def _upgrade_sqlite_transactions(db_engine: Engine) -> None:
+    """Replace the SQLite table to change its CHECK constraints, retaining row IDs and sequence."""
+    table = Transaction.__table__
+    with db_engine.begin() as connection:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        # A concurrent startup might have completed the migration while we waited.
+        columns = {column["name"] for column in inspect(connection).get_columns(table.name)}
+        if "account_id" in columns:
+            return
+        has_sequence = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'"
+        ).scalar()
+        sequence = connection.exec_driver_sql(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'transactions'"
+        ).scalar() if has_sequence else None
+        ddl = str(CreateTable(table).compile(dialect=connection.dialect))
+        connection.exec_driver_sql(ddl.replace("CREATE TABLE transactions", "CREATE TABLE transactions_upgrade", 1))
+        shared = ", ".join(column.name for column in table.columns if column.name in columns)
+        connection.exec_driver_sql(f"INSERT INTO transactions_upgrade ({shared}) SELECT {shared} FROM transactions")
+        connection.exec_driver_sql("DROP TABLE transactions")
+        connection.exec_driver_sql("ALTER TABLE transactions_upgrade RENAME TO transactions")
+        if sequence is not None:
+            connection.exec_driver_sql("DELETE FROM sqlite_sequence WHERE name = 'transactions'")
+            connection.exec_driver_sql("INSERT INTO sqlite_sequence (name, seq) VALUES ('transactions', ?)", (sequence,))
+        for index in table.indexes:
+            index.create(connection)
 
 
 def _upgrade_webhook_event_table(db_engine: Engine | Connection) -> None:
@@ -172,6 +213,8 @@ def _upgrade_pending_action_table(db_engine: Engine | Connection) -> None:
     )
     additions = {
         "snapshot_transaction_id": "INTEGER",
+        "snapshot_account_id": "INTEGER",
+        "snapshot_to_account_id": "INTEGER",
         "snapshot_transaction_type": "VARCHAR(16)",
         "snapshot_amount_satang": "BIGINT",
         "snapshot_category": "VARCHAR(100)",

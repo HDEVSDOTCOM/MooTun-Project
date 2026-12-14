@@ -1216,19 +1216,22 @@ def download_export(token: str) -> Response:
             return not_found()
         output = io.StringIO(newline="")
         writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
-        writer.writerow(["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ"])
+        writer.writerow(["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ",
+                         "บัญชี", "บัญชีปลายทาง"])
         for item in items:
             created_at = item.created_at
             if created_at.tzinfo is None:
                 created_at = created_at.replace(tzinfo=timezone.utc)
             writer.writerow([
                 item.occurred_on.isoformat(),
-                "รายรับ" if item.transaction_type == "income" else "รายจ่าย",
+                {"income": "รายรับ", "expense": "รายจ่าย", "transfer": "โอน"}[item.transaction_type],
                 _safe_csv_text(item.category),
                 _safe_csv_text(item.description),
                 f"{item.amount:.2f}",
                 created_at.astimezone(BANGKOK).isoformat(),
                 item.occurred_time.isoformat(timespec="minutes") if item.occurred_time else "",
+                _safe_csv_text(item.export_account_name),
+                _safe_csv_text(item.export_to_account_name),
             ])
         content = output.getvalue().encode("utf-8-sig")
 

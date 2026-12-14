@@ -204,6 +204,6 @@ def test_csv_appends_time_and_leaves_unspecified_time_empty(export_client):
     response = client.get(url)
     assert response.status_code == 200
     rows = _csv_rows(response)
-    assert rows[0][-2:] == ['บันทึกเมื่อ', 'เวลาเกิดรายการ']
-    assert all(len(row) == len(rows[0]) == 7 for row in rows)
+    assert rows[0][5:7] == ['บันทึกเมื่อ', 'เวลาเกิดรายการ']
+    assert all(len(row) == len(rows[0]) == 9 for row in rows)
     assert {r[3]: r[6] for r in rows[1:]} == {"'=ข้าว": '00:00', 'ชา': ''}
