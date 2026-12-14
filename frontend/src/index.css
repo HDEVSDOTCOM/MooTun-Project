@@ -65,6 +65,28 @@
   --color-other-income: #366c60;
   --color-other-income-soft: #e1f1ed;
 
+  /* Colours a user can pick for their own categories (category_style.HUE_KEYS). */
+  --color-hue-orange: #a84a16;
+  --color-hue-orange-soft: #ffead8;
+  --color-hue-blue: #245db8;
+  --color-hue-blue-soft: #e5eeff;
+  --color-hue-teal: #16716f;
+  --color-hue-teal-soft: #def4f1;
+  --color-hue-slate: #4b6177;
+  --color-hue-slate-soft: #e7edf4;
+  --color-hue-indigo: #5547b7;
+  --color-hue-indigo-soft: #ede9ff;
+  --color-hue-cyan: #176c88;
+  --color-hue-cyan-soft: #e1f3fa;
+  --color-hue-violet: #7e419d;
+  --color-hue-violet-soft: #f4e7fd;
+  --color-hue-amber: #8d5b0d;
+  --color-hue-amber-soft: #fff1cb;
+  --color-hue-grey: #66616c;
+  --color-hue-grey-soft: #eeebef;
+  --color-hue-green: #216a40;
+  --color-hue-green-soft: #e4f3df;
+
   --shadow-card: 0 2px 5px rgb(43 34 38 / 0.07);
   --shadow-sheet: 0 -8px 32px -12px rgb(43 34 38 / 0.25);
   --shadow-action: 0 6px 16px -4px rgb(204 23 102 / 0.45);
@@ -151,6 +173,27 @@
   --color-received-soft: #363e29;
   --color-other-income: #9ccdc0;
   --color-other-income-soft: #2b3c36;
+
+  --color-hue-orange: #f9ad77;
+  --color-hue-orange-soft: #462f27;
+  --color-hue-blue: #a1bfff;
+  --color-hue-blue-soft: #28344f;
+  --color-hue-teal: #78d5cb;
+  --color-hue-teal-soft: #263e3e;
+  --color-hue-slate: #afc6de;
+  --color-hue-slate-soft: #303a48;
+  --color-hue-indigo: #bab0fc;
+  --color-hue-indigo-soft: #39304e;
+  --color-hue-cyan: #91d2e9;
+  --color-hue-cyan-soft: #283e48;
+  --color-hue-violet: #dfa9f7;
+  --color-hue-violet-soft: #402d49;
+  --color-hue-amber: #f3ca73;
+  --color-hue-amber-soft: #493921;
+  --color-hue-grey: #c6bccb;
+  --color-hue-grey-soft: #38323b;
+  --color-hue-green: #8ed5a2;
+  --color-hue-green-soft: #293d32;
 
   --shadow-card: 0 2px 5px rgb(0 0 0 / 0.18);
   --shadow-sheet: 0 -8px 32px -12px rgb(0 0 0 / 0.55);

@@ -17,6 +17,10 @@ ICONS: Final = (
     "category-food", "category-transport", "category-housing", "category-bills", "category-education",
     "category-health", "category-shopping", "category-entertainment", "category-other", "category-salary",
     "category-sales", "category-freelance", "category-received", "category-other-income",
+    # Extra icons a user can pick for their own categories (category_style.ICON_KEYS).
+    "category-coffee", "category-pets", "category-gifts", "category-games", "category-clothes",
+    "category-phone", "category-fitness", "category-travel", "category-music", "category-beauty",
+    "category-groceries", "category-family",
 )
 MEDIA_NAME = re.compile(rf"(?:pig-(?:record|edit|delete|restore)|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
 # A pose without its own file borrows another one.

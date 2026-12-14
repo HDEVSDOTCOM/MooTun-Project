@@ -1,4 +1,4 @@
-const sources = import.meta.glob("../../../icons/category-*.svg", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+import { iconPath } from "../category_style";
 
 // Matches taxonomy.categories() and the category tokens in index.css.
 const categories = new Map([
@@ -19,8 +19,7 @@ export function categoryColor(category: string): string {
 
 export function CategoryIcon({ category }: { category: string }) {
   const name = categoryKey(category);
-  const source = sources[`../../../icons/category-${name}.svg`];
-  const path = source.match(/<path d="([^"]+)"/)?.[1];
+  const path = iconPath(name);
   return (
     <span
       aria-hidden="true"
