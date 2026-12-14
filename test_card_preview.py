@@ -100,7 +100,9 @@ def test_push_batches_five_messages_and_never_prints_the_owner(monkeypatch, caps
     assert [len(batch) for batch in batches] == [5]
     assert BASE in json.dumps(batches)
     out = capsys.readouterr().out
-    assert "U-owner-secret" not in out and out == "push 1-5 200\n"
+    # No LIFF ID is set here, so the push says its Mini App links are only samples.
+    assert "U-owner-secret" not in out and out == (
+        "no MINIAPP_DEVELOPING_LIFF_ID: Mini App links in these cards will not open\npush 1-5 200\n")
     batches.clear()
     assert main(["--push"], transport=httpx.MockTransport(push)) == 0
     assert [len(batch) for batch in batches] == [5] * (len(NAMES) // 5) + ([len(NAMES) % 5] if len(NAMES) % 5 else [])

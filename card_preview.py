@@ -214,6 +214,8 @@ def main(argv: list[str] | None = None, *, transport: httpx.BaseTransport | None
             else:
                 if not base:
                     print("no base URL: the cards are sent without pictures")
+                if liff_id == SAMPLE_LIFF_ID:
+                    print("no MINIAPP_DEVELOPING_LIFF_ID: Mini App links in these cards will not open")
                 messages = [message for _, reply in chosen(base or None) for message in reply.to_messages()]
                 for start in range(0, len(messages), PUSH_BATCH):
                     batch = messages[start:start + PUSH_BATCH]

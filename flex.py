@@ -318,6 +318,8 @@ def ai_proposal_card(
     }
 
     category_rows = card["body"]["contents"]
+    # A very long description would push the buttons off screen; "แก้ไข" shows it in full.
+    category_rows[2]["maxLines"] = 4
     category_rows[1], _ = _styled_category_label(
         category_rows[1], proposal.category, proposal.transaction_type, icons, styles,
     )
