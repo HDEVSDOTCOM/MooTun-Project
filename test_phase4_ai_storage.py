@@ -442,3 +442,21 @@ def test_init_db_adds_ai_tables_to_an_old_database(tmp_path):
 
 def test_tables_are_in_metadata():
     assert {"ai_consent", "ai_usage", "ai_usage_monthly"} <= set(Base.metadata.tables)
+
+
+def test_old_consent_table_gains_provider_and_still_means_anthropic(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE ai_consent (line_user_id VARCHAR(128) PRIMARY KEY, consented BOOLEAN NOT NULL, "
+            "decided_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+        ))
+        connection.execute(text(
+            "INSERT INTO ai_consent VALUES (:u, 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00')"
+        ), {"u": USER})
+    init_db(engine)
+    init_db(engine)
+    with Session(engine) as db:
+        assert get_ai_consent(USER, session=db) is True
+        assert get_ai_consent(USER, provider="api.maxplus-ai.cc", session=db) is None
+    engine.dispose()

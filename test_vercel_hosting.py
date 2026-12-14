@@ -293,6 +293,7 @@ def test_init_db_acquires_advisory_lock_on_postgresql(monkeypatch):
         "_upgrade_pending_transaction_table",
         "_upgrade_pending_action_table",
         "_upgrade_transaction_table",
+        "_upgrade_ai_consent_table",
     ):
         monkeypatch.setattr(database, name, lambda bind, n=name: events.append(f"{n}:{bind is fake_conn}"))
 

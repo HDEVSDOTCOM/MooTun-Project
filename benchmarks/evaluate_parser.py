@@ -7,7 +7,7 @@ Usage::
     python benchmarks/evaluate_parser.py --json     # machine-readable JSON
     python benchmarks/evaluate_parser.py --ai --ai-limit 10  # up to 10 paid calls
 
-AI mode sends eligible messages to Anthropic. Use only synthetic corpora.
+AI mode sends eligible messages to Anthropic, or to AI_BASE_URL. Use only synthetic corpora.
 Rules mode is stdlib only. Every message goes through the same dispatch the webhook uses
 (``parse_batch`` first, then ``parse_command``) with ``now`` fixed to the
 corpus ``reference_date`` so results are reproducible. Money is compared as
@@ -619,14 +619,19 @@ def main(argv: list[str] | None = None, *, ai_client: HTTPClient | None = None) 
         "--repeat", type=int, default=5,
         help="parse each message N times for the timing mean (default 5)",
     )
-    arg_parser.add_argument("--ai", action="store_true", help="send eligible synthetic cases to Anthropic")
+    arg_parser.add_argument("--ai", action="store_true", help="send eligible synthetic cases to the AI provider")
     arg_parser.add_argument("--ai-limit", type=int, metavar="N", help="cap AI calls at N (0 makes no calls)")
     args = arg_parser.parse_args(argv)
     if args.ai_limit is not None and (not args.ai or args.ai_limit < 0):
         arg_parser.error("--ai-limit requires --ai and a non-negative value")
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip() if args.ai else ""
+    api_key = ""
+    if args.ai:
+        import ai_parser
+
+        api_key = ai_parser.api_key()
     if args.ai and not api_key:
-        print("AI mode skipped: no ANTHROPIC_API_KEY")
+        name = "AI_API_KEY" if os.environ.get("AI_BASE_URL", "").strip() else "ANTHROPIC_API_KEY"
+        print(f"AI mode skipped: no {name}")
         return 0
 
     try:

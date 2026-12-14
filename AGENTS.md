@@ -252,7 +252,14 @@ values is a separate, explicit Mini App submission.
   counter and pending proposal, but leaves the non-user-specific monthly counts intact.
 
 Vercel config: `AI_PARSER_ENABLED` defaults to `off`; `ANTHROPIC_API_KEY` is provided
-only through the host's secret environment. Missing key or flag off leaves the existing
+only through the host's secret environment. `AI_BASE_URL` points at another server: a URL ending
+`/chat/completions` uses the OpenAI shape (MaxPlus pool:
+`https://api.maxplus-ai.cc/aws-quick/v1/chat/completions`), anything else is an Anthropic
+Messages base; non-https turns AI off, never falls back. `python ai_parser.py` sends one
+made-up message to check key, model and speed. `AI_MODEL` sets its model id (default `claude-haiku-4-5`; `temperature`
+is sent only for that default). The consent card and Settings name the configured host.
+With `AI_BASE_URL` set the key is `AI_API_KEY`, never `ANTHROPIC_API_KEY`. A stored yes
+counts only for the host it was given to (`ai_consent.provider`, NULL = Anthropic); a no stays a no. Missing key or flag off leaves the existing
 chat reply unchanged, without AI-specific DB reads in the chat parser path.
 `AI_DAILY_LIMIT_PER_USER` defaults to `20`; `AI_MONTHLY_LIMIT_GLOBAL` defaults to `3000`;
 `AI_TIMEOUT_SECONDS` defaults to `3.5` and is capped at `4.0`. To turn the feature off for

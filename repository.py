@@ -1730,28 +1730,36 @@ def _dialect_insert(db: Session):
     return postgresql_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
 
 
+ANTHROPIC_HOST = "api.anthropic.com"
+
+
 def get_ai_consent(
-    line_user_id: str, *, session: Session | None = None
+    line_user_id: str, *, provider: str = ANTHROPIC_HOST, session: Session | None = None
 ) -> bool | None:
     """True/False for a recorded decision, ``None`` when the user was never asked."""
 
-    decision = get_ai_consent_decision(line_user_id, session=session)
+    decision = get_ai_consent_decision(line_user_id, provider=provider, session=session)
     return decision[0] if decision is not None else None
 
 
 def get_ai_consent_decision(
-    line_user_id: str, *, session: Session | None = None
+    line_user_id: str, *, provider: str = ANTHROPIC_HOST, session: Session | None = None
 ) -> tuple[bool, datetime] | None:
+    """A yes counts only for the recipient it was given to; a no stays a no."""
+
     user_id = _validate_user_id(line_user_id)
     with _session_context(session) as db:
         row = db.get(AiConsent, user_id, populate_existing=True)
-        return None if row is None else (bool(row.consented), row.decided_at)
+        if row is None or (row.consented and (row.provider or ANTHROPIC_HOST) != provider):
+            return None
+        return bool(row.consented), row.decided_at
 
 
 def set_ai_consent(
     line_user_id: str,
     consented: bool,
     *,
+    provider: str = ANTHROPIC_HOST,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> None:
@@ -1762,7 +1770,8 @@ def set_ai_consent(
         raise TypeError("consented must be a bool")
     current_time = _aware_utc(now)
     with _session_context(session) as db:
-        values = {"consented": consented, "decided_at": current_time, "updated_at": current_time}
+        values = {"consented": consented, "provider": provider,
+                  "decided_at": current_time, "updated_at": current_time}
         statement = _dialect_insert(db)(AiConsent).values(line_user_id=user_id, **values)
         db.execute(statement.on_conflict_do_update(index_elements=["line_user_id"], set_=values))
         db.flush()

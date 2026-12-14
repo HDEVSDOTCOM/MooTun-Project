@@ -16,11 +16,11 @@ def test_settings_owner_and_revocation(web, monkeypatch):
     client, _, _ = web
     monkeypatch.setenv("AI_PARSER_ENABLED", "on")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-test-key")
-    undecided = {"enabled": True, "consented": None, "decided_at": None}
+    undecided = {"enabled": True, "provider": "api.anthropic.com", "consented": None, "decided_at": None}
     assert client.get(CONSENT, headers=headers()).json() == undecided
     enabled = client.put(CONSENT, headers=headers(), json={"consented": True})
     assert enabled.status_code == 200
-    assert enabled.json() == {"enabled": True, "consented": True, "decided_at": routes.bangkok_timestamp(NOW)}
+    assert enabled.json() == {**undecided, "consented": True, "decided_at": routes.bangkok_timestamp(NOW)}
     assert client.get(CONSENT, headers=headers()).json() == enabled.json()
     assert client.get(CONSENT, headers=headers(TOKEN_B)).json() == undecided
     monkeypatch.setenv("AI_PARSER_ENABLED", "off")
@@ -77,3 +77,16 @@ def test_proposal_prefill_is_owner_scoped_and_does_not_consume(web, monkeypatch)
     assert client.get(path, headers=headers()).status_code == 404
     monkeypatch.setattr(routes, "utc_now", lambda: NOW + timedelta(seconds=1))
     assert client.get(path, headers=headers()).json() == expected
+
+
+def test_yes_does_not_follow_a_new_provider_but_no_does(web, monkeypatch):
+    client, _, _ = web
+    client.put(CONSENT, headers=headers(), json={"consented": True})
+    monkeypatch.setenv("AI_BASE_URL", "https://api.maxplus-ai.cc")
+    moved = client.get(CONSENT, headers=headers()).json()
+    assert (moved["provider"], moved["consented"], moved["decided_at"]) == ("api.maxplus-ai.cc", None, None)
+    client.put(CONSENT, headers=headers(), json={"consented": True})
+    assert client.get(CONSENT, headers=headers()).json()["consented"] is True
+    client.put(CONSENT, headers=headers(), json={"consented": False})
+    monkeypatch.delenv("AI_BASE_URL")
+    assert client.get(CONSENT, headers=headers()).json()["consented"] is False

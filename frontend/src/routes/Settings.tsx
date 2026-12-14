@@ -103,6 +103,9 @@ function AiConsentCard() {
   const consent = saved && saved.signal === signal ? saved.data : data;
   if (consent?.enabled !== true) return null;
   const checked = consent.consented === true;
+  const recipient = !consent.provider || consent.provider === "api.anthropic.com"
+    ? "Claude ของ Anthropic"
+    : `${consent.provider} ผู้ให้บริการตัวกลางซึ่งส่งต่อให้โมเดล AI อ่าน`;
 
   const toggle = async () => {
     if (!token || signal?.aborted || busy.current) return;
@@ -126,7 +129,7 @@ function AiConsentCard() {
     <Card>
       <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
       <p id={help} className="mb-3 text-sm text-muted">
-        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ไปยัง Claude ของ Anthropic โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
+        เมื่อกฎอ่านรายการไม่ได้ หมูตุ๋นจะส่งข้อความนั้น วันที่ปัจจุบัน และรายการหมวดหมู่ไปยัง {recipient} โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง ปิดได้ทุกเมื่อ
       </p>
       <button type="button" role="switch" aria-checked={checked} aria-labelledby={label} aria-describedby={help}
         disabled={!token || sending} className={`${btnSecondary} w-full`} onClick={() => void toggle()}>

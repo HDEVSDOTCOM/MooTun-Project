@@ -80,12 +80,23 @@ def init_db(db_engine: Engine | None = None) -> None:
             _upgrade_pending_transaction_table(connection)
             _upgrade_pending_action_table(connection)
             _upgrade_transaction_table(connection)
+            _upgrade_ai_consent_table(connection)
         return
     Base.metadata.create_all(bind=active_engine)
     _upgrade_webhook_event_table(active_engine)
     _upgrade_pending_transaction_table(active_engine)
     _upgrade_pending_action_table(active_engine)
     _upgrade_transaction_table(active_engine)
+    _upgrade_ai_consent_table(active_engine)
+
+
+def _upgrade_ai_consent_table(db_engine: Engine | Connection) -> None:
+    """Add the consented recipient to an existing consent table."""
+
+    columns = {column["name"] for column in inspect(db_engine).get_columns("ai_consent")}
+    if "provider" not in columns:
+        with _ddl_connection(db_engine) as connection:
+            connection.execute(text("ALTER TABLE ai_consent ADD COLUMN provider VARCHAR(255)"))
 
 
 def _upgrade_transaction_table(db_engine: Engine | Connection) -> None:

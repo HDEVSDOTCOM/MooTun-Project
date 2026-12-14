@@ -31,11 +31,24 @@ UNKNOWN_HEADING: Final = "หมูตุ๋นยังไม่เข้าใ
 HELP_HINT: Final = 'พิมพ์ "ช่วยเหลือ" ดูวิธีใช้'
 
 AI_CONSENT_TITLE: Final = "ให้ AI ช่วยอ่านไหมครับ?"
-AI_CONSENT_LINES: Final = (
-    "เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ของวันนี้ และรายชื่อหมวดหมู่ให้ Anthropic ผู้ให้บริการ AI นอก LINE",
-    "หมูตุ๋นไม่ส่ง LINE ID และจะไม่บันทึกรายการที่ AI เสนอจนกว่าคุณจะกดบันทึก",
-    "ปิดการช่วยอ่านได้ทุกเมื่อในหน้าตั้งค่าของ Mini App",
-)
+
+
+def ai_consent_lines(provider_host: str = "api.anthropic.com") -> tuple[str, ...]:
+    """Name whoever really receives the text: Anthropic, or the configured middleman."""
+
+    recipient = (
+        "Anthropic ผู้ให้บริการ AI นอก LINE"
+        if provider_host == "api.anthropic.com"
+        else f"{provider_host} ผู้ให้บริการตัวกลางนอก LINE ซึ่งส่งต่อให้โมเดล AI อ่าน"
+    )
+    return (
+        f"เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ของวันนี้ และรายชื่อหมวดหมู่ให้ {recipient}",
+        "หมูตุ๋นไม่ส่ง LINE ID และจะไม่บันทึกรายการที่ AI เสนอจนกว่าคุณจะกดบันทึก",
+        "ปิดการช่วยอ่านได้ทุกเมื่อในหน้าตั้งค่าของ Mini App",
+    )
+
+
+AI_CONSENT_LINES: Final = ai_consent_lines()
 AI_PROPOSAL_TITLE: Final = "หมูตุ๋นเข้าใจว่า… ใช่ไหม"
 AI_CONSENT_GRANTED: Final = "เปิดให้ AI ช่วยอ่านแล้วครับ ลองส่งรายการอีกครั้งได้เลย"
 AI_CONSENT_DECLINED: Final = "ปิดการช่วยอ่านด้วย AI แล้วครับ ยังจดกับหมูตุ๋นได้ตามเดิม"

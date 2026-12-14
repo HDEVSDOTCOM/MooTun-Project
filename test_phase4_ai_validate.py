@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 import ai_parser
+from messages import ai_consent_lines
 from taxonomy import categories
 
 NOW = datetime(2026, 12, 14, 12, 0)  # treated as Asia/Bangkok
@@ -452,3 +453,103 @@ def test_parser_module_does_not_import_ai_parser():
     source = inspect.getsource(rules_parser)
     assert "ai_parser" not in source
     assert "anthropic" not in source.lower()
+
+
+# ------------------------------------------------------------- other providers
+
+
+@pytest.mark.parametrize("base,expected", [
+    (None, "https://api.anthropic.com/v1/messages"),
+    ("https://api.maxplus-ai.cc", "https://api.maxplus-ai.cc/v1/messages"),
+    ("https://api.maxplus-ai.cc/v1/", "https://api.maxplus-ai.cc/v1/messages"),
+    ("http://api.maxplus-ai.cc", None),
+    ("https://api.maxplus-ai.cc/x?", None),
+    ("https://api.maxplus-ai.cc/x#", None),
+    ("https://user@api.maxplus-ai.cc", None),
+    ("https://api.maxplus-ai.cc?x=1", None),
+    ("https://api.maxplus-ai.cc:abc", None),
+    ("api.maxplus-ai.cc", None),
+])
+def test_base_url(monkeypatch, base, expected):
+    monkeypatch.setenv("AI_PARSER_ENABLED", "on")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("AI_API_KEY", "ccsk-test")
+    if base is not None:
+        monkeypatch.setenv("AI_BASE_URL", base)
+    assert ai_parser.api_url() == expected
+    assert ai_parser.ai_available() is (expected is not None)
+
+
+def test_other_provider_gets_the_call_and_is_named(monkeypatch):
+    monkeypatch.setenv("AI_BASE_URL", "https://api.maxplus-ai.cc")
+    monkeypatch.setenv("AI_MODEL", "claude-sonnet-5")
+    seen = []
+
+    class Client:
+        def post(self, url, *, headers, json, timeout):
+            seen.append((url, headers["x-api-key"], json))
+            raise RuntimeError("stop here")
+
+    payload = ai_parser.build_payload("ข้าว 50", ai_parser.thai_today(), ai_parser.category_lists())
+    ai_parser.call_model(payload, client=Client(), api_key="ccsk-test")
+    url, key, sent = seen[0]
+    assert (url, key) == ("https://api.maxplus-ai.cc/v1/messages", "ccsk-test")
+    assert sent["model"] == "claude-sonnet-5" and "temperature" not in sent
+    lines = ai_consent_lines(ai_parser.provider_host())
+    assert "api.maxplus-ai.cc" in lines[0] and "Anthropic" not in lines[0]
+
+
+def test_bad_base_url_never_calls_anyone(monkeypatch):
+    monkeypatch.setenv("AI_BASE_URL", "http://insecure.example")
+    result = ai_parser.call_model({}, client=None, api_key="ccsk-test")
+    assert result.outcome == "bad_base_url"
+
+
+def test_chat_completions_shape(monkeypatch):
+    url = "https://api.maxplus-ai.cc/aws-quick/v1/chat/completions"
+    monkeypatch.setenv("AI_BASE_URL", url + "/")
+    monkeypatch.setenv("AI_MODEL", "some-model")
+    assert ai_parser.api_url() == url
+    arguments = {"status": "ok", "transaction_type": "expense", "amount": "50",
+                 "category": ai_parser.category_lists()["expense"][0]}
+    call = {"function": {"name": ai_parser.TOOL_NAME, "arguments": json.dumps(arguments)}}
+    seen = []
+
+    class Response:
+        status_code = 200
+        content = json.dumps({"choices": [{"message": {"tool_calls": [call]}}]}).encode()
+
+    class Client:
+        def post(self, target, *, headers, json, timeout):
+            seen.append((target, headers, json))
+            return Response()
+
+    proposal = ai_parser.propose("ข้าว 50", client=Client(), api_key="ccsk-test")
+    assert proposal is not None and proposal.amount_satang == 5000
+    target, headers, sent = seen[0]
+    assert target == url
+    assert headers["authorization"] == "Bearer ccsk-test" and "x-api-key" not in headers
+    assert [m["role"] for m in sent["messages"]] == ["system", "user"]
+    assert sent["tool_choice"]["function"]["name"] == ai_parser.TOOL_NAME
+    assert "system" not in sent and "temperature" not in sent
+
+
+@pytest.mark.parametrize("body", [
+    None, {}, {"choices": []}, {"choices": [{"message": {"content": "hi"}}]},
+    {"choices": [{"message": {"tool_calls": [{"function": {"name": "other", "arguments": "{}"}}]}}]},
+    {"choices": [{"message": {"tool_calls": [{"function": {"name": "record_transaction", "arguments": "["}}]}}]},
+])
+def test_chat_completions_rejects_other_answers(body):
+    assert ai_parser.extract_function_arguments(body) is None
+
+
+def test_custom_server_never_gets_the_anthropic_key(monkeypatch):
+    monkeypatch.setenv("AI_PARSER_ENABLED", "on")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-anthropic")
+    monkeypatch.setenv("AI_BASE_URL", "https://api.maxplus-ai.cc")
+    assert ai_parser.api_key() == "" and ai_parser.ai_available() is False
+    assert ai_parser.call_model({}).outcome == "no_key"
+    monkeypatch.setenv("AI_API_KEY", "ccsk-test")
+    assert ai_parser.api_key() == "ccsk-test" and ai_parser.ai_available() is True
+    monkeypatch.delenv("AI_BASE_URL")
+    assert ai_parser.api_key() == "sk-anthropic"

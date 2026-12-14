@@ -977,6 +977,7 @@ async def remove_transaction(tx_id: int, owner: Owner, request: Request):
 def _consent_payload(enabled: bool, decision: tuple[bool, datetime] | None) -> dict:
     return {
         "enabled": enabled,
+        "provider": ai_parser.provider_host(),
         "consented": decision[0] if decision is not None else None,
         "decided_at": bangkok_timestamp(decision[1]) if decision is not None else None,
     }
@@ -984,14 +985,16 @@ def _consent_payload(enabled: bool, decision: tuple[bool, datetime] | None) -> d
 
 @router.get("/api/me/ai-consent")
 def get_ai_consent_settings(owner: Owner, session: ReadSession):
-    return _consent_payload(ai_parser.ai_available(), get_ai_consent_decision(owner, session=session))
+    return _consent_payload(ai_parser.ai_available(), get_ai_consent_decision(
+        owner, provider=ai_parser.provider_host(), session=session))
 
 
 def _apply_ai_consent(owner: str, consented: bool) -> dict:
     now = utc_now()
     try:
         with database.session_scope() as session:
-            set_ai_consent(owner, consented, now=now, session=session)
+            set_ai_consent(
+                owner, consented, provider=ai_parser.provider_host(), now=now, session=session)
     except SQLAlchemyError:
         raise WebAppError(503, "DATA_UNAVAILABLE") from None
     return _consent_payload(ai_parser.ai_available(), (consented, now))

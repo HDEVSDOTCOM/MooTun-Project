@@ -19,11 +19,22 @@ Model and structured output
   return anything, so :func:`validate_result` re-checks every field with the
   same money/date/time validators the Mini App API uses.
 
+Provider
+--------
+``AI_BASE_URL`` selects another server and ``AI_MODEL`` the model id on it; that server's key
+goes in ``AI_API_KEY``, so an Anthropic key is never sent elsewhere. A URL
+ending in ``/chat/completions`` is called with the OpenAI Chat Completions shape
+(e.g. ``https://api.maxplus-ai.cc/aws-quick/v1/chat/completions``); any other URL
+is an Anthropic Messages base. ``python ai_parser.py`` sends one made-up message
+to check the key, the model and the speed. Unset = Anthropic and ``claude-haiku-4-5``. The key stays in
+``ANTHROPIC_API_KEY`` and is sent to whichever server is configured. A base URL
+that is not plain https turns the AI layer off; it never falls back to Anthropic.
+
 Privacy
 -------
 :func:`build_payload` takes only the message text, today's Thai date and the
 category lists. It has no user-id parameter at all, so the LINE user ID
-cannot reach Anthropic. Logs carry only a call count, ``duration_ms`` and a
+cannot reach the provider. Logs carry only a call count, ``duration_ms`` and a
 fixed outcome token. They never contain the message, the AI reply or the key.
 
 Deadline
@@ -49,6 +60,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -67,7 +79,8 @@ from webapp_edit import (
 logger = logging.getLogger("mootoon.ai_parser")
 
 MODEL_ID = "claude-haiku-4-5"
-API_URL = "https://api.anthropic.com/v1/messages"
+DEFAULT_BASE_URL = "https://api.anthropic.com"
+API_URL = f"{DEFAULT_BASE_URL}/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 TOOL_NAME = "record_transaction"
 UNSURE = "ไม่แน่ใจ"
@@ -106,14 +119,55 @@ def ai_enabled() -> bool:
     return _env("AI_PARSER_ENABLED").lower() == "on"
 
 
+def api_key() -> str:
+    """The key of the configured server. A custom server never gets the Anthropic key."""
+
+    return _env("AI_API_KEY") if _env("AI_BASE_URL") else _env("ANTHROPIC_API_KEY")
+
+
+_env_key = api_key  # call_model and propose take an ``api_key`` argument
+
+
 def ai_key_present() -> bool:
-    return bool(_env("ANTHROPIC_API_KEY"))
+    return bool(api_key())
 
 
 def ai_available() -> bool:
-    """Both switches that need no DB read. Off = behaviour identical to the rules-only bot."""
+    """The switches that need no DB read. Off = behaviour identical to the rules-only bot."""
 
-    return ai_enabled() and ai_key_present()
+    return ai_enabled() and ai_key_present() and api_url() is not None
+
+
+def api_url() -> str | None:
+    """The Messages endpoint of the configured provider, or None if AI_BASE_URL is unusable."""
+
+    base = _env("AI_BASE_URL") or DEFAULT_BASE_URL
+    try:
+        parts = urlsplit(base)
+        parts.port  # noqa: B018 - raises on a malformed port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc or "?" in base or "#" in base:
+        return None
+    if _is_chat_completions(base.rstrip("/")):
+        return base.rstrip("/")
+    # OpenAI-style base URLs end in /v1; accept that too rather than building /v1/v1.
+    return f"{base.rstrip('/').removesuffix('/v1')}/v1/messages"
+
+
+def _is_chat_completions(url: str) -> bool:
+    return url.endswith("/chat/completions")
+
+
+def provider_host() -> str:
+    """Host that receives the message text. Shown to users before they consent."""
+
+    url = api_url() or API_URL
+    return urlsplit(url).hostname or ""
+
+
+def model_id() -> str:
+    return _env("AI_MODEL") or MODEL_ID
 
 
 def clamp_timeout(value: object) -> float:
@@ -295,10 +349,13 @@ def build_payload(
         f"หมวดรายรับ (income categories): {json.dumps(category_map['income'], ensure_ascii=False)}\n"
         f"ข้อความ (message):\n<message>\n{text.strip()}\n</message>"
     )
+    model = model_id()
+    # Newer models reject sampling parameters, so only the tested default gets temperature.
+    sampling = {"temperature": 0} if model == MODEL_ID else {}
     return {
-        "model": MODEL_ID,
+        "model": model,
         "max_tokens": MAX_TOKENS,
-        "temperature": 0,
+        **sampling,
         "system": _SYSTEM_PROMPT,
         "tools": [_tool_definition(category_map)],
         "tool_choice": {"type": "tool", "name": TOOL_NAME},
@@ -412,6 +469,39 @@ def extract_tool_input(body: object) -> dict[str, Any] | None:
     return blocks[0]["input"]
 
 
+def to_chat_completions(payload: dict[str, Any]) -> dict[str, Any]:
+    """The same request in the OpenAI shape: same text, same forced tool."""
+
+    body = {key: payload[key] for key in ("model", "max_tokens", "temperature") if key in payload}
+    body["messages"] = [{"role": "system", "content": payload["system"]}, *payload["messages"]]
+    body["tools"] = [
+        {
+            "type": "function",
+            "function": {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["input_schema"],
+            },
+        }
+        for tool in payload["tools"]
+    ]
+    body["tool_choice"] = {"type": "function", "function": {"name": TOOL_NAME}}
+    return body
+
+
+def extract_function_arguments(body: object) -> dict[str, Any] | None:
+    """The arguments of the single forced function call (OpenAI shape), else None."""
+
+    try:
+        calls = body["choices"][0]["message"]["tool_calls"]  # type: ignore[index]
+        if len(calls) != 1 or calls[0]["function"]["name"] != TOOL_NAME:
+            return None
+        arguments = json.loads(calls[0]["function"]["arguments"])
+    except (KeyError, IndexError, TypeError, ValueError, RecursionError):
+        return None
+    return arguments if isinstance(arguments, dict) else None
+
+
 # ------------------------------------------------------------------- HTTP call
 
 
@@ -426,9 +516,10 @@ class HTTPClient(Protocol):
 
 @dataclass(frozen=True)
 class CallResult:
-    outcome: str  # ok | timeout | http_error | network_error | malformed | no_key
+    outcome: str  # ok | timeout | http_error | network_error | malformed | no_key | bad_base_url
     tool_input: dict[str, Any] | None
     duration_ms: int
+    status: int | None = None
 
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-parser")
@@ -453,20 +544,25 @@ def _next_call_number() -> int:
         return _CALL_COUNT
 
 
-def _post(client: HTTPClient, payload: dict[str, Any], api_key: str, deadline: float) -> CallResult:
-    headers = {
-        "x-api-key": api_key,
-        "anthropic-version": ANTHROPIC_VERSION,
-        "content-type": "application/json",
-    }
+def _post(
+    client: HTTPClient, url: str, payload: dict[str, Any], api_key: str, deadline: float
+) -> CallResult:
+    openai_shape = _is_chat_completions(url)
+    headers = {"content-type": "application/json"}
+    if openai_shape:
+        headers["authorization"] = f"Bearer {api_key}"
+        payload = to_chat_completions(payload)
+    else:
+        headers["x-api-key"] = api_key
+        headers["anthropic-version"] = ANTHROPIC_VERSION
     try:
-        response = client.post(API_URL, headers=headers, json=payload, timeout=httpx.Timeout(deadline))
+        response = client.post(url, headers=headers, json=payload, timeout=httpx.Timeout(deadline))
     except httpx.TimeoutException:
         return CallResult("timeout", None, 0)
     except Exception:  # noqa: BLE001 - any transport failure = existing unresolved reply
         return CallResult("network_error", None, 0)
     if getattr(response, "status_code", None) != 200:
-        return CallResult("http_error", None, 0)
+        return CallResult("http_error", None, 0, getattr(response, "status_code", None))
     content = getattr(response, "content", b"")
     if not isinstance(content, (bytes, bytearray)) or len(content) > MAX_RESPONSE_BYTES:
         return CallResult("malformed", None, 0)
@@ -474,7 +570,7 @@ def _post(client: HTTPClient, payload: dict[str, Any], api_key: str, deadline: f
         body = json.loads(content)
     except (ValueError, UnicodeDecodeError, RecursionError):
         return CallResult("malformed", None, 0)
-    tool_input = extract_tool_input(body)
+    tool_input = extract_function_arguments(body) if openai_shape else extract_tool_input(body)
     if tool_input is None:
         return CallResult("malformed", None, 0)
     return CallResult("ok", tool_input, 0)
@@ -489,17 +585,20 @@ def call_model(
 ) -> CallResult:
     """One attempt, no retry, hard total deadline <= 4.0 s.
 
-    The key comes from ``api_key`` or ``ANTHROPIC_API_KEY`` and is only ever
-    put in the request header.
+    The key comes from the ``api_key`` argument or the env (see :func:`api_key`)
+    and is only ever put in the request header.
     """
 
     started = _time.monotonic()
-    key = api_key if api_key is not None else _env("ANTHROPIC_API_KEY")
+    key = api_key if api_key is not None else _env_key()
     if not key:
         return CallResult("no_key", None, 0)
+    url = api_url()
+    if url is None:
+        return CallResult("bad_base_url", None, 0)
     deadline = clamp_timeout(timeout if timeout is not None else timeout_seconds())
     http_client = client if client is not None else _default_client()
-    future = _EXECUTOR.submit(_post, http_client, payload, key, deadline)
+    future = _EXECUTOR.submit(_post, http_client, url, payload, key, deadline)
     try:
         result = future.result(timeout=deadline)
     except FutureTimeout:
@@ -508,7 +607,7 @@ def call_model(
     except Exception:  # noqa: BLE001
         result = CallResult("network_error", None, 0)
     duration_ms = int((_time.monotonic() - started) * 1000)
-    return CallResult(result.outcome, result.tool_input, duration_ms)
+    return CallResult(result.outcome, result.tool_input, duration_ms, result.status)
 
 
 def propose(
@@ -548,6 +647,7 @@ def propose(
 __all__ = [
     "API_URL",
     "CallResult",
+    "DEFAULT_BASE_URL",
     "DEFAULT_TIMEOUT_SECONDS",
     "MAX_TIMEOUT_SECONDS",
     "MODEL_ID",
@@ -557,6 +657,8 @@ __all__ = [
     "ai_available",
     "ai_enabled",
     "ai_key_present",
+    "api_key",
+    "api_url",
     "build_payload",
     "call_model",
     "category_lists",
@@ -565,9 +667,44 @@ __all__ = [
     "extract_tool_input",
     "is_candidate",
     "likely_money_number",
+    "model_id",
     "monthly_limit_global",
     "propose",
+    "provider_host",
     "thai_today",
     "timeout_seconds",
+    "to_chat_completions",
     "validate_result",
 ]
+
+
+def _check() -> int:
+    """One made-up message to the configured provider. Never prints the key."""
+
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    url, key = api_url(), api_key()
+    if url is None or not key:
+        name = "AI_API_KEY" if _env("AI_BASE_URL") else "ANTHROPIC_API_KEY"
+        print(f"set {name} (and check AI_BASE_URL is an https URL) first")
+        return 1
+    print(f"url: {url}\nmodel: {model_id()}")
+    suffix = "/chat/completions" if _is_chat_completions(url) else "/messages"
+    models_url = url.removesuffix(suffix) + "/models"
+    try:
+        listed = httpx.get(models_url, headers={"authorization": f"Bearer {key}", "x-api-key": key,
+                                                "anthropic-version": ANTHROPIC_VERSION}, timeout=20)
+        print(f"models (HTTP {listed.status_code}):", *[item["id"] for item in listed.json()["data"]], sep="\n  ")
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        print(f"could not list models: {type(exc).__name__}")
+    text = "กินข้าวมันไก่ 50 บาท"
+    result = call_model(build_payload(text, thai_today(), category_lists()))
+    print(f"result: {result.outcome} http={result.status or '-'} {result.duration_ms} ms")
+    proposal = validate_result(result.tool_input) if result.outcome == "ok" else None
+    print(f"proposal: {proposal}")
+    return 0 if proposal is not None else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(_check())

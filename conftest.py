@@ -40,6 +40,9 @@ def _no_ai_env(monkeypatch):
     for name in (
         "AI_PARSER_ENABLED",
         "ANTHROPIC_API_KEY",
+        "AI_API_KEY",
+        "AI_BASE_URL",
+        "AI_MODEL",
         "AI_TIMEOUT_SECONDS",
         "AI_DAILY_LIMIT_PER_USER",
         "AI_MONTHLY_LIMIT_GLOBAL",

@@ -57,7 +57,7 @@ from messages import (
     AI_CANCELLED,
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
-    AI_CONSENT_LINES,
+    ai_consent_lines,
     AI_CONSENT_TITLE,
     AI_EXPIRED,
     AI_LIMIT_NOTICE,
@@ -512,7 +512,9 @@ class AiRequest:
 
 
 def _ai_consent_reply() -> Reply:
-    return Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)), flex=ai_consent_card(icons=_chat_icons()))
+    lines = ai_consent_lines(ai_parser.provider_host())
+    card = ai_consent_card(icons=_chat_icons(), lines=lines)
+    return Reply("\n".join((AI_CONSENT_TITLE, *lines)), flex=card)
 
 
 def _ai_proposal_reply(proposal: ai_parser.Proposal, action_id: str) -> Reply:
@@ -541,7 +543,7 @@ def _unresolved_reply(
     if action is not None and action.action_type != AI_PROPOSAL_ACTION:
         # Never displace a delete confirmation or an undo window with a proposal.
         return fallback
-    consent = get_ai_consent(line_user_id, session=session)
+    consent = get_ai_consent(line_user_id, provider=ai_parser.provider_host(), session=session)
     if consent is None:
         return _ai_consent_reply()
     if not consent:
@@ -1323,7 +1325,10 @@ def handle_postback(
     if isinstance(command, AiConsent):
         # Only the decision is stored; the message that led here was not kept,
         # so the user sends it again.
-        set_ai_consent(line_user_id, command.consented, now=_utc_now(), session=session)
+        set_ai_consent(
+            line_user_id, command.consented,
+            provider=ai_parser.provider_host(), now=_utc_now(), session=session,
+        )
         return AI_CONSENT_GRANTED if command.consented else AI_CONSENT_DECLINED
 
     if isinstance(command, AiSave):
@@ -1434,7 +1439,9 @@ def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
             return None
         result: str | Reply = request.fallback
         # Consent is re-read: the user may have switched AI off during the call.
-        if proposal is not None and get_ai_consent(request.line_user_id, session=session) is True:
+        if proposal is not None and get_ai_consent(
+            request.line_user_id, provider=ai_parser.provider_host(), session=session
+        ) is True:
             try:
                 stored = create_ai_proposal(
                     request.line_user_id, proposal, now=_utc_now(), session=session

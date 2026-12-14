@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TYPE_CHECKING, Final, Mapping
+from typing import TYPE_CHECKING, Final, Mapping, Sequence
 from urllib.parse import urlencode
 
 from messages import (
@@ -162,11 +162,13 @@ def compose_card() -> dict:
     }
 
 
-def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS) -> dict:
+def ai_consent_card(
+    *, icons: Mapping[str, str] = _NO_ICONS, lines: Sequence[str] = AI_CONSENT_LINES
+) -> dict:
     """Explain the external data transfer before asking for opt-in."""
 
     return _ai_bubble(
-        AI_CONSENT_TITLE, icons.get("lock"), AI_CONSENT_LINES,
+        AI_CONSENT_TITLE, icons.get("lock"), lines,
         [
             _ai_button("ยินยอม", data="a=aic&v=1", primary=True),
             _ai_button("ไม่ใช้", data="a=aic&v=0"),

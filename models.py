@@ -182,6 +182,8 @@ class AiConsent(Base):
 
     line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     consented: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # Host that the user agreed to send text to; NULL (older rows) = Anthropic.
+    provider: Mapped[str | None] = mapped_column(String(255), nullable=True)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
