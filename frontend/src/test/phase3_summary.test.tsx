@@ -106,3 +106,19 @@ it("shows at most two pieces of advice in API order", async () => {
   const advice = await screen.findByRole("region", { name: "หมูตุ๋นแนะนำ" });
   expect(within(advice).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["ข้อแรก", "ข้อสอง"]);
 });
+
+it.each([
+  ["17383.50", "+฿17,383.50", ["bg-income-soft", "text-income-ink"]],
+  ["-10.50", "ติดลบ −฿10.50", ["bg-expense-soft", "text-expense-ink"]],
+  ["0.00", "+฿0.00", []],
+])("colours this month's balance %s by its sign", async (balance, shown, colours) => {
+  window.history.replaceState({}, "", "/app/summary");
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    const body = previewRead(path) as object;
+    return Response.json(path === "/api/me/summary" ? { ...body, balance_baht: balance } : body);
+  }));
+  render(<App />);
+  const amount = (await screen.findByText("คงเหลือเดือนนี้")).closest("section")!.querySelector("p.\\@container > span")!;
+  expect(amount.textContent).toBe(shown);
+  expect([...amount.classList].filter((name) => /(income|expense)/.test(name)).sort()).toEqual([...colours].sort());
+});

@@ -92,7 +92,9 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
 }
 
 function Totals({ data }: { data: SummaryData }) {
-  const negative = isNegative(data.balance_baht);
+  // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
+  const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
+    : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
   return (
     <HeroCard tab="summary" className="rise" style={step(0)}>
       <div className="flex items-start justify-between gap-3">
@@ -104,7 +106,7 @@ function Totals({ data }: { data: SummaryData }) {
       </div>
       <p className="@container mt-2">
         <Amount kind="balance" value={data.balance_baht} fit="2.75rem, 12cqi"
-          className={`inline-block text-3xl leading-[1.6] ${negative ? "rounded-lg bg-expense-soft px-2" : ""}`} />
+          className={`inline-block text-3xl leading-[1.6] ${tone}`} />
       </p>
       <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
       <div className="grid grid-cols-2 gap-2">
