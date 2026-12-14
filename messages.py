@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
-from typing import Final, Iterable, Mapping, NotRequired, TypedDict
+from typing import Final, Iterable, Mapping, NamedTuple, NotRequired, TypedDict
 from zoneinfo import ZoneInfo
 
 
@@ -30,23 +30,37 @@ THAI_MONTHS_SHORT: Final = (
 UNKNOWN_HEADING: Final = "หมูตุ๋นยังไม่เข้าใจข้อความนี้ 🐷"
 HELP_HINT: Final = 'พิมพ์ "ช่วยเหลือ" ดูวิธีใช้'
 
-AI_CONSENT_TITLE: Final = "ให้ AI ช่วยอ่านไหมครับ?"
-# Shown while the provider is on a free tier that may train on and read what is sent.
+class Notice(NamedTuple):
+    """The words of one short event card; ``text`` is its altText."""
+
+    kind: str
+    title: str
+    lines: tuple[str, ...]
+
+    @property
+    def text(self) -> str:
+        return "\n".join((self.title, *self.lines))
+
+
+# The Mini App's consent prompts show this while the provider is on a free tier that may train on
+# and read what is sent; the chat card says the same in fewer words.
 AI_FREE_TIER_NOTICE: Final = (
     "ตอนนี้เป็นบริการแบบฟรี ผู้ให้บริการอาจนำสิ่งที่ส่งไปพัฒนาบริการและให้คนเปิดอ่านได้ อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ (สำหรับอายุ 18 ปีขึ้นไป)"
 )
-AI_CONSENT_LINES: Final = (
-    "เมื่อหมูตุ๋นอ่านข้อความจดเงินไม่ออก จะส่งข้อความนั้น วันที่ของวันนี้ รายชื่อหมวดหมู่และบัญชี ให้บริการ AI ภายนอก (ผ่าน API) ช่วยอ่าน",
-    "หมูตุ๋นไม่ส่ง LINE ID และจะไม่บันทึกรายการที่ AI เสนอจนกว่าคุณจะกดบันทึก",
-    'กด "ไม่ใช้" ก็จดได้ตามปกติ เปลี่ยนใจได้ในหน้าตั้งค่าของ Mini App',
+AI_FREE_TIER_FOOTNOTE: Final = (
+    "บริการฟรี ผู้ให้บริการอาจเก็บไปพัฒนาและมีคนอ่าน อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ สำหรับอายุ 18 ปีขึ้นไป"
 )
+AI_CONSENT: Final = Notice("ask", "ให้ AI ช่วยอ่านไหม?", (
+    "ส่งแค่ข้อความที่อ่านไม่ออก วันที่ และชื่อหมวด/บัญชี ให้บริการ AI ภายนอก",
+    "ไม่ส่ง LINE ID และไม่บันทึกจนกว่าคุณจะกดยืนยัน",
+))
+AI_CONSENT_GRANTED: Final = Notice(
+    "success", "เปิดระบบ AI ของหมูตุ๋น พร้อมให้บริการแล้วครับ", ("ส่งข้อความเมื่อกี้มาอีกครั้งได้เลย",))
+AI_CONSENT_DECLINED: Final = Notice("info", "ไม่ใช้ AI ช่วยอ่าน", ("จดได้ตามปกติ เปลี่ยนใจได้ในตั้งค่า",))
 AI_PROPOSAL_TITLE: Final = "หมูตุ๋นเข้าใจว่า… ใช่ไหม"
-AI_CONSENT_GRANTED: Final = "เปิดให้ AI ช่วยอ่านแล้วครับ ถ้าเมื่อกี้มีข้อความที่หมูตุ๋นอ่านไม่ออก ส่งมาอีกครั้งได้เลย"
-AI_CONSENT_DECLINED: Final = "ปิดการช่วยอ่านด้วย AI แล้วครับ ยังจดกับหมูตุ๋นได้ตามเดิม"
-AI_SAVED: Final = "บันทึกรายการแล้วครับ"
-AI_CANCELLED: Final = "ยกเลิกข้อเสนอแล้วครับ ยังไม่ได้บันทึกรายการ"
-AI_EXPIRED: Final = "ข้อเสนอนี้หมดอายุหรือใช้ไปแล้วครับ ลองส่งรายการใหม่ได้เลย"
-AI_LIMIT_NOTICE: Final = "AI ช่วยอ่านถึงขีดจำกัดแล้วครับ ยังจดด้วยคำสั่งเดิมได้"
+AI_CANCELLED: Final = Notice("info", "ยกเลิกข้อเสนอแล้ว", ("ยังไม่ได้บันทึกรายการนี้",))
+AI_EXPIRED: Final = Notice("oops", "ข้อเสนอนี้ใช้ไม่ได้แล้ว", ("หมดอายุหรือใช้ไปแล้ว ลองส่งรายการใหม่ได้เลย",))
+AI_LIMIT_NOTICE: Final = Notice("warn", "AI ช่วยอ่านถึงขีดจำกัดแล้ว", ("ยังจดด้วยคำสั่งเดิมได้ เช่น ข้าว 50",))
 
 # Parser reasons stay stable (code compares them); users see these instead.
 FRIENDLY_REASONS: Final[dict[str, str]] = {

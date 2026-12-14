@@ -17,6 +17,11 @@
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
+- Chat cards (dev-only): `python card_preview.py` lists every template; `--validate` checks each with
+  LINE's `validate/reply` (sends nothing), `--push` sends them to `OWNER_LINE_USER_ID` (uses push
+  quota), `--dump <file>` writes the JSON, `--only <prefix>` narrows any of these. It reads
+  `LINE_CHANNEL_ACCESS_TOKEN`, `PUBLIC_BASE_URL` and the LIFF ID from the environment or `.env`.
+  Add every new card to its `samples()`.
 - No Python lint/formatter config; the frontend typechecks with `tsc --noEmit`
 
 ## Architecture
@@ -144,7 +149,17 @@ Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
 (`replies.py`: text = altText, optional Flex card and quick replies). `flex.py` builds cards
 (pure JSON; visible amounts via `messages.format_amount`). The date line comes from
 `messages.format_card_datetime(occurred_on, occurred_time)` ("1 พ.ย. 2569 22:42"; the time only
-when explicitly recorded, never inferred from `created_at`). `postback.py` accepts only `a=del&t=<id>`,
+when explicitly recorded, never inferred from `created_at`).
+
+Short event cards use one template, `flex.notice_card(kind, title, lines, ...)`: kind `success`,
+`info`, `ask`, `warn` or `oops` (title icon in `flex.NOTICE_ICONS`), the record card's header with
+the pig, one or two body lines, at most two `flex.notice_button`s (pink primary, grey secondary,
+red danger), an optional small footnote and text link, never emoji. Build the `Reply` with
+`replies.notice_reply(..., base_url=, pose=)` so altText and pictures match everywhere; fixed
+wording lives in `messages.Notice` constants. `Reply.then` is a second message sent after the
+first (it takes the quick replies).
+
+`postback.py` accepts only `a=del&t=<id>`,
 `a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics), `a=compose` (rich menu "จด" tile →
 `flex.compose_card`), `a=aic&v=1` / `a=aic&v=0` (AI consent), `a=ais&id=<hex32>` (save an AI
 proposal), and `a=aix&id=<hex32>` (cancel it); anything else, including `richmenu=…` (keyboard tiles and the card's
@@ -223,8 +238,12 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 
 `ai_parser.py` is an outer layer, not part of the rules parser. Only an
 `UnresolvedCommand` with a likely money amount can reach it. The webhook requires the
-feature flag, a key, explicit consent, and available quota. A consent card sends nothing
-to Anthropic; after opting in, the user must resend the message. The Anthropic request
+feature flag, a key, explicit consent, and available quota. The consent card appears only there,
+as the answer to such a message from a user with no decision (every time until they answer),
+never on follow or with another reply. It sends nothing to Anthropic; after opting in, the user
+must resend the message. Every AI event (turned on, declined, cancelled, expired, limit reached,
+proposal) is a card with the `ai` pig; the daily-limit notice follows the unresolved text as
+its own card. The Anthropic request
 contains only that message, today's Bangkok date, and the supported category and account names as
 user input/context, never the LINE user ID or chat history. Invalid results, timeouts,
 and API errors fall back to the ordinary unresolved reply. AI logs contain operational
@@ -260,13 +279,13 @@ only through the host's secret environment. `AI_BASE_URL` points at another serv
 `https://api.maxplus-ai.cc/aws-quick/v1/chat/completions`), anything else is an Anthropic
 Messages base; non-https turns AI off, never falls back. `python ai_parser.py` sends one
 made-up message to check key, model and speed. `AI_MODEL` sets its model id (default `claude-haiku-4-5`; `temperature`
-is sent only for that default). The consent card says only "external AI service (via API)";
-Settings shows the configured host in small text. For a Gemini host the consent card and both Mini App
-prompts add `messages.AI_FREE_TIER_NOTICE` (free tier: may be trained on and read by people, 18+) unless
-`AI_PAID_TIER=on`. While AI is available, a user with no decision
-gets the card appended to their first message/follow reply (once per provider,
-`ai_consent_prompt`), and the Mini App shows `AiConsentPrompt` until answered. Rules still
-record the first message; nothing reaches the provider before a yes.
+is sent only for that default). The consent card says only "external AI service", in two lines,
+and links ("อ่านเพิ่ม", when LIFF is configured) to `/app/settings?section=ai`, which scrolls to
+the full text and the configured host. For a Gemini host the card adds
+`messages.AI_FREE_TIER_FOOTNOTE` and both Mini App prompts `messages.AI_FREE_TIER_NOTICE` (free
+tier: may be trained on and read by people, 18+) unless `AI_PAID_TIER=on`. The Mini App shows
+`AiConsentPrompt` until answered. The `ai_consent_prompt` table is no longer written (Delete All
+still clears old rows). Nothing reaches the provider before a yes.
 With `AI_BASE_URL` set the key is `AI_API_KEY`, never `ANTHROPIC_API_KEY`. A stored yes
 counts only for the host it was given to (`ai_consent.provider`, NULL = Anthropic); a no stays a no. Missing key or flag off leaves the existing
 chat reply unchanged, without AI-specific DB reads in the chat parser path.

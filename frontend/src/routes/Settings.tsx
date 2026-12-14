@@ -137,7 +137,15 @@ function AiConsentCard() {
   const busy = useRef(false);
   const label = useId();
   const help = useId();
+  const section = useRef<HTMLDivElement>(null);
   const consent = saved && saved.signal === signal ? saved.data : data;
+  const shown = consent?.enabled === true;
+  // The chat consent card's "อ่านเพิ่ม" opens /settings?section=ai.
+  useEffect(() => {
+    if (shown && new URLSearchParams(window.location.search).get("section") === "ai") {
+      section.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [shown]);
   if (consent?.enabled !== true) return null;
   const checked = consent.consented === true;
 
@@ -160,6 +168,7 @@ function AiConsentCard() {
   };
 
   return (
+    <div ref={section}>
     <Card>
       <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
       <p id={help} className="mb-3 text-sm text-muted">
@@ -173,6 +182,7 @@ function AiConsentCard() {
       </button>
       {failed && <InlineError message="บันทึกการตั้งค่าไม่สำเร็จ กรุณาลองอีกครั้ง" />}
     </Card>
+    </div>
   );
 }
 

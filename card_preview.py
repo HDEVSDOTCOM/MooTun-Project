@@ -27,7 +27,6 @@ from ai_parser import Proposal
 from dashboard import DashboardCategory, GoalProgress, account_card, dashboard_carousel
 from flex import (
     MonthTotal,
-    ai_consent_card,
     ai_proposal_card,
     compose_card,
     deleted_card,
@@ -35,8 +34,16 @@ from flex import (
     transaction_card,
 )
 from media import icon_urls, media_url
-from messages import AI_CONSENT_LINES, AI_FREE_TIER_NOTICE, AI_CONSENT_TITLE, AI_PROPOSAL_TITLE, format_amount
-from replies import Reply, notice_reply
+from messages import (
+    AI_CANCELLED,
+    AI_CONSENT_DECLINED,
+    AI_CONSENT_GRANTED,
+    AI_EXPIRED,
+    AI_LIMIT_NOTICE,
+    AI_PROPOSAL_TITLE,
+    format_amount,
+)
+from replies import Reply, ai_consent_reply, ai_notice_reply, notice_reply
 from repository import AccountBalance, DailyTotal, MonthComparison, PeriodTotals, RecordingStreak
 from webapp_edit import MAX_DESCRIPTION
 
@@ -110,11 +117,12 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
         daily=tuple(DailyTotal(DAY.replace(day=day), expense_satang=day * 1_000) for day in range(1, 31)),
         today=DAY, liff_id=liff_id, icons=icons, accounts=accounts))
 
-    yield "ai-consent", Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES)),
-                              flex=ai_consent_card(icons=icons))
+    yield "ai-consent", ai_consent_reply(base_url=base_url, liff_id=liff_id, free_tier=False)
     # The free-tier variant is the longest one.
-    yield "ai-consent-free", Reply("\n".join((AI_CONSENT_TITLE, *AI_CONSENT_LINES, AI_FREE_TIER_NOTICE)),
-                                   flex=ai_consent_card(icons=icons, notice=AI_FREE_TIER_NOTICE))
+    yield "ai-consent-free", ai_consent_reply(base_url=base_url, liff_id=liff_id, free_tier=True)
+    for name, notice in (("ai-granted", AI_CONSENT_GRANTED), ("ai-declined", AI_CONSENT_DECLINED),
+                         ("ai-cancelled", AI_CANCELLED), ("ai-expired", AI_EXPIRED), ("ai-limit", AI_LIMIT_NOTICE)):
+        yield name, ai_notice_reply(notice, base_url=base_url)
     proposals = (
         ("ai-proposal", Proposal("expense", Decimal("65.50"), 6_550, "อาหาร", "ข้าวกะเพรา", DAY, None)),
         ("ai-proposal-max", Proposal(
@@ -125,7 +133,7 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
     for digit, (name, proposal) in enumerate(proposals, start=1):
         alt = f"{AI_PROPOSAL_TITLE}\nรายจ่าย {format_amount(proposal.amount)} บาท · {proposal.category}"
         yield name, Reply(alt, flex=ai_proposal_card(proposal, action_id=str(digit) * 32, liff_id=liff_id,
-                                                     icons=icons))
+                                                     pose_url=pose("ai"), icons=icons))
 
 
 def _env(name: str) -> str:

@@ -56,3 +56,13 @@ it("preserves consent on failure and requires login on 401", async () => {
   await waitFor(() => expect(state.requireAuth).toHaveBeenCalledOnce());
   expect(toggle().getAttribute("aria-checked")).toBe("true");
 });
+
+// The chat consent card's "อ่านเพิ่ม" link opens /settings?section=ai.
+it.each([["?section=ai", 1], ["", 0]])("scrolls to the AI section for %s", (search, times) => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  window.history.replaceState(null, "", `/app/settings${search}`);
+  render(<Settings />);
+  expect(scroll).toHaveBeenCalledTimes(times);
+  window.history.replaceState(null, "", "/");
+});

@@ -2261,29 +2261,6 @@ def set_ai_consent(
         db.flush()
 
 
-def claim_ai_consent_prompt(
-    line_user_id: str,
-    *,
-    provider: str = ANTHROPIC_HOST,
-    now: datetime | None = None,
-    session: Session | None = None,
-) -> bool:
-    """True exactly once per user and provider: the caller then sends the consent card."""
-
-    user_id = _validate_user_id(line_user_id)
-    current_time = _aware_utc(now)
-    with _session_context(session) as db:
-        values = {"provider": provider, "asked_at": current_time}
-        statement = _dialect_insert(db)(AiConsentPrompt).values(line_user_id=user_id, **values)
-        statement = statement.on_conflict_do_update(
-            index_elements=["line_user_id"], set_=values,
-            where=AiConsentPrompt.provider != provider,
-        ).returning(AiConsentPrompt.line_user_id)
-        claimed = db.execute(statement).scalar_one_or_none() is not None
-        db.flush()
-        return claimed
-
-
 def _validate_limit(value: int, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a non-negative int")

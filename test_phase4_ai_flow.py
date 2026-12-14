@@ -28,9 +28,9 @@ from line_api import LineTransportError
 from line_fakes import LineRecorder
 from messages import (
     AI_CANCELLED,
+    AI_CONSENT,
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
-    AI_CONSENT_TITLE,
     AI_EXPIRED,
     AI_LIMIT_NOTICE,
     AI_PROPOSAL_TITLE,
@@ -173,7 +173,7 @@ def _action(engine, user=USER) -> PendingAction | None:
 def _consent(bot, user=USER, n=[0]):
     n[0] += 1
     _send(bot, postback(f"consent-{user}-{n[0]}", "a=aic&v=1", user=user))
-    assert _visible(bot) == AI_CONSENT_GRANTED
+    assert _visible(bot) == AI_CONSENT_GRANTED.text
 
 
 def _propose(bot, event_id="ai-1", user=USER) -> str:
@@ -194,7 +194,7 @@ def test_not_consented_sends_nothing_and_shows_consent_card(bot):
     assert bot.fake.calls == []
     message = _last(bot)
     assert message["type"] == "flex"
-    assert message["altText"].startswith(AI_CONSENT_TITLE)
+    assert message["altText"].startswith(AI_CONSENT.title)
     assert set(_datas(message)) >= {"a=aic&v=1", "a=aic&v=0"}
     assert len(bot.line.replies) == 1
     # Nothing counted, nothing decided: only the question was asked.
@@ -205,7 +205,7 @@ def test_not_consented_sends_nothing_and_shows_consent_card(bot):
 def test_consent_only_stores_the_decision_then_resend_proposes(bot):
     _send(bot, text("e1", AI_TEXT))
     _send(bot, postback("p1", "a=aic&v=1"))
-    assert _visible(bot) == AI_CONSENT_GRANTED
+    assert _visible(bot) == AI_CONSENT_GRANTED.text
     # The earlier message was not kept, so consenting itself calls nothing.
     assert bot.fake.calls == []
     with Session(bot.engine) as session:
@@ -223,7 +223,7 @@ def test_consent_only_stores_the_decision_then_resend_proposes(bot):
 
 def test_declined_gives_the_plain_unresolved_reply(bot):
     _send(bot, postback("p1", "a=aic&v=0"))
-    assert _visible(bot) == AI_CONSENT_DECLINED
+    assert _visible(bot) == AI_CONSENT_DECLINED.text
     _send(bot, text("e1", AI_TEXT))
     assert _last(bot)["type"] == "text"
     assert _visible(bot) == FALLBACK
@@ -256,7 +256,7 @@ def test_save_writes_one_transaction_and_a_second_press_writes_nothing(bot):
     assert _action(bot.engine) is None
 
     _send(bot, postback("s2", f"a=ais&id={action_id}"))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     assert len(_transactions(bot.engine)) == 1
 
 
@@ -264,9 +264,9 @@ def test_cancel_saves_nothing(bot):
     _consent(bot)
     action_id = _propose(bot)
     _send(bot, postback("x1", f"a=aix&id={action_id}"))
-    assert _visible(bot) == AI_CANCELLED
+    assert _visible(bot) == AI_CANCELLED.text
     _send(bot, postback("s1", f"a=ais&id={action_id}"))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     assert _transactions(bot.engine) == []
     assert _action(bot.engine) is None
 
@@ -277,7 +277,7 @@ def test_expired_proposal_cannot_be_saved(bot, monkeypatch):
     later = datetime.now(timezone.utc) + timedelta(minutes=11)
     monkeypatch.setattr(app_module, "_utc_now", lambda: later)
     _send(bot, postback("s1", f"a=ais&id={action_id}"))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     assert _transactions(bot.engine) == []
 
 
@@ -285,7 +285,7 @@ def test_another_users_press_cannot_save_the_proposal(bot):
     _consent(bot)
     action_id = _propose(bot)
     _send(bot, postback("s-other", f"a=ais&id={action_id}", user=OTHER))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     assert _transactions(bot.engine) == [] and _transactions(bot.engine, OTHER) == []
     assert _action(bot.engine) is not None
 
@@ -307,7 +307,7 @@ def test_a_new_chat_record_discards_the_open_proposal(bot):
     _send(bot, text("rec", "ข้าว 50"))
     assert _action(bot.engine) is None
     _send(bot, postback("s1", f"a=ais&id={action_id}"))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     assert [t.amount_satang for t in _transactions(bot.engine)] == [5000]
 
 
@@ -317,7 +317,7 @@ def test_a_newer_proposal_replaces_the_old_card(bot):
     second = _propose(bot, "ai-2")
     assert first != second
     _send(bot, postback("s-old", f"a=ais&id={first}"))
-    assert _visible(bot) == AI_EXPIRED
+    assert _visible(bot) == AI_EXPIRED.text
     _send(bot, postback("s-new", f"a=ais&id={second}"))
     assert len(_transactions(bot.engine)) == 1
 
@@ -411,12 +411,19 @@ def test_consent_withdrawn_during_the_call_stores_no_proposal(bot):
 # --- limits --------------------------------------------------------------------------
 
 
+def _assert_fallback_then_limit_card(bot):
+    fallback, card = bot.line.messages[-1]
+    assert (fallback["type"], fallback["text"]) == ("text", FALLBACK)
+    assert (card["type"], card["altText"]) == ("flex", AI_LIMIT_NOTICE.text)
+    assert card["quickReply"] and "quickReply" not in fallback  # LINE shows only the last chips
+
+
 def test_daily_limit_gives_unresolved_with_a_notice_once_a_day(bot, monkeypatch):
     monkeypatch.setenv("AI_DAILY_LIMIT_PER_USER", "1")
     _consent(bot)
     _propose(bot, "d1")
     _send(bot, text("d2", AI_TEXT))
-    assert _visible(bot) == f"{FALLBACK}\n\n{AI_LIMIT_NOTICE}"
+    _assert_fallback_then_limit_card(bot)
     _send(bot, text("d3", AI_TEXT))
     assert _visible(bot) == FALLBACK
     assert len(bot.fake.calls) == 1
@@ -428,7 +435,7 @@ def test_global_monthly_limit_blocks_every_user(bot, monkeypatch):
     _consent(bot, OTHER)
     _propose(bot, "g1", USER)
     _send(bot, text("g2", AI_TEXT, user=OTHER))
-    assert _visible(bot) == f"{FALLBACK}\n\n{AI_LIMIT_NOTICE}"
+    _assert_fallback_then_limit_card(bot)
     _send(bot, text("g3", AI_TEXT, user=OTHER))
     assert _visible(bot) == FALLBACK
     assert len(bot.fake.calls) == 1
@@ -584,49 +591,38 @@ def test_old_cached_rows_are_untouched_by_the_ai_path(bot):
         assert row is not None and row.reply_sent is True and row.response_text is None
 
 
-# --- the first contact -------------------------------------------------------------
+# --- when the consent card appears ---------------------------------------------------
 
 
-def test_first_message_is_recorded_and_the_card_is_appended_once(bot):
-    _send(bot, text("first", "ข้าว 50"))
-    first, card = bot.line.messages[-1]
-    assert set(_datas(card)) >= {"a=aic&v=1", "a=aic&v=0"}
-    assert card["quickReply"] and "quickReply" not in first  # LINE shows only the last chips
-    assert len(_transactions(bot.engine)) == 1 and bot.fake.calls == []
-    _send(bot, text("second", "ข้าว 60"))
-    assert len(bot.line.messages[-1]) == 1
-
-
-def test_follow_gets_welcome_plus_card(bot):
+def test_nothing_asks_on_the_first_message_or_on_follow(bot):
     follow = {"type": "follow", "webhookEventId": "f1", "timestamp": 1_793_500_000_000,
               "replyToken": "rt-f1", "source": {"type": "user", "userId": USER}}
     _send(bot, follow)
-    assert len(bot.line.messages[-1]) == 2 and "a=aic&v=1" in _datas(_last(bot))
-    _send(bot, text("after-follow", "ข้าว 50"))
-    assert len(bot.line.messages[-1]) == 1
+    assert len(bot.line.messages[-1]) == 1 and "a=aic&v=1" not in _datas(_last(bot))
+    _send(bot, text("first", "ข้าว 50"))
+    assert len(bot.line.messages[-1]) == 1 and "a=aic&v=1" not in _datas(_last(bot))
+    assert _count(bot.engine, AiConsentPrompt) == 0
 
 
-def test_a_card_that_is_already_the_reply_is_not_doubled(bot):
-    _send(bot, text("unreadable", AI_TEXT))
-    assert len(bot.line.messages[-1]) == 1 and _visible(bot).startswith(AI_CONSENT_TITLE)
-    _send(bot, text("next", "ข้าว 50"))
-    assert len(bot.line.messages[-1]) == 1
+def test_every_unreadable_money_message_asks_until_answered(bot):
+    _send(bot, text("u1", AI_TEXT))
+    _send(bot, text("u2", AI_TEXT))
+    assert _visible(bot).startswith(AI_CONSENT.title) and bot.fake.calls == []
+    _send(bot, postback("no", "a=aic&v=0"))
+    _send(bot, text("u3", AI_TEXT))
+    assert _visible(bot) == FALLBACK
 
 
-@pytest.mark.parametrize("decision", ["a=aic&v=1", "a=aic&v=0"])
-def test_someone_who_already_answered_is_not_asked(bot, decision):
-    _send(bot, postback("decide", decision))
-    _send(bot, text("after", "ข้าว 50"))
-    assert len(bot.line.messages[-1]) == 1
+def test_consent_card_links_to_the_settings_section(bot):
+    _send(bot, text("u1", AI_TEXT))
+    assert "https://liff.line.me/123-abc/settings?section=ai" in jsonlib.dumps(_last(bot))
 
 
-def test_no_card_while_ai_is_off(bot, monkeypatch):
-    monkeypatch.setenv("AI_PARSER_ENABLED", "off")
-    _send(bot, text("off", "ข้าว 50"))
-    assert len(bot.line.messages[-1]) == 1
-
-
-def test_delete_all_removes_the_asked_mark_without_writing_a_new_one(bot):
+def test_delete_all_removes_an_old_asked_mark(bot):
+    with Session(bot.engine) as session:
+        session.add(AiConsentPrompt(line_user_id=USER, provider="api.anthropic.com",
+                                    asked_at=datetime.now(timezone.utc)))
+        session.commit()
     _send(bot, text("one", "ข้าว 50"))
     _send(bot, text("wipe", "ลบข้อมูลทั้งหมด"))
     _send(bot, text("yes", "ยืนยัน"))

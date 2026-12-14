@@ -258,9 +258,9 @@ class AiConsent(Base):
 
 
 class AiConsentPrompt(Base):
-    """That the first-contact consent card was already sent, so it is not sent on every message.
+    """Rows from when the consent card was sent with a user's first answer.
 
-    One row per user, for the provider the card was about. Removed by Delete All.
+    Nothing writes this table now; Delete All still removes a user's row.
     """
 
     __tablename__ = "ai_consent_prompt"

@@ -7,7 +7,14 @@ import pytest
 
 from flex import BRAND, BUTTON_BG, DANGER, HEADER_BG, MUTED, NOTICE_ICONS, notice_button, notice_card
 from media import ICONS, MEDIA_DIR
-from replies import notice_reply
+from messages import (
+    AI_CANCELLED,
+    AI_CONSENT_DECLINED,
+    AI_CONSENT_GRANTED,
+    AI_EXPIRED,
+    AI_LIMIT_NOTICE,
+)
+from replies import Reply, ai_consent_reply, ai_notice_reply, notice_reply
 
 BASE = "https://mootun.example"
 # Emoji and pictographs (Extended_Pictographic, by block: Python's re has no \p classes).
@@ -90,3 +97,23 @@ def test_every_notice_icon_is_rendered_to_media():
     for name in NOTICE_ICONS.values():
         assert name in ICONS
         assert list(MEDIA_DIR.glob(f"icon-{name}.*.png"))
+
+
+AI_REPLIES = [ai_notice_reply(notice, base_url=BASE) for notice in (
+    AI_CONSENT_GRANTED, AI_CONSENT_DECLINED, AI_CANCELLED, AI_EXPIRED, AI_LIMIT_NOTICE)]
+AI_REPLIES.append(ai_consent_reply(base_url=BASE, liff_id="1-a", free_tier=True))
+
+
+@pytest.mark.parametrize("reply", AI_REPLIES, ids=lambda reply: reply.text.split()[0])
+def test_every_ai_card_has_the_ai_pig_and_no_emoji(reply):
+    title_box, pig = reply.flex["header"]["contents"]
+    assert f"{BASE}/media/pig-ai." in pig["url"]
+    assert len(reply.text) <= 400
+    assert not PICTOGRAPH.search(json.dumps(reply.flex, ensure_ascii=False))
+
+
+def test_a_second_message_follows_and_takes_the_chips():
+    chip = {"type": "action", "action": {"type": "message", "label": "ก", "text": "ก"}}
+    messages = Reply("หนึ่ง", quick_reply=(chip,), then=Reply("สอง")).to_messages()
+    assert [m["text"] for m in messages] == ["หนึ่ง", "สอง"]
+    assert "quickReply" not in messages[0] and messages[1]["quickReply"] == {"items": [chip]}

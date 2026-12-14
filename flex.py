@@ -14,8 +14,7 @@ from urllib.parse import urlencode
 
 from category_style import CHAT_HUE_COLORS, DEFAULT_STYLE, CategoryStyles, resolve_category_style
 from messages import (
-    AI_CONSENT_LINES,
-    AI_CONSENT_TITLE,
+    AI_CONSENT,
     AI_PROPOSAL_TITLE,
     COMPOSE_PROMPT_LINES,
     _clean,
@@ -253,15 +252,25 @@ def _header(contents: list[dict], image_url: str | None) -> dict:
             "paddingBottom": "0px" if image_url else "16px", "contents": row}
 
 
-def ai_consent_card(*, icons: Mapping[str, str] = _NO_ICONS, notice: str | None = None) -> dict:
-    """Explain the external data transfer before asking for opt-in."""
+def ai_consent_card(
+    *,
+    liff_id: str | None = None,
+    pose_url: str | None = None,
+    footnote: str | None = None,
+    icons: Mapping[str, str] = _NO_ICONS,
+) -> dict:
+    """Explain the external data transfer before asking for opt-in.
 
-    return _ai_bubble(
-        AI_CONSENT_TITLE, icons.get("lock"), (*AI_CONSENT_LINES, *((notice,) if notice else ())),
-        [
-            _ai_button("ยินยอม", data="a=aic&v=1", primary=True),
-            _ai_button("ไม่ใช้", data="a=aic&v=0"),
-        ],
+    ``footnote`` carries the free-tier warning; with a LIFF ID the card links to the full
+    text in the Mini App's settings.
+    """
+
+    link = ("อ่านเพิ่ม", f"https://liff.line.me/{liff_id}/settings?section=ai") if liff_id else None
+    return notice_card(
+        AI_CONSENT.kind, AI_CONSENT.title, AI_CONSENT.lines, pose_url=pose_url, footnote=footnote, link=link,
+        icons=icons,
+        buttons=(notice_button("เปิด AI", data="a=aic&v=1"),
+                 notice_button("ไม่ใช้", data="a=aic&v=0", style="secondary")),
     )
 
 
@@ -270,6 +279,7 @@ def ai_proposal_card(
     *,
     action_id: str,
     liff_id: str | None,
+    pose_url: str | None = None,
     icons: Mapping[str, str] = _NO_ICONS,
     styles: CategoryStyles | None = None,
 ) -> dict:
@@ -283,54 +293,35 @@ def ai_proposal_card(
     income = proposal.transaction_type == "income"
     kind = "รายรับ" if income else "รายจ่าย"
     when = format_card_datetime(proposal.occurred_on, proposal.occurred_time)
-    buttons = [_ai_button("บันทึก", data=f"a=ais&id={action_id}", primary=True)]
+    buttons = [notice_button("บันทึก", data=f"a=ais&id={action_id}")]
     if liff_id:
         query = urlencode({"ai": action_id})
-        buttons.append(_ai_button("แก้", uri=f"https://liff.line.me/{liff_id}/transactions?{query}"))
-    buttons.append(_ai_button("ยกเลิก", data=f"a=aix&id={action_id}"))
-    card = _ai_bubble(
-        AI_PROPOSAL_TITLE, icons.get("bulb"),
-        (
-            f"{kind} {format_amount(proposal.amount)} บาท",
-            f"หมวดหมู่: {proposal.category}",
-            f"รายการ: {proposal.description or 'ไม่ระบุ'}",
-            f"วันที่: {when}",
-            "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ 10 นาที",
-        ),
-        buttons,
+        buttons.append(notice_button("แก้", uri=f"https://liff.line.me/{liff_id}/transactions?{query}",
+                                     style="secondary"))
+    buttons.append(notice_button("ยกเลิก", data=f"a=aix&id={action_id}", style="secondary"))
+    lines = (
+        f"{kind} {format_amount(proposal.amount)} บาท",
+        f"หมวดหมู่: {proposal.category}",
+        f"รายการ: {proposal.description or 'ไม่ระบุ'}",
+        f"วันที่: {when}",
+        "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ 10 นาที",
     )
+    # Longer than a notice card: the user checks every value before saving.
+    card = {
+        "type": "bubble",
+        "size": "mega",
+        "header": _header([_icon_title(AI_PROPOSAL_TITLE, icons.get("bulb"))], pose_url),
+        "body": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "16px",
+                 "contents": [{"type": "text", "text": line, "size": "sm", "color": INK, "wrap": True}
+                              for line in lines]},
+        "footer": _button_row(buttons),
+    }
 
     category_rows = card["body"]["contents"]
     category_rows[1], _ = _styled_category_label(
         category_rows[1], proposal.category, proposal.transaction_type, icons, styles,
     )
     return card
-
-
-def _ai_button(label: str, *, data: str = "", uri: str = "", primary: bool = False) -> dict:
-    action = {"type": "uri", "label": label, "uri": uri} if uri else {
-        "type": "postback", "label": label, "data": data,
-    }
-    button = {"type": "button", "height": "sm", "style": "primary" if primary else "secondary",
-              "action": action}
-    if primary:
-        button["color"] = BRAND
-    return button
-
-
-def _ai_bubble(title: str, icon: str | None, lines: tuple[str, ...], buttons: list[dict]) -> dict:
-    return {
-        "type": "bubble",
-        "size": "mega",
-        "header": {"type": "box", "layout": "vertical", "backgroundColor": HEADER_BG, "paddingAll": "16px",
-                   "contents": [_with_icon({"type": "text", "text": title, "size": "md", "weight": "bold",
-                                            "color": INK, "wrap": True}, icon, before=True)]},
-        "body": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "16px",
-                 "contents": [{"type": "text", "text": line, "size": "sm", "color": INK, "wrap": True}
-                              for line in lines]},
-        "footer": {"type": "box", "layout": "horizontal", "spacing": "sm", "paddingTop": "none",
-                   "contents": buttons},
-    }
 
 
 def help_quick_reply(icons: Mapping[str, str] = _NO_ICONS) -> tuple[dict, ...]:
