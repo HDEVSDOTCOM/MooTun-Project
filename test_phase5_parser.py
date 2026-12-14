@@ -45,6 +45,30 @@ def test_chat_typo_and_edit_use_custom_category(bot):
     assert not bot.fake.calls
 
 
+def test_chat_uses_explicit_direction_for_a_keyword_shared_by_both_types(bot):
+    _category(USER, "Studio costs", "studio")
+    _category(USER, "Studio revenue", "studio", kind="income")
+
+    _send(bot, text("studio-income", "รับ studio 100"), text("studio-expense", "จ่าย studio 100"))
+    assert {(tx.transaction_type, tx.category) for tx in _transactions(bot.engine)} == {
+        ("income", "Studio revenue"), ("expense", "Studio costs"),
+    }
+
+    _send(bot, text("studio-ambiguous", "studio 100"))
+    assert len(_transactions(bot.engine)) == 2
+    assert "รายรับ" in _visible(bot) and "รายจ่าย" in _visible(bot)
+
+    _send(bot, text("studio-followup", "รับ"))
+    assert [tx.category for tx in _transactions(bot.engine)].count("Studio revenue") == 2
+
+    with session_scope() as session:
+        remember_keyword(USER, "studio", "income", "เงินเดือน", session=session)
+    _send(bot, text("studio-remembered", "รับ studio 200"), text("studio-other-direction", "จ่าย studio 200"))
+    assert {(tx.transaction_type, tx.category) for tx in _transactions(bot.engine) if tx.amount_satang == 20000} == {
+        ("income", "เงินเดือน"), ("expense", "Studio costs"),
+    }
+
+
 def test_ai_payload_and_validation_are_owner_and_type_scoped(bot):
     _category(USER, "คาเฟ่ส่วนตัว", "matcha")
     _category(USER, "งานศิลป์ส่วนตัว", "commission", kind="income")

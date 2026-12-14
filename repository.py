@@ -277,16 +277,25 @@ def remember_keyword(
 def load_lexicon(
     line_user_id: str, *, session: Session | None = None
 ) -> dict[str, tuple[str, str]]:
-    """Return owner category keywords with remembered corrections taking precedence."""
+    """Return the owner's keyword matches when direction is unknown."""
+    return load_directional_lexicons(line_user_id, session=session)[None]
+
+
+def load_directional_lexicons(
+    line_user_id: str, *, session: Session | None = None
+) -> dict[str | None, dict[str, tuple[str, str]]]:
+    """Read the owner's keywords once and keep both matches for shared words."""
     user_id = _validate_user_id(line_user_id)
     with _session_context(session) as db:
-        lexicon = load_category_lexicon(user_id, session=db)
+        matches = _category_keyword_matches(list_user_categories(user_id, session=db))
         rows = db.execute(
             select(UserKeyword.keyword, UserKeyword.transaction_type, UserKeyword.category)
             .where(UserKeyword.line_user_id == user_id)
         )
-        lexicon.update((keyword, (kind, category)) for keyword, kind, category in rows)
-        return lexicon
+        for keyword, kind, category in rows:
+            matches[None][keyword] = (kind, category)
+            matches[kind][keyword] = (kind, category)
+        return matches
 
 
 def clear_keywords(line_user_id: str, *, session: Session | None = None) -> int:
@@ -494,15 +503,20 @@ def load_category_lexicon(
     line_user_id: str, *, transaction_type: str | None = None, session: Session | None = None,
 ) -> dict[str, tuple[str, str]]:
     """Return custom words only; omit cross-type ties unless direction is known."""
-    lexicon: dict[str, tuple[str, str]] = {}
-    ambiguous: set[str] = set()
-    for row in list_user_categories(line_user_id, session=session):
-        if transaction_type is None or row.transaction_type == transaction_type:
-            for keyword in row.keywords:
-                if keyword in lexicon:
-                    ambiguous.add(keyword)
-                lexicon[keyword] = (row.transaction_type, row.name)
-    return {word: target for word, target in lexicon.items() if word not in ambiguous}
+    return _category_keyword_matches(list_user_categories(line_user_id, session=session)).get(transaction_type, {})
+
+
+def _category_keyword_matches(rows: list[UserCategory]) -> dict[str | None, dict[str, tuple[str, str]]]:
+    expense: dict[str, tuple[str, str]] = {}
+    income: dict[str, tuple[str, str]] = {}
+    by_type = {"expense": expense, "income": income}
+    for row in rows:
+        by_type[row.transaction_type].update(
+            (keyword, (row.transaction_type, row.name)) for keyword in row.keywords
+        )
+    shared = expense.keys() & income.keys()
+    untyped = {keyword: match for keyword, match in (expense | income).items() if keyword not in shared}
+    return {None: untyped, **by_type}
 
 
 def add_transaction(

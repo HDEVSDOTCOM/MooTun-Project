@@ -190,7 +190,7 @@ def test_rename_and_remove_cascade_without_changing_money_or_occ(db_session, kin
     assert get_user_category(OWNER, same_name_other_type.id, session=db).name == old
     assert get_user_category(OTHER, other_owner.id, session=db).name == old
     assert load_lexicon(OWNER, session=db) == {"matcha": (other_kind, old)}
-    assert load_lexicon(OTHER, session=db) == {"flat white": (kind, old)}
+    assert load_lexicon(OTHER, session=db) == {"flat white": (kind, old), "ลาเต้": (kind, old)}
     assert load_category_lexicon(OWNER, session=db) == {}
     assert category_totals(OWNER, DAY.year, DAY.month, kind, session=db) == [
         {"category": fallback, "satang": 2199, "transaction_count": 2},

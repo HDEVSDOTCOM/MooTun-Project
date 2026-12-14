@@ -157,7 +157,11 @@ def test_categories_route(web):
     client, _, _ = web
     response = client.get("/api/me/categories", headers=headers())
     assert response.status_code == 200
-    assert response.json() == {"expense": list(categories("expense")), "income": list(categories("income"))}
+    payload = response.json()
+    assert set(payload) == {"expense", "income", "items"}
+    for kind in ("expense", "income"):
+        assert payload[kind] == list(categories(kind))
+        assert [item["name"] for item in payload["items"] if item["transaction_type"] == kind] == payload[kind]
     assert client.get("/api/me/categories").status_code == 401
 
 

@@ -300,8 +300,9 @@ pending versions or expiry. Delete All removes the owner's custom categories too
 CSV keeps its existing format and uses the current category name.
 
 The rules parser resolves category keywords in this order: remembered `user_keywords`
-→ custom category keywords → taxonomy. `repository.load_lexicon` merges the first two;
-custom words shared across types do not pick a direction on their own. Typo matching
+→ custom category keywords → taxonomy. The chat loads a single owner-scoped snapshot.
+When the direction is known, the parser uses keywords for that type. Custom words
+shared across types do not pick a direction on their own. Typo matching
 uses the merged lexicon; the learned-words list and clear operation still target only
 `user_keywords`. Transaction edits accept default and owner-defined categories for the
 selected type, preserving the existing exception for an unchanged legacy category.

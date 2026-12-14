@@ -138,13 +138,13 @@ def test_web_and_chat_learn_only_when_category_changes_and_share_owner_lexicon(w
     LineRecorder().install(monkeypatch, app_module)
     monkeypatch.setattr(app_module, '_utc_now', lambda: NOW)
     lookup_owners = []
-    original = app_module.load_lexicon
+    original = app_module.load_directional_lexicons
 
     def load(owner, *, session):
         lookup_owners.append(owner)
         return original(owner, session=session)
 
-    monkeypatch.setattr(app_module, 'load_lexicon', load)
+    monkeypatch.setattr(app_module, 'load_directional_lexicons', load)
 
     def chat(event_id, text, owner=A):
         response = _webhook_post(client, _text_event(event_id, text, user=owner))

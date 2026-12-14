@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -638,7 +638,8 @@ def parse_onboarding(text: str) -> SimpleCommand | InvalidOnboardingCommand | No
     return None
 
 
-Lexicon: TypeAlias = Mapping[str, tuple[str, str]]
+KeywordMatches: TypeAlias = Mapping[str, tuple[str, str]]
+Lexicon: TypeAlias = KeywordMatches | Callable[[TransactionType | None], KeywordMatches]
 _LEARNED_RULE = "user.keyword"
 
 
@@ -654,8 +655,10 @@ def _classify_description(
         and not _is_unsafe_draft_description(description)
         and not any(marker in description for marker in ("?", "？", "เท่าไหร่", "เท่าไร"))
     )
+    words = None
     if lexicon is not None and plain_item:
-        learned = lexicon.get(normalize_keyword(description))
+        words = lexicon(explicit_type) if callable(lexicon) else lexicon
+        learned = words.get(normalize_keyword(description))
         if learned is not None:
             kind, category = learned
             if kind in ("income", "expense") and (explicit_type is None or explicit_type == kind):
@@ -664,7 +667,7 @@ def _classify_description(
     if classified is None and plain_item and allow_typo:
         # Last resort after exact matching: one safe typo fix of the item word.
         # Only the category inference changes; the description stays as typed.
-        fixed = correct_item_word(description, explicit_type, lexicon)
+        fixed = correct_item_word(description, explicit_type, words)
         if fixed is not None:
             return Classification(*fixed[:2], fixed[2])
     return classified

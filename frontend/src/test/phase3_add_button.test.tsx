@@ -72,12 +72,15 @@ it.each(tabs)("opens the single nav + on /$tab and refreshes only the visible ta
   fireEvent.change(amount, { target: { value: "80" } });
   fireEvent.click(within(sheet).getByRole("button", { name: "บันทึก" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 2500 });
-  const sinceSave = requests.mock.calls.slice(beforeSave);
-  const writes = sinceSave.filter(([, init]) => init?.method === "POST");
+  const sinceSave = () => requests.mock.calls.slice(beforeSave);
+  const writes = sinceSave().filter(([, init]) => init?.method === "POST");
   expect(writes).toHaveLength(1);
   expect(writes[0][0]).toBe("/api/me/transactions");
   expect(JSON.parse(String(writes[0][1]?.body))).toMatchObject({ transaction_type: "expense", amount_baht: "80" });
-  expect(sinceSave.filter(([, init]) => init?.method !== "POST").map(([path]) => path).sort()).toEqual([...reads].sort());
+  await waitFor(() => {
+    const refreshed = sinceSave().filter(([, init]) => init?.method !== "POST").map(([path]) => path);
+    expect(refreshed.sort()).toEqual([...reads].sort());
+  });
   expect(initLiff).toHaveBeenCalledOnce();
   expect(window.location.pathname).toBe(`/app/${tab}`);
   if (tab === "transactions") expect(await screen.findByText(newEntry.description)).toBeTruthy();

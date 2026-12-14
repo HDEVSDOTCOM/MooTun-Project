@@ -10,7 +10,6 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -192,7 +191,7 @@ from repository import (
     list_recent_transactions,
     list_user_categories,
     load_category_styles,
-    load_lexicon,
+    load_directional_lexicons,
     lock_user_category_references,
     mark_webhook_processed,
     mark_webhook_replied,
@@ -477,7 +476,7 @@ def _delete_receipt_reply(
     return format_already_deleted()
 
 
-class _ChatLexicon(Mapping[str, tuple[str, str]]):
+class _ChatLexicon:
     """Read once per message, only when the parser classifies an item."""
 
     def __init__(self, owner: str, session: Session) -> None:
@@ -485,17 +484,11 @@ class _ChatLexicon(Mapping[str, tuple[str, str]]):
         self._session = session
 
     @cached_property
-    def _words(self) -> dict[str, tuple[str, str]]:
-        return load_lexicon(self._owner, session=self._session)
+    def _words(self) -> dict[str | None, dict[str, tuple[str, str]]]:
+        return load_directional_lexicons(self._owner, session=self._session)
 
-    def __getitem__(self, keyword: str) -> tuple[str, str]:
-        return self._words[keyword]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._words)
-
-    def __len__(self) -> int:
-        return len(self._words)
+    def __call__(self, transaction_type: str | None) -> dict[str, tuple[str, str]]:
+        return self._words[transaction_type]
 
 
 # Phase 4B: the AI layer sits OUTSIDE the parser. The rules always run first;

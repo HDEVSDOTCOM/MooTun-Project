@@ -43,7 +43,7 @@ it("loads with the token, consumes the URL and does not write until the user sav
   mount();
   await screen.findByRole("dialog");
   expect(state.get).toHaveBeenCalledExactlyOnceWith(`/api/me/ai-proposals/${id}`, "tok", expect.any(AbortSignal));
-  expect(screen.getByTestId("search").textContent).toBe("");
+  await waitFor(() => expect(screen.getByTestId("search").textContent).toBe(""));
   expect(value("จำนวนเงิน")).toBe("150.50");
   expect(value("หมวด")).toBe("เงินเดือน");
   expect(value("รายละเอียด")).toBe("รายได้จากงาน");
@@ -81,7 +81,7 @@ it("explains when the proposal cannot be loaded, without opening a sheet", async
   state.get.mockRejectedValue(new ApiError(404, "NOT_FOUND"));
   mount();
   await screen.findByText(/ลิงก์อาจหมดอายุแล้ว/);
-  expect(screen.getByTestId("search").textContent).toBe("");
+  await waitFor(() => expect(screen.getByTestId("search").textContent).toBe(""));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(state.send).not.toHaveBeenCalled();
 });
