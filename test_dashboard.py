@@ -142,3 +142,19 @@ def test_light_theme_palette_and_all_fourteen_category_assets():
     for amount, token in [("+฿999,999,999.99", "income-ink"), ("−฿999,999,998.98", "expense-ink")]:
         item = next(node for node in walk(deck) if node.get("text") == amount)
         assert item["color"].lower() == tokens[token]
+
+
+@pytest.mark.parametrize(("income", "expense", "shown", "ink", "soft"), [
+    (5000, 1000, "฿40", "income-ink", "income-soft"),
+    (1000, 5000, "−฿40", "expense-ink", "expense-soft"),
+    (1000, 1000, "฿0", None, None),
+])
+def test_balance_is_coloured_by_its_sign(income, expense, shown, ink, soft):
+    css = (Path(__file__).parent / "frontend" / "src" / "index.css").read_text(encoding="utf-8")
+    tokens = dict(re.findall(r"--color-([\w-]+):\s*(#[0-9a-f]{6})", css.split('[data-theme="dark"]')[0]))
+    header = dashboard(income=income, expense=expense)["contents"][0]["header"]
+    amount, = [node for node in walk(header) if node.get("text") == shown]
+    pills = [node["backgroundColor"].lower() for node in walk(header)
+             if node.get("type") == "box" and node is not header and "backgroundColor" in node]
+    assert amount["color"].lower() == (tokens[ink] if ink else "#ffffff")
+    assert pills == ([tokens[soft]] if soft else [])

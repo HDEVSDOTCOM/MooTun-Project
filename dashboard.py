@@ -23,6 +23,7 @@ BRAND = "#CC1766"
 BRAND_SOFT = "#FDE7F0"
 INCOME = "#208961"
 INCOME_INK = "#136D46"
+INCOME_SOFT = "#E3F6EF"
 EXPENSE_INK = "#B72A32"
 EXPENSE_SOFT = "#FCEAEA"
 HERO = "#AA1457"
@@ -112,7 +113,7 @@ def _monthly_card(month: str, income: int, expense: int, comparison: MonthCompar
         _text(salutation, "sm", CARD),
         _text(f"สรุป{month}", "lg", CARD, weight="bold"),
         _text("คงเหลือ", "xs", CARD, margin="lg"),
-        _text(("−" if balance < 0 else "") + _amount(abs(balance)), "xxl", CARD, weight="bold"),
+        _balance(balance),
     ], paddingAll="16px", spacing="xs", backgroundColor=HERO)
 
     money_rows = _box([
@@ -121,6 +122,17 @@ def _monthly_card(month: str, income: int, expense: int, comparison: MonthCompar
     ], backgroundColor=INSET, cornerRadius="12px", spacing="sm", paddingAll="12px")
     return _bubble("สรุป", [money_rows, change], liff_id, tab="summary", label="เปิดหน้าสรุป",
                    fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด", hero=hero)
+
+
+def _balance(satang: int) -> dict:
+    """Green or red by sign, on a soft pill because the hero behind it is a deep pink."""
+
+    amount = ("−" if satang < 0 else "") + _amount(abs(satang))
+    if not satang:
+        return _text(amount, "xxl", CARD, weight="bold")
+    ink, soft = (INCOME_INK, INCOME_SOFT) if satang > 0 else (EXPENSE_INK, EXPENSE_SOFT)
+    return _box([_text(amount, "xxl", ink, weight="bold")], backgroundColor=soft, cornerRadius="12px",
+                paddingAll="8px", paddingStart="12px")
 
 
 def _money_row(label: str, amount: str, color: str) -> dict:
