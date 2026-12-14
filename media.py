@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Final
 
 MEDIA_DIR = Path(__file__).resolve().parent / "media"
-POSES: Final = ("record", "edit", "delete", "restore")
+POSES: Final = (
+    "record", "edit", "delete", "restore",
+    # Event cards (plan/active/cards_everywhere_goal_prompts.md, "ท่าหมู").
+    "wave", "ready", "ai", "confused", "ask", "warn", "oops", "summary", "savings", "celebrate",
+    "help", "privacy",
+)
 ICONS: Final = (
     "done", "pencil", "restore", "delete",        # card titles
     "btn-edit", "btn-delete", "btn-undo",         # card buttons
@@ -22,9 +27,13 @@ ICONS: Final = (
     "category-phone", "category-fitness", "category-travel", "category-music", "category-beauty",
     "category-groceries", "category-family",
 )
-MEDIA_NAME = re.compile(rf"(?:pig-(?:record|edit|delete|restore)|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
+MEDIA_NAME = re.compile(rf"(?:pig-(?:{'|'.join(POSES)})|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
 # A pose without its own file borrows another one.
-_FALLBACK: Final = {"restore": "record"}
+_FALLBACK: Final = {
+    "restore": "record", "wave": "record", "ready": "record", "ai": "record", "summary": "record",
+    "savings": "record", "celebrate": "record", "confused": "edit", "ask": "edit", "help": "edit",
+    "privacy": "edit", "warn": "delete", "oops": "delete",
+}
 
 
 def _file_for(stem: str) -> str | None:

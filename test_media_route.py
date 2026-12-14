@@ -49,3 +49,10 @@ def test_media_serves_quick_reply_icon(client, tmp_path):
     response = client.get("/media/icon-lock.89abcdef.png")
     assert response.status_code == 200 and response.content == PNG
     assert client.get("/media/icon-key.89abcdef.png").status_code == 404
+
+
+def test_media_serves_a_new_event_pose(client, tmp_path):
+    (tmp_path / "media" / "pig-wave.89abcdef.png").write_bytes(PNG)
+    response = client.get("/media/pig-wave.89abcdef.png")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"

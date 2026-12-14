@@ -289,6 +289,25 @@ def test_media_url(tmp_path, monkeypatch):
     assert not media.MEDIA_NAME.fullmatch("pig-edit.png")
 
 
+EVENT_POSES = ("wave", "ready", "ai", "confused", "ask", "warn", "oops", "summary", "savings",
+               "celebrate", "help", "privacy")
+
+
+@pytest.mark.parametrize("pose", EVENT_POSES)
+def test_event_pose_has_one_committed_png_and_a_fallback(pose, tmp_path, monkeypatch):
+    (path,) = sorted(media.MEDIA_DIR.glob(f"pig-{pose}.*.png"))
+    data = path.read_bytes()
+    assert media.MEDIA_NAME.fullmatch(path.name)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 200_000
+    assert int.from_bytes(data[16:20], "big") == int.from_bytes(data[20:24], "big") == 512
+    assert media.media_url(pose, "https://x") == f"https://x/media/{path.name}"
+    # Without its own file the pose borrows one of the original four.
+    for base in ("record", "edit", "delete"):
+        (tmp_path / f"pig-{base}.0123abcd.png").write_bytes(b"\x89PNG")
+    monkeypatch.setattr(media, "MEDIA_DIR", tmp_path)
+    assert media.media_url(pose, "https://x").startswith("https://x/media/pig-")
+
+
 def test_icon_url(tmp_path, monkeypatch):
     monkeypatch.setattr(media, "MEDIA_DIR", tmp_path)
     assert media.icon_url("lock", "https://x") is None

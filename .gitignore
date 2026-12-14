@@ -16,3 +16,4 @@ ref-fintech/
 
 # TripFund lives here as its own git repo (local only, deployed to Railway), not part of MooTun
 /TripFund/
+art-drafts/
