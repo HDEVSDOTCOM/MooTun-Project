@@ -102,7 +102,8 @@ UTF-16 surrogates with a Thai `422 INVALID_FIELD` (`webapp_edit.reject_unsafe_te
 PostgreSQL cannot store them, and SQLite tests would never show the production 500.
 
 Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
-`POST /api/me/feedback`) take a client-generated 32-hex `request_id` and claim
+`POST /api/me/feedback`, `POST /api/me/categories`) take a client-generated 32-character
+lowercase hex `request_id` and claim
 `web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same
 DB transaction (`reply_sent=True`; `response_text` holds only the created row id when needed
 for `200` replay).
@@ -189,8 +190,10 @@ Mini App shows only "เชื่อมต่อ LINE ไม่สำเร็�
 expense comparison, the top five income/expense categories by amount, recording streak and
 advice, a conditional savings goal, and a spending calendar. Cards link to the matching
 Mini App tab when the LIFF ID is configured and provide chat commands otherwise.
-The 14 `category-*.svg` files also render to chat PNGs in `media/` via `icons/render.py`.
-The dashboard uses the Mini App's light theme tokens and omits images for unavailable PNGs.
+All 26 `category-*.svg` files also render to chat PNGs in `media/` via `icons/render.py`.
+Receipts, AI proposals and the LINE dashboard use the owner's category styles for the
+transaction type. Unknown names fall back to `category-other`/grey. The dashboard uses
+light-theme colors and omits images for unavailable PNGs.
 `repository.daily_totals` groups by `occurred_on` and fills every day in both months with
 integer satang values. `month_to_date_comparison` uses matching day numbers and caps the
 prior period at month end. `recording_streak` counts distinct Bangkok `created_at` dates
@@ -271,6 +274,59 @@ chat reply unchanged, without AI-specific DB reads in the chat parser path.
 `AI_TIMEOUT_SECONDS` defaults to `7` and is capped at `7` (TripFund's forwarder to `/webhook`
 gives up after 8 s; raise both together). To turn the feature off for
 all users, set `AI_PARSER_ENABLED=off` on Vercel and redeploy for the change to take effect.
+
+### Phase 5: Custom categories
+
+`user_categories` stores `id`, `line_user_id`, `transaction_type`, `name`, `icon`,
+`hue`, `keywords` (JSON list), `sort`, and `created_at`. Each owner can create at most
+30 categories total across income and expense. Category type is immutable. A name is
+NFC-normalized and trimmed, with a 40-character limit. Normalized names cannot match
+any of the 14 defaults or another custom category of the same owner and type; the DB
+also enforces `UNIQUE(line_user_id, transaction_type, name)`. Defaults are read-only.
+`category_style.py` defines the allowed icon and hue keys. A category can have up to
+20 distinct keywords normalized by `taxonomy.normalize_keyword`, each non-empty and
+at most 40 characters. Keywords cannot be command/direction words or pure numbers,
+or duplicate a keyword in another custom category of the same owner and type.
+
+`repository.py` owns validation and write locking; PostgreSQL serializes category
+writes and writes of category references per owner. Rename updates that owner's
+matching category references for the same type in one transaction: `transactions`
+(including soft-deleted rows), `user_keywords`, `pending_transactions`, and
+`pending_actions.snapshot_category` (matched by `snapshot_transaction_type`).
+Confirmed deletion atomically moves transactions, drafts and snapshots to
+`fallback_category(type)` (`อื่นๆ` / `รายรับอื่นๆ`), then removes the matching
+`user_keywords` and the category. The reference updates do not touch money, IDs,
+pending versions or expiry. Delete All removes the owner's custom categories too.
+CSV keeps its existing format and uses the current category name.
+
+The rules parser resolves category keywords in this order: remembered `user_keywords`
+→ custom category keywords → taxonomy. `repository.load_lexicon` merges the first two;
+custom words shared across types do not pick a direction on their own. Typo matching
+uses the merged lexicon; the learned-words list and clear operation still target only
+`user_keywords`. Transaction edits accept default and owner-defined categories for the
+selected type, preserving the existing exception for an unchanged legacy category.
+The AI receives the default and owner's category names by type (not keywords or styles),
+validates against the same list, and rechecks the category before saving a proposal.
+
+Category routes verify the LIFF owner and accept no query parameters:
+
+- `GET /api/me/categories` uses `ReadOnlySession`. Returns `{expense, income, items}`;
+  the name lists keep defaults first, followed by the owner's categories in sort
+  order. Each item is `{id, name, transaction_type, icon, hue, keywords, is_default}`;
+  defaults have `id: null`, `keywords: []`, and `is_default: true`.
+- `POST /api/me/categories` takes exactly `{request_id, transaction_type, name, icon,
+  hue, keywords}`. Returns `201` with the item; the normal `web:` idempotency claim is
+  in the same transaction. Replay returns `200` with the current item, or `404` if
+  it has since been deleted.
+- `PATCH /api/me/categories/{id}` takes exactly `{name, icon, hue, keywords}` and
+  returns `200` with the updated item.
+- `DELETE /api/me/categories/{id}` requires exactly `{confirm: true}` and returns
+  `200 {moved, moved_to}`. `moved` counts transaction rows, including soft-deleted rows.
+
+All category writes use the standard `/api/me/*` body cap and exact-key rules, Thai
+`422 {code: 'INVALID_FIELD', field, message}` validation, and `database.session_scope()`
+in `run_in_threadpool`. For DELETE, missing or invalid confirmation is a `confirm`
+field error. Default, missing and foreign category IDs return the same `404 NOT_FOUND`.
 
 ## Critical invariants
 
