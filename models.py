@@ -18,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     Time,
@@ -88,6 +89,31 @@ class UserKeyword(Base):
     transaction_type: Mapped[str] = mapped_column(String(16), nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UserCategory(Base):
+    """A custom category and its explicit matching words, owned by one user."""
+
+    __tablename__ = "user_categories"
+    __table_args__ = (
+        CheckConstraint(
+            "transaction_type IN ('income', 'expense')", name="ck_user_categories_valid_type"
+        ),
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="ck_user_categories_name_length"),
+        UniqueConstraint("line_user_id", "transaction_type", "name", name="uq_user_categories_owner_type_name"),
+        # Prevent a deleted creation's idempotency key from resolving to a new row.
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    line_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    transaction_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    icon: Mapped[str] = mapped_column(String(32), nullable=False)
+    hue: Mapped[str] = mapped_column(String(16), nullable=False)
+    keywords: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    sort: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
 class ExportToken(Base):

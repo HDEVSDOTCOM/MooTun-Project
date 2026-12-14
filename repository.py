@@ -7,7 +7,9 @@ hashed capability joined to its owner's transactions in one SQL statement.
 from __future__ import annotations
 
 import json
+import re
 import secrets
+import unicodedata
 from calendar import monthrange
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -20,11 +22,13 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, insert, or_, select, text, update
+from sqlalchemy.dialects.postgresql import dialect as postgresql_dialect
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS
 from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
 from models import (
@@ -39,12 +43,24 @@ from models import (
     ProcessedWebhookEvent,
     SavingsGoal,
     Transaction,
+    UserCategory,
     UserFeedback,
     UserKeyword,
 )
-from taxonomy import normalize_keyword
+from parser import MONTHLY_SUMMARY_PHRASES
+from taxonomy import fallback_category, normalize_keyword
+from typo_match import PROTECTED_WORDS
 
 MAX_USER_KEYWORDS = 500
+MAX_USER_CATEGORIES = 30
+MAX_CATEGORY_KEYWORDS = 20
+MAX_CATEGORY_TEXT_CHARS = 40
+_DEFAULT_CATEGORY_NAMES = frozenset(map(normalize_keyword, DEFAULT_STYLE))
+_RESERVED_CATEGORY_KEYWORDS = PROTECTED_WORDS | MONTHLY_SUMMARY_PHRASES | {
+    "ลบรายการล่าสุด", "ดูรายการล่าสุด", "เป้าหมายการออม", "ดูเป้าหมาย",
+    "ตั้งเป้าหมาย", "ส่งออก", "เลิกทำ",
+}
+_CATEGORY_NUMBER = re.compile(r"[+\-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:[.,]\d+)?")
 PROBLEM_REPORT_MAX_CHARS = 1000
 PROBLEM_REPORT_LIST_LIMIT = 100
 
@@ -147,6 +163,7 @@ class UserDataSummary:
     has_problem_reports: bool = False
     has_keywords: bool = False
     has_ai_data: bool = False
+    has_categories: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -160,6 +177,7 @@ class UserDataSummary:
             or self.has_problem_reports
             or self.has_keywords
             or self.has_ai_data
+            or self.has_categories
         )
 
 
@@ -192,13 +210,23 @@ def _session_context(session: Session | None):
 
 
 def _lock_keyword_writes(db: Session, user_id: str) -> str:
-    dialect = db.get_bind().dialect.name
-    if dialect == "postgresql":
+    dialect = db.get_bind().dialect
+    if isinstance(dialect, postgresql_dialect):
         # Serialize upsert + eviction for one owner, including their first keyword.
         # SQLite already serializes writers at the database level.
         key = int.from_bytes(sha256(f"user_keywords:{user_id}".encode()).digest()[:8], "big", signed=True)
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
-    return dialect
+        return "postgresql"
+    return "sqlite"
+
+
+def lock_user_category_references(line_user_id: str, *, session: Session) -> None:
+    """On PostgreSQL, take the category/keyword lock before touching references.
+
+    Call at the entry to a write flow, before reading category metadata or taking
+    action/draft/transaction row locks. Keep OCC checks even under this lock.
+    """
+    _lock_keyword_writes(session, _validate_user_id(line_user_id))
 
 
 def remember_keyword(
@@ -259,6 +287,205 @@ def clear_keywords(line_user_id: str, *, session: Session | None = None) -> int:
         _lock_keyword_writes(db, user_id)
         result = db.execute(delete(UserKeyword).where(UserKeyword.line_user_id == user_id))
         return max(int(result.rowcount or 0), 0)
+
+
+class UserCategoryValidationError(ValueError):
+    """Field-specific validation failure suitable for the Mini App's 422 body."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+@dataclass(frozen=True)
+class DeleteUserCategoryResult:
+    moved: int
+    moved_to: str
+
+
+def _valid_category_text(value: object) -> bool:
+    return isinstance(value, str) and not any(
+        ch == "\0" or "\ud800" <= ch <= "\udfff" for ch in value
+    )
+
+
+def _user_category_fields(
+    name: str, icon: str, hue: str, keywords: list[str]
+) -> tuple[str, list[str]]:
+    if not _valid_category_text(name):
+        raise UserCategoryValidationError("name", "ชื่อหมวดหมู่ต้องเป็นข้อความที่ถูกต้อง")
+    name = unicodedata.normalize("NFC", name.strip())
+    if not name or len(name) > MAX_CATEGORY_TEXT_CHARS:
+        raise UserCategoryValidationError("name", "ชื่อหมวดหมู่ต้องมี 1–40 ตัวอักษร")
+    if normalize_keyword(name) in _DEFAULT_CATEGORY_NAMES:
+        raise UserCategoryValidationError("name", "ชื่อนี้เป็นหมวดหมู่ตั้งต้น")
+    if icon not in ICON_KEYS:
+        raise UserCategoryValidationError("icon", "กรุณาเลือกไอคอนที่มีในรายการ")
+    if hue not in HUE_KEYS:
+        raise UserCategoryValidationError("hue", "กรุณาเลือกสีที่มีในรายการ")
+    if not isinstance(keywords, list) or len(keywords) > MAX_CATEGORY_KEYWORDS:
+        raise UserCategoryValidationError("keywords", "กรุณาระบุคำจับคู่เป็นรายการไม่เกิน 20 คำ")
+    normalized = []
+    seen: set[str] = set()
+    for raw in keywords:
+        if not _valid_category_text(raw):
+            raise UserCategoryValidationError("keywords", "คำจับคู่แต่ละคำต้องเป็นข้อความที่ถูกต้อง")
+        keyword = normalize_keyword(raw)
+        if not keyword or len(keyword) > MAX_CATEGORY_TEXT_CHARS:
+            raise UserCategoryValidationError("keywords", "คำจับคู่แต่ละคำต้องมี 1–40 ตัวอักษร")
+        if keyword in _RESERVED_CATEGORY_KEYWORDS or keyword.isnumeric() or _CATEGORY_NUMBER.fullmatch(keyword):
+            raise UserCategoryValidationError("keywords", "คำจับคู่ต้องไม่ใช่คำสั่ง คำบอกรายรับรายจ่าย หรือตัวเลขล้วน")
+        if keyword in seen:
+            raise UserCategoryValidationError("keywords", "คำจับคู่ซ้ำกันในหมวดหมู่นี้")
+        seen.add(keyword)
+        normalized.append(keyword)
+    return name, normalized
+
+
+def list_user_categories(line_user_id: str, *, session: Session | None = None) -> list[UserCategory]:
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        return list(db.scalars(
+            select(UserCategory).where(UserCategory.line_user_id == user_id)
+            .order_by(UserCategory.sort, UserCategory.id)
+        ))
+
+
+def get_user_category(
+    line_user_id: str, category_id: int, *, session: Session | None = None
+) -> UserCategory | None:
+    user_id = _validate_user_id(line_user_id)
+    if type(category_id) is not int or not 1 <= category_id <= MAX_BIGINT:
+        return None
+    with _session_context(session) as db:
+        return db.scalar(select(UserCategory).where(
+            UserCategory.line_user_id == user_id, UserCategory.id == category_id
+        ))
+
+
+def _lock_category_writes(db: Session, user_id: str) -> None:
+    if _lock_keyword_writes(db, user_id) == "sqlite":
+        # An ordinary SELECT does not reserve the writer slot in SQLite. Enter
+        # a write transaction before reading the owner's count and normalized keys.
+        db.execute(update(UserCategory).where(UserCategory.id == 0).values(sort=0))
+
+
+def _check_user_category_conflicts(
+    rows: list[UserCategory], transaction_type: str, name: str, keywords: list[str],
+    *, except_id: int | None = None,
+) -> None:
+    same_type = [r for r in rows if r.transaction_type == transaction_type and r.id != except_id]
+    name_key = normalize_keyword(name)
+    if any(normalize_keyword(row.name) == name_key for row in same_type):
+        raise UserCategoryValidationError("name", "มีหมวดหมู่ชื่อนี้อยู่แล้ว")
+    words = set(keywords)
+    if any(words.intersection(row.keywords) for row in same_type):
+        raise UserCategoryValidationError("keywords", "คำจับคู่ซ้ำกับหมวดหมู่อื่นในรายรับหรือรายจ่ายประเภทเดียวกัน")
+
+
+def create_user_category(
+    line_user_id: str, *, transaction_type: str, name: str, icon: str, hue: str,
+    keywords: list[str], session: Session | None = None,
+) -> UserCategory:
+    user_id = _validate_user_id(line_user_id)
+    if transaction_type not in ("income", "expense"):
+        raise UserCategoryValidationError("transaction_type", "กรุณาเลือกประเภทรายรับหรือรายจ่าย")
+    name, keywords = _user_category_fields(name, icon, hue, keywords)
+    with _session_context(session) as db:
+        _lock_category_writes(db, user_id)
+        rows = list_user_categories(user_id, session=db)
+        _check_user_category_conflicts(rows, transaction_type, name, keywords)
+        if len(rows) >= MAX_USER_CATEGORIES:
+            raise UserCategoryValidationError("name", "สร้างหมวดหมู่ได้สูงสุด 30 หมวดหมู่")
+        row = UserCategory(
+            line_user_id=user_id, transaction_type=transaction_type, name=name,
+            icon=icon, hue=hue, keywords=keywords, sort=rows[-1].sort + 1 if rows else 0,
+        )
+        db.add(row)
+        db.flush()
+        return row
+
+
+def _move_category_references(db: Session, row: UserCategory, destination: str) -> int:
+    # Use a consistent pending-action → draft → transaction order, as in delete-all.
+    # No visibility filters: undo snapshots and any persisted transactions must move too.
+    count = 0
+    for model, kind, category in (
+        (PendingAction, PendingAction.snapshot_transaction_type, PendingAction.snapshot_category),
+        (PendingTransaction, PendingTransaction.transaction_type, PendingTransaction.category),
+        (Transaction, Transaction.transaction_type, Transaction.category),
+    ):
+        result = db.execute(update(model).where(
+            model.line_user_id == row.line_user_id, kind == row.transaction_type, category == row.name,
+        ).values({category: destination}))
+        if model is Transaction:
+            count = max(0, result.rowcount)
+    return count
+
+
+def update_user_category(
+    line_user_id: str, category_id: int, *, name: str, icon: str, hue: str,
+    keywords: list[str], session: Session | None = None,
+) -> UserCategory | None:
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        _lock_category_writes(db, user_id)
+        row = get_user_category(user_id, category_id, session=db)
+        if row is None:
+            return None
+        name, keywords = _user_category_fields(name, icon, hue, keywords)
+        _check_user_category_conflicts(
+            list_user_categories(user_id, session=db), row.transaction_type, name, keywords,
+            except_id=row.id,
+        )
+        if name != row.name:
+            _move_category_references(db, row, name)
+            db.execute(update(UserKeyword).where(
+                UserKeyword.line_user_id == user_id,
+                UserKeyword.transaction_type == row.transaction_type,
+                UserKeyword.category == row.name,
+            ).values(category=name))
+        row.name, row.icon, row.hue, row.keywords = name, icon, hue, keywords
+        db.flush()
+        return row
+
+
+def delete_user_category(
+    line_user_id: str, category_id: int, *, session: Session | None = None,
+) -> DeleteUserCategoryResult | None:
+    """Remove an owner's category after API confirmation; preserve all money."""
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        _lock_category_writes(db, user_id)
+        row = get_user_category(user_id, category_id, session=db)
+        if row is None:
+            return None
+        destination = fallback_category(row.transaction_type)
+        moved = _move_category_references(db, row, destination)
+        db.execute(delete(UserKeyword).where(
+            UserKeyword.line_user_id == user_id,
+            UserKeyword.transaction_type == row.transaction_type,
+            UserKeyword.category == row.name,
+        ))
+        db.delete(row)
+        db.flush()
+        return DeleteUserCategoryResult(moved, destination)
+
+
+def load_category_lexicon(
+    line_user_id: str, *, transaction_type: str | None = None, session: Session | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Return custom words only; omit cross-type ties unless direction is known."""
+    lexicon: dict[str, tuple[str, str]] = {}
+    ambiguous: set[str] = set()
+    for row in list_user_categories(line_user_id, session=session):
+        if transaction_type is None or row.transaction_type == transaction_type:
+            for keyword in row.keywords:
+                if keyword in lexicon:
+                    ambiguous.add(keyword)
+                lexicon[keyword] = (row.transaction_type, row.name)
+    return {word: target for word, target in lexicon.items() if word not in ambiguous}
 
 
 def add_transaction(
@@ -603,6 +830,7 @@ def update_latest_transaction(
         .limit(1)
     )
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         item = db.scalar(statement)
         if item is None:
             return None
@@ -2096,6 +2324,7 @@ def confirm_ai_proposal(
     user_id = _validate_user_id(line_user_id)
     current_time = _aware_utc(now)
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         action = _find_ai_proposal(db, user_id, expected_action_id, expected_version)
         if action is None:
             return AiProposalResult(AiProposalOutcome.NOT_FOUND)
@@ -2158,7 +2387,7 @@ def execute_delete_all(
     never consume the other's confirmation.  The confirmation row is deleted
     with identity/version/type/expiry OCC guards.  Only when that succeeds are
     the user's transactions, savings goal, pending draft, export capabilities,
-    feedback, learned keywords, AI consent and per-user AI usage removed, in the same
+    feedback, learned keywords, custom categories, AI consent and per-user AI usage removed, in the same
     transaction and every statement scoped
     by ``line_user_id``.  Global webhook-idempotency records are deliberately
     never touched.
@@ -2171,6 +2400,7 @@ def execute_delete_all(
     if current_time.tzinfo is None:
         current_time = current_time.replace(tzinfo=timezone.utc)
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         consumed = db.execute(
             delete(PendingAction)
             .where(
@@ -2194,6 +2424,7 @@ def execute_delete_all(
             ExportToken,
             UserFeedback,
             ProblemReport,
+            UserCategory,
             AiConsent,
             AiConsentPrompt,
             AiUsage,
@@ -2259,6 +2490,9 @@ def get_user_data_summary(
         has_keywords = db.scalar(
             select(UserKeyword.keyword).where(UserKeyword.line_user_id == user_id).limit(1)
         ) is not None
+        has_categories = db.scalar(
+            select(UserCategory.id).where(UserCategory.line_user_id == user_id).limit(1)
+        ) is not None
         has_ai_data = (
             db.get(AiConsent, user_id) is not None
             or db.get(AiUsage, user_id) is not None
@@ -2274,6 +2508,7 @@ def get_user_data_summary(
         has_problem_reports=has_problem_reports,
         has_keywords=has_keywords,
         has_ai_data=has_ai_data,
+        has_categories=has_categories,
     )
 
 
@@ -2299,6 +2534,7 @@ def restore_deleted_transaction(
         current_time = current_time.replace(tzinfo=timezone.utc)
 
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         action = db.scalar(
             select(PendingAction).where(
                 PendingAction.line_user_id == user_id,
@@ -2413,6 +2649,7 @@ def update_transaction(
     if not category_value:
         raise ValueError("category is required")
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         item = get_transaction(user_id, transaction_id, session=db)
         if item is None:
             return None
@@ -2504,6 +2741,7 @@ def delete_transaction_with_undo(
         current_time = current_time.replace(tzinfo=timezone.utc)
 
     with _session_context(session) as db:
+        lock_user_category_references(user_id, session=db)
         item = db.scalar(
             select(Transaction).where(
                 Transaction.id == transaction_id,

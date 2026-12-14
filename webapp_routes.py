@@ -55,6 +55,7 @@ from repository import (
     invalidate_pending_action,
     list_month_transactions,
     list_recent_transactions,
+    lock_user_category_references,
     mark_webhook_processed,
     month_to_date_comparison,
     monthly_summary,
@@ -540,6 +541,7 @@ def _apply_edit(owner: str, tx_id: int, raw: bytes) -> dict:
     today = now.astimezone(BANGKOK).date()
     try:
         with database.session_scope() as session:
+            lock_user_category_references(owner, session=session)
             current = get_transaction(owner, tx_id, session=session)
             if current is None:
                 raise WebAppError(404, "NOT_FOUND")
@@ -576,6 +578,7 @@ def _apply_delete(owner: str, tx_id: int) -> None:
     now = utc_now()
     try:
         with database.session_scope() as session:
+            lock_user_category_references(owner, session=session)
             result = delete_transaction_with_undo(
                 owner, tx_id, now=now, session=session
             )
@@ -625,6 +628,7 @@ def _apply_add_transaction(owner: str, fields: AddTransactionFields) -> tuple[in
                     raise WebAppError(404, "NOT_FOUND")
                 return 200, _transaction_item(item)
 
+            lock_user_category_references(owner, session=session)
             _invalidate_pending_confirmations(
                 owner, types=CONFIRM_DELETE_TYPES, now=now, session=session
             )

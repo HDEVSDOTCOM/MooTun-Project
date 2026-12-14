@@ -191,6 +191,7 @@ from repository import (
     get_webhook_event,
     list_recent_transactions,
     load_lexicon,
+    lock_user_category_references,
     mark_webhook_processed,
     mark_webhook_replied,
     peek_undo_delete_action,
@@ -649,6 +650,8 @@ def handle_text_message(
             return PENDING_ACTION_RETRY_REPLY
         return format_problem_report_success(saved_report.id)
 
+    # Serialize category cascades with financial commands before any pending mutation.
+    lock_user_category_references(line_user_id, session=session)
     try:
         action_result = get_pending_action(
             line_user_id,
@@ -1279,6 +1282,11 @@ def handle_postback(
 
     if isinstance(command, ComposePrompt):
         return Reply(format_compose_prompt(), flex=compose_card())
+
+    if isinstance(command, (DeleteTx, Undo, AiSave)):
+        # Serialize with category rename/delete before copying or restoring a
+        # category name between transactions and pending snapshots.
+        lock_user_category_references(line_user_id, session=session)
 
     if isinstance(command, DeleteTx):
         try:
