@@ -58,7 +58,7 @@ def test_record_card_matches_ref_order():
     texts = _texts(card)
     assert card["type"] == "bubble"
     assert texts == [
-        "จดสำเร็จ", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ",
+        "บันทึกสำเร็จ", "กรุณาตรวจสอบรายการที่บันทึก",
         "รายจ่าย", "- อาหาร",
         "1 พ.ย. 2569 22:42",
         "ข้าวมันไก่", "-฿50", "✎", "✕",
@@ -108,9 +108,9 @@ def test_income_card_is_green_and_signed_plus():
 
 def test_edit_and_restore_titles():
     edit = _texts(transaction_card("edit", EXPENSE, TOTAL, liff_id=None, image_url=None))
-    assert edit[:2] == ["แก้ไขสำเร็จ", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"]
+    assert edit[:2] == ["แก้ไขสำเร็จ", "กรุณาตรวจสอบรายการอีกครั้ง"]
     restore = _texts(transaction_card("restore", EXPENSE, TOTAL, liff_id=None, image_url=None))
-    assert restore[0] == "เอาคืนสำเร็จ" and "หมูตุ๋น" in restore[1] and restore[1].endswith("ครับ")
+    assert restore[0] == "กู้คืนสำเร็จ" and restore[1] == "นำรายการกลับมาเรียบร้อยแล้ว"
     with pytest.raises(ValueError):
         transaction_card("other", EXPENSE, TOTAL, liff_id=None, image_url=None)
 
@@ -168,7 +168,7 @@ def test_deleted_card_matches_ref_and_keeps_small_undo():
     action_id = "0123456789abcdef0123456789abcdef"
     card = deleted_card(EXPENSE, MonthTotal(0, 0), action_id=action_id, image_url=None)
     texts = _texts(card)
-    assert texts[:2] == ["ลบสำเร็จ", "รายการถูกลบเรียบร้อยแล้วครับ"]
+    assert texts[:2] == ["ลบสำเร็จ", "รายการถูกลบเรียบร้อยแล้ว"]
     assert "decoration" not in _node_with_text(card, "-฿50")
     assert "✎" not in texts and "✕" not in texts
     assert "a=del" not in json.dumps(card) and "uri" not in json.dumps(card)
@@ -199,11 +199,11 @@ def test_compose_card_matches_ref():
     card = compose_card()
     assert card["type"] == "bubble" and "header" not in card
     assert _texts(card)[:len(COMPOSE_PROMPT_LINES)] == list(COMPOSE_PROMPT_LINES)
-    assert "หมูตุ๋น" in COMPOSE_PROMPT_LINES[0] and COMPOSE_PROMPT_LINES[-1].endswith("ครับ")
+    assert "กรุณาพิมพ์" in COMPOSE_PROMPT_LINES[0] and "ครับ" not in "".join(COMPOSE_PROMPT_LINES)
     (button,) = card["footer"]["contents"]
     assert button["type"] == "button" and button["style"] == "primary" and button["color"] == flex.BRAND
     action = button["action"]
-    assert action == {"type": "postback", "label": "จดเลย", "data": COMPOSE_KEYBOARD_DATA,
+    assert action == {"type": "postback", "label": "เริ่มบันทึก", "data": COMPOSE_KEYBOARD_DATA,
                       "inputOption": "openKeyboard"}
     # The keyboard button must never produce a second reply.
     assert parse_postback(action["data"]) is None
@@ -219,7 +219,7 @@ def test_quick_replies():
     help_items = flex.help_quick_reply()
     assert [item["action"]["data"] for item in help_items] == [f"a=help&t={t}" for t in HELP_TOPICS]
     assert [item["action"]["label"] for item in help_items] == [
-        "จดรายจ่าย", "จดรายรับ", "หมวดและงบ", "นโยบายข้อมูลส่วนตัว", "ปัญหาอื่นๆ"]
+        "บันทึกรายจ่าย", "บันทึกรายรับ", "หมวดและงบ", "นโยบายข้อมูลส่วนตัว", "ปัญหาอื่นๆ"]
     assert all(item["type"] == "action" and "imageUrl" not in item for item in help_items)
     assert [i["action"]["text"] for i in flex.direction_quick_reply()] == ["รายจ่าย", "รายรับ"]
     assert [i["action"]["text"] for i in flex.confirm_quick_reply()] == ["ยืนยัน", "ยกเลิก"]
@@ -249,7 +249,7 @@ def test_cards_draw_svg_icons_instead_of_emoji():
             # LINE rejects an icon component outside a baseline box.
             if any(child.get("type") == "icon" for child in box["contents"]):
                 assert box["layout"] == "baseline"
-    assert _texts(record)[0] == "จดสำเร็จ" and "เอาคืน" in _texts(deleted)
+    assert _texts(record)[0] == "บันทึกสำเร็จ" and "กู้คืน" in _texts(deleted)
 
 
 def test_every_icon_has_its_svg_source_and_committed_png():

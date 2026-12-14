@@ -386,6 +386,15 @@ returns owner-only quick replies that resend the corrected command. It bypasses
 draft merging and AI. The consented AI fallback receives active account names as
 context, with no balances, account IDs or stored transactions.
 
+## Chat copy
+
+Owner's choice (2026-12-14): every chat reply and card is formal, natural Thai with no
+ครับ/ค่ะ and no chatty endings ("ได้เลย", "โอเค"); ask with "กรุณา", say "ไม่สามารถ" and
+"เรียบร้อยแล้ว", and call the app "ระบบ". The one exception is the card title
+"เปิดระบบ AI ของหมูตุ๋น พร้อมให้บริการแล้วครับ". `test_copy.py::test_chat_copy_is_formal`
+enforces it for the chat modules. Command words the user types are unchanged. The Mini App
+and the rich menu art have not been reworded yet.
+
 ## Critical invariants
 
 - Money is stored as integer satang (`amount_satang`); parse with `Decimal`, never float.

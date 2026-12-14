@@ -227,8 +227,8 @@ from webapp_routes import register_webapp
 
 logger = logging.getLogger("mootoon")
 BANGKOK = ZoneInfo("Asia/Bangkok")
-PENDING_ACTION_RETRY_REPLY = "มีอีกข้อความเข้ามาพร้อมกัน ลองส่งข้อความเดิมอีกครั้งนะครับ"
-PENDING_ACTION_EXPIRED_REPLY = 'คำสั่งลบหมดเวลาแล้ว ถ้ายังอยากลบ พิมพ์ "ลบล่าสุด" อีกครั้งครับ'
+PENDING_ACTION_RETRY_REPLY = "มีข้อความอื่นเข้ามาพร้อมกัน กรุณาส่งข้อความเดิมอีกครั้ง"
+PENDING_ACTION_EXPIRED_REPLY = 'คำสั่งลบหมดเวลาแล้ว หากยังต้องการลบ กรุณาพิมพ์ "ลบล่าสุด" อีกครั้ง'
 
 load_dotenv()
 LOADING_MIN_SECONDS = 0.8
@@ -752,7 +752,7 @@ def handle_text_message(
             except PendingActionConflictError:
                 return PENDING_ACTION_RETRY_REPLY
             if item is None:
-                return "หารายการที่จะลบไม่เจอ อาจถูกลบไปแล้วครับ"
+                return "ไม่พบรายการที่ต้องการลบ รายการอาจถูกลบไปแล้ว"
             undo = get_pending_action(line_user_id, now=_utc_now(), session=session).action
             return _deleted_reply(line_user_id, item, undo.action_id if undo is not None else None, session)
         if normalized_text == "ยกเลิก":
@@ -764,7 +764,7 @@ def handle_text_message(
                 session=session,
             ):
                 return PENDING_ACTION_RETRY_REPLY
-            return "โอเค ไม่ลบแล้วครับ"
+            return "ยกเลิกการลบแล้ว"
         if normalized_text == "เลิกทำ":
             return format_delete_not_confirmed_yet()
 
@@ -839,7 +839,7 @@ def handle_text_message(
             session=session,
         ):
             return PENDING_ACTION_RETRY_REPLY
-        return "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
+        return "ยกเลิกรายการที่ค้างอยู่แล้ว"
 
     lexicon = _ChatLexicon(line_user_id, session)
     accounts = list_account_names(line_user_id, session=session)
@@ -937,7 +937,7 @@ def handle_text_message(
             now=_utc_now(),
         )
         if item is None:
-            return "ยังไม่มีรายการให้แก้ครับ"
+            return "ไม่มีรายการให้แก้ไข"
         record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
@@ -970,7 +970,7 @@ def handle_text_message(
             now=_utc_now(),
         )
         if item is None:
-            return "ยังไม่มีรายการให้แก้ครับ"
+            return "ไม่มีรายการให้แก้ไข"
         record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
@@ -1190,7 +1190,7 @@ def handle_text_message(
         item = get_latest_transaction(line_user_id, session=session)
         if action is not None and action.action_type == "undo_delete":
             if item is None:
-                return "ยังไม่มีรายการให้ลบครับ"
+                return "ไม่มีรายการให้ลบ"
             if not replace_pending_action_with_confirm(
                 line_user_id,
                 action.version,
@@ -1212,7 +1212,7 @@ def handle_text_message(
         ):
             return PENDING_ACTION_RETRY_REPLY
         if item is None:
-            return "ยังไม่มีรายการให้ลบครับ"
+            return "ไม่มีรายการให้ลบ"
         if not create_pending_action(
             line_user_id,
             action_type="confirm_delete",

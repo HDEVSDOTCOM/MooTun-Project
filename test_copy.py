@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from datetime import date
 from pathlib import Path
@@ -50,7 +51,7 @@ def test_unknown_message_shapes():
     assert full.startswith(messages.UNKNOWN_HEADING) and "• ข้าว 50" in full
     assert messages.format_unknown_message("ไม่รู้จักคำสั่ง") == full
     specific = messages.format_unknown_message("กรุณาระบุจำนวนเงินที่ออม")
-    assert specific == f'ออมกี่บาทครับ? เช่น "ออม 100"\n\n{messages.HELP_HINT}'
+    assert specific == f'กรุณาระบุจำนวนเงินที่ต้องการออม เช่น "ออม 100"\n\n{messages.HELP_HINT}'
 
 
 def _all_copy() -> list[str]:
@@ -105,14 +106,42 @@ def test_dates_and_months_are_short_thai():
 
 def test_summary_overspend_reads_naturally():
     text = messages.format_monthly_summary({"income": 100, "expense": 250, "month": "เดือนนี้"})
-    assert "ใช้เกินไป 150 บาท" in text and "-150" not in text
+    assert "รายจ่ายเกินรายรับ 150 บาท" in text and "-150" not in text
 
 
-def test_card_and_help_copy_use_the_pigs_voice():
+def test_card_and_help_copy_keep_the_pig():
     texts = [messages.format_help_message(), messages.format_compose_prompt(), *messages.HELP_TOPIC_TEXT.values()]
     for text in texts:
-        assert "🐷" in text and "ครับ" in text, text
-        assert not re.search(r"ค่ะ|คะ(?!แนน)|ป้า|ลูก", text), text
+        assert "🐷" in text, text
+        assert not re.search(r"ป้า|ลูก", text), text
+
+
+# Owner's choice (2026-12-14): chat copy is formal Thai without polite particles or chatty endings.
+CASUAL = re.compile(r"ครับ|ค่ะ|นะคะ|จ้า|เลยนะ|ได้เลย|โอเค")
+CHAT_SOURCES = ("messages.py", "app.py", "flex.py", "dashboard.py", "insights.py", "replies.py")
+
+
+def _strings(name: str) -> list[str]:
+    tree = ast.parse((Path(messages.__file__).parent / name).read_text(encoding="utf-8"))
+    skip = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                skip.add(id(first.value))  # docstrings
+        if isinstance(node, ast.Dict):
+            # FRIENDLY_REASONS keys are the parser's own reasons; users see the values.
+            skip.update(id(key) for key in node.keys if isinstance(key, ast.Constant))
+    return [node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip]
+
+
+@pytest.mark.parametrize("name", CHAT_SOURCES)
+def test_chat_copy_is_formal(name):
+    # The one exception is the title the owner worded for turning AI on.
+    casual = [text for text in _strings(name)
+              if CASUAL.search(text) and text != messages.AI_CONSENT_GRANTED.title]
+    assert casual == []
 
 
 def test_compose_examples_record_without_follow_up():

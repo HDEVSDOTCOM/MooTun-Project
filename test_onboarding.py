@@ -58,17 +58,17 @@ NOW = datetime(2026, 10, 9, 3, 0, tzinfo=timezone.utc)
 USER = "U-alice"
 BOB = "U-alice-other"
 WELCOME = (
-    "🐷 สวัสดีครับ หมูตุ๋นช่วยจดรายรับรายจ่ายและเงินออมให้ แค่พิมพ์ในแชต\n\n"
-    "ลองเลย เช่น\n"
+    "🐷 สวัสดี หมูตุ๋นช่วยบันทึกรายรับ รายจ่าย และเงินออม เพียงพิมพ์ในแชต\n\n"
+    "ตัวอย่างการพิมพ์\n"
     "• ข้าว 50\n"
     "• เงินเดือน 20000\n"
     "• สรุปเดือนนี้\n\n"
     'ดูคำสั่งทั้งหมด: "ช่วยเหลือ"\n'
     'ดูข้อความนี้อีกครั้ง: "เริ่มใช้งาน"\n'
-    'บอกความเห็น: "เสนอแนะ 5 ใช้ง่ายดี"\n\n'
-    'ข้อมูลของคุณแยกตามบัญชี LINE และลบทั้งหมดได้ทุกเมื่อด้วย "ลบข้อมูลทั้งหมด"'
+    'ส่งความคิดเห็น: "เสนอแนะ 5 ใช้ง่ายดี"\n\n'
+    'ข้อมูลของคุณแยกตามบัญชี LINE และลบได้ทุกเมื่อด้วยคำสั่ง "ลบข้อมูลทั้งหมด"'
 )
-USAGE = 'พิมพ์แค่ "เริ่มใช้งาน" คำเดียวพอครับ ไม่ต้องใส่อะไรต่อท้าย'
+USAGE = 'กรุณาพิมพ์เพียง "เริ่มใช้งาน" โดยไม่ต้องใส่ข้อความต่อท้าย'
 VALID_INPUTS = ["เริ่มใช้งาน", " เริ่มใช้งาน ", "เริ่มใช้งาน    ", "\t\nเริ่มใช้งาน\r\n\t"]
 MALFORMED_INPUTS = [
     "เริ่มใช้งาน 100", "เริ่มใช้งาน abc", "เริ่มใช้งาน เพิ่มเติม",
@@ -165,7 +165,7 @@ def test_messages_match_exact_approved_copy_and_persona():
     assert format_onboarding_welcome() == format_onboarding_welcome() == WELCOME
     assert format_onboarding_usage() == format_onboarding_usage() == USAGE
     for text in (WELCOME, USAGE):
-        assert "ครับ" in text
+        assert "ครับ" not in text
         assert "ค่ะ" not in text and "นะคะ" not in text
         assert 0 < len(text) < LINE_TEXT_LIMIT
         assert USER not in text and BOB not in text
@@ -503,7 +503,7 @@ def test_first_transaction_is_never_replaced_or_decorated_by_welcome(onboarding_
         assert _post_event(client, _follow_event("follow")).status_code == 200
     assert _post_text(client, "transaction", USER, "ข้าว 50").status_code == 200
     transaction_reply = replies[-1][1]
-    assert transaction_reply.startswith("✅ จดแล้ว! รายจ่าย")
+    assert transaction_reply.startswith("✅ บันทึกรายการแล้ว รายจ่าย")
     assert WELCOME not in transaction_reply and "สวัสดีครับ" not in transaction_reply
     if not follow_first:
         assert len(replies) == 1
@@ -545,7 +545,7 @@ def test_feedback_csv_and_confirmed_delete_all_survive_onboarding(onboarding_cli
     client, engine, replies = onboarding_client
     assert _post_text(client, "seed", USER, "ข้าว 50").status_code == 200
     assert _post_text(client, "feedback", USER, "เสนอแนะ 4 ดี   มาก").status_code == 200
-    assert replies[-1][1].startswith("ได้รับแล้ว 4 ดาว")
+    assert replies[-1][1].startswith("ได้รับคะแนน 4 ดาว")
     assert _post_text(client, "export", USER, "ส่งออกข้อมูล").status_code == 200
     url = replies[-1][1].splitlines()[-1]
     csv_before = client.get(url).content

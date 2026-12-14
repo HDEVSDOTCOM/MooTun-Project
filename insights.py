@@ -18,12 +18,12 @@ def greeting(moment: datetime) -> str:
     aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
     hour = aware.astimezone(BANGKOK).hour
     if 5 <= hour < 12:
-        return "อรุณสวัสดิ์ครับ"
+        return "อรุณสวัสดิ์"
     if 12 <= hour < 17:
-        return "สวัสดีตอนบ่ายครับ"
+        return "สวัสดีตอนบ่าย"
     if 17 <= hour < 21:
-        return "สวัสดีตอนเย็นครับ"
-    return "สวัสดีตอนดึกครับ"
+        return "สวัสดีตอนเย็น"
+    return "สวัสดีตอนค่ำ"
 
 
 def _baht(satang: int) -> str:
@@ -36,12 +36,12 @@ def savings_pace(remaining_satang: int, deadline: date | None, today: date) -> s
     if deadline is None or remaining_satang <= 0:
         return None
     if deadline < today:
-        return f"เลยกำหนดแล้ว ยังขาด {_baht(remaining_satang)}"
+        return f"เกินกำหนดแล้ว ยังขาดอีก {_baht(remaining_satang)}"
     months = (deadline.year - today.year) * 12 + deadline.month - today.month
     if months <= 1:
-        return f"ออมอีก {_baht(remaining_satang)} ก่อนถึงกำหนด"
+        return f"ควรออมอีก {_baht(remaining_satang)} ก่อนถึงกำหนด"
     per_month = (remaining_satang + months - 1) // months
-    return f"ออมเดือนละ {_baht(per_month)} จะถึงเป้าทันกำหนด"
+    return f"ควรออมเดือนละ {_baht(per_month)} เพื่อให้ถึงเป้าหมายทันกำหนด"
 
 
 def _month_projection(daily: Sequence[DailyTotal], today: date) -> str | None:
@@ -49,7 +49,7 @@ def _month_projection(daily: Sequence[DailyTotal], today: date) -> str | None:
     if len(elapsed) < 3 or not 7 <= today.day < len(daily):
         return None
     projected = (sum(elapsed) * len(daily) + today.day // 2) // today.day
-    return f"ถ้าใช้เท่านี้ต่อ รายจ่ายเดือนนี้ประมาณ {_baht(projected)}ครับ"
+    return f"หากใช้จ่ายในอัตรานี้ รายจ่ายเดือนนี้จะประมาณ {_baht(projected)}"
 
 
 def advice(
@@ -65,20 +65,20 @@ def advice(
 
     lines = []
     if streak.days in (3, 7, 30):
-        lines.append(f"จดติดกันครบ {streak.days} วันแล้วครับ!")
+        lines.append(f"บันทึกต่อเนื่องครบ {streak.days} วันแล้ว")
     elif streak.last_recorded_on is not None:
         gap = (today - streak.last_recorded_on).days
         if gap >= 2:
-            lines.append(f"จดล่าสุดเมื่อ {gap:,} วันก่อน กลับมาจดต่อได้ครับ")
+            lines.append(f"บันทึกล่าสุดเมื่อ {gap:,} วันก่อน สามารถบันทึกต่อได้")
 
     if top_category is not None and top_category.previous_satang > 0:
         delta = top_category.current_satang - top_category.previous_satang
         if delta:
-            direction = "เพิ่ม" if delta > 0 else "ลด"
-            lines.append(f"ค่า{top_category.category} {direction} {_baht(abs(delta))} เทียบช่วงเดียวกันเดือนก่อนครับ")
+            direction = "เพิ่มขึ้น" if delta > 0 else "ลดลง"
+            lines.append(f"ค่า{top_category.category} {direction} {_baht(abs(delta))} เมื่อเทียบกับช่วงเดียวกันของเดือนก่อน")
 
     if pace := savings_pace(remaining_satang, deadline, today):
-        lines.append(f"{pace}ครับ")
+        lines.append(pace)
     if estimate := _month_projection(daily, today):
         lines.append(estimate)
     return tuple(lines[:2])

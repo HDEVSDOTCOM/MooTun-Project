@@ -148,7 +148,7 @@ def test_miniapp_add_then_chat_partial_edit_and_web_delete_receipt_undo_flow(web
 
     undo_resp = _webhook_post(client, _postback_event("ev-cross-undo", f"a=undo&id={match.group(1)}"))
     assert undo_resp.status_code == 200
-    assert "เอาคืนสำเร็จ" in json.dumps(line.messages[-1][-1], ensure_ascii=False)
+    assert "กู้คืนสำเร็จ" in json.dumps(line.messages[-1][-1], ensure_ascii=False)
 
     # Restored row is immediately visible in Mini App with its edited 950.00 amount.
     restored = client.get(f"/api/me/transactions/{tx_id}", headers=headers())

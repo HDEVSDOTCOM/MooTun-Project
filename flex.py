@@ -40,15 +40,15 @@ DANGER: Final = "#E5484D"
 # Card titles and chips carry SVG-drawn icons (``icons/``), never emoji. ``icons`` maps an
 # icon name to its HTTPS PNG; a missing one leaves plain text.
 _HEADINGS: Final = {
-    "record": ("จดสำเร็จ", "done", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"),
-    "edit": ("แก้ไขสำเร็จ", "pencil", "หมูตุ๋นแก้ให้แล้ว ตรวจสอบอีกทีนะครับ"),
-    "restore": ("เอาคืนสำเร็จ", "restore", "หมูตุ๋นเอารายการกลับมาให้แล้วครับ"),
-    "delete": ("ลบสำเร็จ", "delete", "รายการถูกลบเรียบร้อยแล้วครับ"),
+    "record": ("บันทึกสำเร็จ", "done", "กรุณาตรวจสอบรายการที่บันทึก"),
+    "edit": ("แก้ไขสำเร็จ", "pencil", "กรุณาตรวจสอบรายการอีกครั้ง"),
+    "restore": ("กู้คืนสำเร็จ", "restore", "นำรายการกลับมาเรียบร้อยแล้ว"),
+    "delete": ("ลบสำเร็จ", "delete", "รายการถูกลบเรียบร้อยแล้ว"),
 }
 # Quick-reply labels use the ref's words (LINE allows 20 UTF-16 units) and icon names.
 _HELP_CHIPS: Final = {
-    "expense": ("จดรายจ่าย", "expense"),
-    "income": ("จดรายรับ", "income"),
+    "expense": ("บันทึกรายจ่าย", "expense"),
+    "income": ("บันทึกรายรับ", "income"),
     "categories": ("หมวดและงบ", "chart"),
     "privacy": ("นโยบายข้อมูลส่วนตัว", "lock"),
     "other": ("ปัญหาอื่นๆ", "help"),
@@ -129,8 +129,8 @@ def deleted_card(
             {"type": "filler"},
             {"type": "box", "layout": "vertical", "flex": 0, "cornerRadius": "14px", "backgroundColor": BUTTON_BG,
              "paddingStart": "12px", "paddingEnd": "12px", "paddingTop": "4px", "paddingBottom": "4px",
-             "action": {"type": "postback", "label": "เอาคืน", "data": f"a=undo&id={action_id}"},
-             "contents": [_with_icon({"type": "text", "text": "เอาคืน", "size": "xs", "color": INK},
+             "action": {"type": "postback", "label": "กู้คืน", "data": f"a=undo&id={action_id}"},
+             "contents": [_with_icon({"type": "text", "text": "กู้คืน", "size": "xs", "color": INK},
                                      icons.get("btn-undo"), before=True)]},
         ],
     }
@@ -163,7 +163,7 @@ def compose_card() -> dict:
                 "type": "button",
                 "style": "primary",
                 "color": BRAND,
-                "action": {"type": "postback", "label": "จดเลย", "data": COMPOSE_KEYBOARD_DATA,
+                "action": {"type": "postback", "label": "เริ่มบันทึก", "data": COMPOSE_KEYBOARD_DATA,
                            "inputOption": "openKeyboard"},
             }],
         },
@@ -265,12 +265,12 @@ def ai_consent_card(
     text in the Mini App's settings.
     """
 
-    link = ("อ่านเพิ่ม", f"https://liff.line.me/{liff_id}/settings?section=ai") if liff_id else None
+    link = ("อ่านรายละเอียด", f"https://liff.line.me/{liff_id}/settings?section=ai") if liff_id else None
     return notice_card(
         AI_CONSENT.kind, AI_CONSENT.title, AI_CONSENT.lines, pose_url=pose_url, footnote=footnote, link=link,
         icons=icons,
-        buttons=(notice_button("เปิด AI", data="a=aic&v=1"),
-                 notice_button("ไม่ใช้", data="a=aic&v=0", style="secondary")),
+        buttons=(notice_button("เปิดใช้งาน", data="a=aic&v=1"),
+                 notice_button("ไม่ใช้งาน", data="a=aic&v=0", style="secondary")),
     )
 
 
@@ -296,7 +296,7 @@ def ai_proposal_card(
     buttons = [notice_button("บันทึก", data=f"a=ais&id={action_id}")]
     if liff_id:
         query = urlencode({"ai": action_id})
-        buttons.append(notice_button("แก้", uri=f"https://liff.line.me/{liff_id}/transactions?{query}",
+        buttons.append(notice_button("แก้ไข", uri=f"https://liff.line.me/{liff_id}/transactions?{query}",
                                      style="secondary"))
     buttons.append(notice_button("ยกเลิก", data=f"a=aix&id={action_id}", style="secondary"))
     lines = (
@@ -304,7 +304,7 @@ def ai_proposal_card(
         f"หมวดหมู่: {proposal.category}",
         f"รายการ: {proposal.description or 'ไม่ระบุ'}",
         f"วันที่: {when}",
-        "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ 10 นาที",
+        "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ภายใน 10 นาที",
     )
     # Longer than a notice card: the user checks every value before saving.
     card = {

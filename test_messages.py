@@ -36,7 +36,7 @@ def test_confirmation_contains_clean_transaction_fields() -> None:
         }
     )
 
-    assert "จดแล้ว! รายจ่าย 80 บาท" in message
+    assert "บันทึกรายการแล้ว รายจ่าย 80 บาท" in message
     assert "ข้าวกลางวัน โรงอาหาร · อาหาร · 14 ก.ย. 69" in message
 
 
@@ -51,7 +51,7 @@ def test_edit_confirmation_contains_clean_transaction_fields() -> None:
         }
     )
 
-    assert "แก้แล้ว! ตอนนี้เป็นรายรับ 20,000 บาท" in message
+    assert "แก้ไขรายการแล้ว ปัจจุบันเป็นรายรับ 20,000 บาท" in message
     assert "เงินเดือน" in message
     assert "14 ก.ย. 69" in message
     assert "ไม่ระบุรายการ" not in message
@@ -79,7 +79,7 @@ def test_delete_all_prompt_states_scope_and_irreversibility() -> None:
     assert "ลบข้อมูลทั้งหมด" in message
     assert "รายการ 3 รายการ" in message
     assert "เป้าหมายการออม" in message
-    assert "เอาคืนไม่ได้" in message
+    assert "และไม่สามารถกู้คืนได้" in message
     assert "ระบบยังเก็บบันทึกการทำงานบางส่วนไว้ เพื่อป้องกันข้อผิดพลาด" in message
     assert "ชั่วคราว" not in message
     assert "ยืนยัน" in message
@@ -130,7 +130,7 @@ def test_monthly_summary_calculates_balance_and_optional_categories() -> None:
     assert "รายรับ 3,000 บาท" in message
     assert "รายจ่าย 1,250 บาท" in message
     assert "เหลือ 1,750 บาท" in message
-    assert "จดไปแล้ว 12 รายการ" in message
+    assert "บันทึกแล้ว 12 รายการ" in message
     assert "อาหาร 900 บาท" in message
 
 
@@ -139,7 +139,7 @@ def test_savings_progress_is_bounded_and_handles_zero_target() -> None:
         {"name": "ซื้อหนังสือ", "target": 1000, "saved": 1200}
     )
     assert "100%" in complete
-    assert "ถึงเป้าแล้ว" in complete
+    assert "ออมถึงเป้าหมายแล้ว" in complete
 
     zero_target = format_savings_goal({"name": "ยังไม่กำหนด", "target": 0, "saved": 0})
     assert "(0%)" in zero_target
@@ -149,7 +149,7 @@ def test_help_unknown_and_long_messages_are_safe() -> None:
     assert "ช่วยเหลือ" in format_unknown_message()
     assert "กรุณาระบุจำนวนเงิน" in format_unknown_message("กรุณาระบุจำนวนเงิน")  # unmapped reasons pass through
     assert friendly_reason("กรุณาระบุจำนวนเงินที่ออม") in format_unknown_message("กรุณาระบุจำนวนเงินที่ออม")
-    assert format_help_message() == "🐷 สงสัยตรงไหนครับ เลือกหัวข้อจากเมนูด้านล่างได้เลยนะครับ 💕"
+    assert format_help_message() == "🐷 ต้องการความช่วยเหลือเรื่องใด กรุณาเลือกหัวข้อจากเมนูด้านล่าง"
     limited = limit_line_text("ก" * 6000)
     assert len(limited) == 4900
     assert limited.endswith("…")

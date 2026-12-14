@@ -110,7 +110,7 @@ def test_record_reply_is_flex_with_alt_text(bot):
     assert _post(client, text("e1", "ข้าวมันไก่ 50")).status_code == 200
     message = _last(line)
     assert message["type"] == "flex"
-    assert message["altText"].startswith("✅ จดแล้ว! รายจ่าย 50 บาท")
+    assert message["altText"].startswith("✅ บันทึกรายการแล้ว รายจ่าย 50 บาท")
     tx = _only_tx(engine)[0]
     assert f"a=del&t={tx.id}" in _datas(message)
     assert "https://liff.line.me/123-abc/transactions" in json.dumps(message)
@@ -128,7 +128,7 @@ def test_postback_delete_then_undo_end_to_end(bot):
     undo = next(d for d in _datas(deleted) if d.startswith("a=undo&id="))
     assert _post(client, postback("e3", undo)).status_code == 200
     restored = _last(line)
-    assert restored["type"] == "flex" and "เอาคืนสำเร็จ" in json.dumps(restored, ensure_ascii=False)
+    assert restored["type"] == "flex" and "กู้คืนสำเร็จ" in json.dumps(restored, ensure_ascii=False)
     assert [t.id for t in _only_tx(engine)] == [tx_id]
 
 
@@ -317,12 +317,12 @@ def test_dashboard_reads_bangkok_month_and_owner_streak_and_savings(bot):
     assert "สรุปเดือนพฤษภาคม 2569" in message["altText"]
     hero, accounts, categories, pig, goal, calendar = message["contents"]["contents"]
     assert "บัญชีหลัก" in _card_texts(accounts)
-    assert "↗ รายจ่ายเพิ่ม ฿20\nเทียบถึงวันเดียวกันของเดือนก่อน" in _card_texts(hero)
+    assert "↗ รายจ่ายเพิ่ม ฿20\nเทียบกับวันเดียวกันของเดือนก่อน" in _card_texts(hero)
     assert "−฿30" in _card_texts(categories)
-    assert "จดต่อเนื่อง 3 วัน" in _card_texts(pig)
-    assert "จดติดกันครบ 3 วันแล้วครับ!" in _card_texts(pig)
-    assert "ออมเดือนละ 100.01 บาท จะถึงเป้าทันกำหนด" in _card_texts(goal)
-    assert "สีเข้มขึ้นเมื่อใช้จ่ายมากขึ้น" in _card_texts(calendar)
+    assert "บันทึกต่อเนื่อง 3 วัน" in _card_texts(pig)
+    assert "บันทึกต่อเนื่องครบ 3 วันแล้ว" in _card_texts(pig)
+    assert "ควรออมเดือนละ 100.01 บาท เพื่อให้ถึงเป้าหมายทันกำหนด" in _card_texts(goal)
+    assert "สีเข้มขึ้นตามยอดรายจ่าย" in _card_texts(calendar)
 
 
 def test_legacy_row_without_messages_replays_text(bot):
@@ -440,7 +440,7 @@ def test_edit_receipt_replies_with_current_values(bot):
 
     message = _last(line)
     assert message["type"] == "flex"
-    assert "แก้แล้ว" in message["altText"] and "70 บาท" in message["altText"]
+    assert "แก้ไขรายการแล้ว" in message["altText"] and "70 บาท" in message["altText"]
     dumped = json.dumps(message, ensure_ascii=False)
     assert "แก้ไขสำเร็จ" in dumped and "-฿70" in dumped
     assert f"a=del&t={tx.id}" in _datas(message)
@@ -569,7 +569,7 @@ def test_record_card_matches_ref_and_uses_created_at(bot):
     _post(client, text("e1", "ข้าวมันไก่ 50"))
     tx = _only_tx(engine)[0]
     texts = _card_texts(_last(line))
-    assert texts[:2] == ["จดสำเร็จ", "อย่าลืมตรวจสอบรายการที่จดด้วยนะครับ"]
+    assert texts[:2] == ["บันทึกสำเร็จ", "กรุณาตรวจสอบรายการที่บันทึก"]
     assert "- อาหาร" in texts and "✕" in texts and "✎" in texts
     assert format_card_datetime(tx.occurred_on, tx.occurred_time) in texts
 

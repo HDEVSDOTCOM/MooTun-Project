@@ -290,7 +290,7 @@ def test_full_edit_syntax_unchanged_alongside_partial_edit(chat_bot):
 def test_partial_edit_without_transactions_and_with_pending_draft_and_delete_action(chat_bot):
     client, engine, replies, _ = chat_bot
     assert _post_text(client, "e-empty-part", "U-alice", "แก้ 60").status_code == 200
-    assert replies[-1][1] == "ยังไม่มีรายการให้แก้ครับ"
+    assert replies[-1][1] == "ไม่มีรายการให้แก้ไข"
 
     assert _post_text(client, "e-seed", "U-alice", "ข้าว 40").status_code == 200
     assert _post_text(client, "e-del-req", "U-alice", "ลบล่าสุด").status_code == 200
@@ -380,7 +380,7 @@ def test_batch_saves_all_items_with_optional_header_and_clears_pending_state(cha
     assert reply_msg["type"] == "text"
     reply_text = replies[-1][1]
     assert len(reply_text) <= 5000
-    assert "จดครบ 3 รายการแล้ว" in reply_text
+    assert "บันทึกครบ 3 รายการแล้ว" in reply_text
     assert "กะเพรา" in reply_text and "ชาไทย" in reply_text and "เงินเดือน" in reply_text
     assert "รวมรายรับ 20,000 บาท" in reply_text
     assert "รวมรายจ่าย 95 บาท" in reply_text
@@ -401,7 +401,7 @@ def test_batch_bad_line_saves_zero_rows_and_preserves_pending_state(chat_bot):
     assert _post_text(client, "e-err-batch", "U-alice", bad_batch).status_code == 200
 
     reply_text = replies[-1][1]
-    assert "ยังไม่ได้จดรายการไหนเลยครับ" in reply_text
+    assert "ระบบยังไม่ได้บันทึกรายการใด" in reply_text
     assert "บรรทัดที่ 3" in reply_text
     assert "ของขวัญเพื่อน 200" in reply_text
     assert friendly_reason("กรุณาระบุว่าเป็นรายรับหรือรายจ่าย") in reply_text
@@ -530,7 +530,7 @@ def test_batch_confirmation_and_error_stay_within_line_text_limit():
     ]
     text = format_batch_confirmation(long_items)
     assert len(text) <= SAFE_LINE_TEXT_LIMIT <= 5000
-    assert "จดครบ 20 รายการแล้ว" in text
+    assert "บันทึกครบ 20 รายการแล้ว" in text
     assert "รวมรายรับ" in text and "รวมรายจ่าย" in text
 
     err = format_batch_error(12, "ข" * 1000, "ไม่รู้จักคำสั่ง")

@@ -24,8 +24,8 @@ def dashboard(**overrides):
         "categories": [DashboardCategory(category, LARGE - index, "expense") for index, category in enumerate([
             "อาหาร", "เดินทาง", "บิลและบริการ", "สุขภาพ", "หมวดรายจ่ายที่ชื่อยาวมาก" * 4, "การศึกษา",
         ])],
-        "streak": RecordingStreak(30, DAY), "salutation": "สวัสดีตอนเย็นครับ",
-        "advice": ("จดติดกันครบ 30 วันแล้วครับ!", "ลองทบทวนค่าเดินทางเดือนนี้ครับ"),
+        "streak": RecordingStreak(30, DAY), "salutation": "สวัสดีตอนเย็น",
+        "advice": ("บันทึกต่อเนื่องครบ 30 วันแล้ว", "ลองทบทวนค่าเดินทางเดือนนี้ครับ"),
         "goal": GoalProgress("ทริปหลังเรียนจบ", LARGE - 301, LARGE, date(2027, 1, 1)),
         "daily": tuple(DailyTotal(DAY.replace(day=day), expense_satang=day * 100 if day % 2 else 0)
                        for day in range(1, 32)),
@@ -56,12 +56,12 @@ def test_dashboard_structure_actions_and_exact_money():
     assert "฿1.01" in texts(hero)
     assert "+฿999,999,999.99" in texts(hero)
     assert "−฿999,999,998.98" in texts(hero)
-    assert "↗ รายจ่ายเพิ่ม ฿999,999,998.97\nเทียบถึงวันเดียวกันของเดือนก่อน" in texts(hero)
-    assert "สวัสดีตอนเย็นครับ" in texts(hero)
+    assert "↗ รายจ่ายเพิ่ม ฿999,999,998.97\nเทียบกับวันเดียวกันของเดือนก่อน" in texts(hero)
+    assert "สวัสดีตอนเย็น" in texts(hero)
     assert "การศึกษา" not in texts(ranked)
     assert len([node for node in walk(ranked) if node.get("type") == "image"]) == 5
-    assert "จดต่อเนื่อง 30 วัน" in texts(pig)
-    assert "ออมเดือนละ 0.61 บาท จะถึงเป้าทันกำหนด" in texts(goal)
+    assert "บันทึกต่อเนื่อง 30 วัน" in texts(pig)
+    assert "ควรออมเดือนละ 0.61 บาท เพื่อให้ถึงเป้าหมายทันกำหนด" in texts(goal)
     assert "99% ของเป้า ฿999,999,999.99" in texts(goal)
     assert "ปฏิทินรายจ่าย" in texts(calendar)
     actions = [card["footer"]["contents"][0]["action"] for card in deck["contents"]]
@@ -75,10 +75,10 @@ def test_no_transactions_has_useful_empty_states_and_no_savings_card():
     deck = dashboard(income=0, expense=0, comparison=MonthComparison(PeriodTotals(0, 0), PeriodTotals(0, 0)),
                      categories=(), streak=RecordingStreak(0, None), advice=(), daily=(), goal=None, liff_id=None)
     hero, ranked, pig, calendar = deck["contents"]
-    assert "ยังไม่มีข้อมูลช่วงเดียวกันเดือนก่อน" in texts(hero)
-    assert "เดือนนี้ยังไม่มีรายการครับ" in texts(ranked)
-    assert "ยังไม่มีสตรีคในตอนนี้" in texts(pig)
-    assert "เดือนนี้ยังไม่มีรายจ่ายครับ" in texts(calendar)
+    assert "ไม่มีข้อมูลช่วงเดียวกันของเดือนก่อน" in texts(hero)
+    assert "ไม่มีรายการในเดือนนี้" in texts(ranked)
+    assert "ยังไม่มีการบันทึกต่อเนื่อง" in texts(pig)
+    assert "ไม่มีรายจ่ายในเดือนนี้" in texts(calendar)
     for card in deck["contents"]:
         action = card["footer"]["contents"][0]["action"]
         assert action["type"] == "message"
@@ -93,13 +93,13 @@ def test_goal_and_single_category_endpoints_and_missing_icons():
     assert texts(ranked) == ["ยอดตามหมวด", "อาหาร", "−฿1"]
     assert not any(node.get("type") == "image" for node in walk(ranked))
     assert [part["flex"] for part in row["contents"][1]["contents"]] == [100, 0]
-    assert "ออมถึงเป้าแล้วครับ" in texts(goal)
+    assert "ออมถึงเป้าหมายแล้ว" in texts(goal)
     assert goal["footer"]["contents"][0]["action"]["text"] == "เป้าหมาย"
 
 
 @pytest.mark.parametrize(("previous", "label"), [
-    (2, "↘ รายจ่ายลด ฿0.01\nเทียบถึงวันเดียวกันของเดือนก่อน"),
-    (1, "รายจ่ายเท่าเดิม · เทียบถึงวันเดียวกันของเดือนก่อน"),
+    (2, "↘ รายจ่ายลด ฿0.01\nเทียบกับวันเดียวกันของเดือนก่อน"),
+    (1, "รายจ่ายเท่าเดิม · เทียบกับวันเดียวกันของเดือนก่อน"),
 ])
 def test_comparison_reports_lower_and_unchanged_spending(previous, label):
     deck = dashboard(comparison=MonthComparison(PeriodTotals(0, 1), PeriodTotals(0, previous)))

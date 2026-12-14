@@ -287,9 +287,9 @@ def test_natural_language_entry_records_item_for_correct_user(webhook_client):
             ("U-alice", "expense", 5000, "อาหาร", "ข้าวมันไก่"),
             ("U-bob", "income", 2_000_000, "เงินเดือน", "เงินเดือน"),
         ]
-    assert "จดแล้ว! รายจ่าย 50 บาท" in replies[0][1]
+    assert "บันทึกรายการแล้ว รายจ่าย 50 บาท" in replies[0][1]
     assert "ข้าวมันไก่ · อาหาร" in replies[0][1]
-    assert "จดแล้ว! รายรับ 20,000 บาท" in replies[1][1]
+    assert "บันทึกรายการแล้ว รายรับ 20,000 บาท" in replies[1][1]
     assert "เงินเดือน · " in replies[1][1]
 
 
@@ -390,7 +390,7 @@ def test_gift_pending_then_expense_reply_saves_full_transaction(webhook_client):
             for item in items
         ] == [("expense", 20000, "อื่นๆ", "ของขวัญเพื่อน")]
         assert session.get(PendingTransaction, "U-alice") is None
-    assert "จดแล้ว! รายจ่าย 200 บาท" in replies[-1][1]
+    assert "บันทึกรายการแล้ว รายจ่าย 200 บาท" in replies[-1][1]
     assert "ของขวัญเพื่อน" in replies[-1][1]
 
 
@@ -415,7 +415,7 @@ def test_gift_pending_then_income_reply_saves_full_transaction(webhook_client):
             for item in items
         ] == [("income", 20000, "รายรับอื่นๆ", "ของขวัญเพื่อน")]
         assert session.get(PendingTransaction, "U-alice") is None
-    assert "จดแล้ว! รายรับ 200 บาท" in replies[-1][1]
+    assert "บันทึกรายการแล้ว รายรับ 200 บาท" in replies[-1][1]
     assert "ของขวัญเพื่อน" in replies[-1][1]
 
 
@@ -455,7 +455,7 @@ def test_edit_latest_replaces_only_saved_transaction(webhook_client):
         assert items[0].category == "อาหาร"
         assert items[0].description == "ข้าวมันไก่"
         assert items[0].occurred_on == original_date
-    assert "แก้แล้ว! ตอนนี้เป็นรายจ่าย 120 บาท" in replies[-1][1]
+    assert "แก้ไขรายการแล้ว ปัจจุบันเป็นรายจ่าย 120 บาท" in replies[-1][1]
     assert "ข้าวมันไก่ · อาหาร" in replies[-1][1]
 
 
@@ -467,7 +467,7 @@ def test_edit_latest_without_saved_transaction_is_rejected(webhook_client):
     with Session(engine) as session:
         assert session.scalar(select(func.count(Transaction.id))) == 0
         assert session.get(PendingTransaction, "U-alice") is None
-    assert replies[-1][1] == "ยังไม่มีรายการให้แก้ครับ"
+    assert replies[-1][1] == "ไม่มีรายการให้แก้ไข"
 
 
 def test_edit_latest_inherits_or_overrides_date(webhook_client):
@@ -618,7 +618,7 @@ def test_active_delete_confirmation_cancel_preserves_pending_draft(webhook_clien
     client, engine, replies = webhook_client
     assert _post_text(client, "evt-delete-seed", "U-alice", "ข้าว 40").status_code == 200
     assert _post_text(client, "evt-delete-request", "U-alice", "ลบล่าสุด").status_code == 200
-    assert "ลบรายการนี้ไหมครับ" in replies[-1][1]
+    assert "ต้องการลบรายการนี้หรือไม่" in replies[-1][1]
     assert _post_text(client, "evt-delete-draft", "U-alice", "กาแฟ").status_code == 200
     with Session(engine) as session:
         pending = session.get(PendingTransaction, "U-alice")
@@ -626,7 +626,7 @@ def test_active_delete_confirmation_cancel_preserves_pending_draft(webhook_clien
         pending_state = _row_state(pending)
 
     assert _post_text(client, "evt-delete-cancel", "U-alice", "ยกเลิก").status_code == 200
-    assert replies[-1][1] == "โอเค ไม่ลบแล้วครับ"
+    assert replies[-1][1] == "ยกเลิกการลบแล้ว"
     with Session(engine) as session:
         pending = session.get(PendingTransaction, "U-alice")
         assert pending is not None
@@ -708,7 +708,7 @@ def test_delete_confirmation_deletes_bound_target_only(webhook_client):
         newer_id = newer.id
 
     assert _post_text(client, "evt-bound-confirm", "U-alice", "ยืนยัน").status_code == 200
-    assert replies[-1][1].startswith("🗑️ ลบแล้ว")
+    assert replies[-1][1].startswith("🗑️ ลบรายการแล้ว")
     with Session(engine) as session:
         assert session.get(Transaction, bound_target_id) is None
         assert session.get(Transaction, newer_id) is not None
@@ -781,7 +781,7 @@ def test_repeated_delete_with_missing_only_target_leaves_no_action(webhook_clien
         session.commit()
 
     assert _post_text(client, "evt-empty-second", "U-alice", "ลบล่าสุด").status_code == 200
-    assert replies[-1][1] == "ยังไม่มีรายการให้ลบครับ"
+    assert replies[-1][1] == "ไม่มีรายการให้ลบ"
     with Session(engine) as session:
         assert session.get(PendingAction, "U-alice") is None
         assert session.scalar(select(func.count(Transaction.id))) == 0
@@ -870,7 +870,7 @@ def test_missing_delete_target_consumes_action_and_preserves_draft(webhook_clien
         session.commit()
 
     assert _post_text(client, "evt-missing-confirm", "U-alice", "ยืนยัน").status_code == 200
-    assert replies[-1][1] == "หารายการที่จะลบไม่เจอ อาจถูกลบไปแล้วครับ"
+    assert replies[-1][1] == "ไม่พบรายการที่ต้องการลบ รายการอาจถูกลบไปแล้ว"
     with Session(engine) as session:
         pending = session.get(PendingTransaction, "U-alice")
         assert pending is not None
@@ -1142,7 +1142,7 @@ def test_cancel_is_conditional_on_an_active_pending_draft(webhook_client):
 
     assert _post_text(client, "evt-draft", "U-alice", "ข้าว").status_code == 200
     assert _post_text(client, "evt-cancel", "U-alice", "ยกเลิก").status_code == 200
-    assert replies[-1][1] == "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
+    assert replies[-1][1] == "ยกเลิกรายการที่ค้างอยู่แล้ว"
     with Session(engine) as session:
         assert session.get(PendingTransaction, "U-alice") is None
 
@@ -1456,7 +1456,7 @@ def test_undo_restores_exact_original_transaction(webhook_client):
     original_id, original_created_at = _create_undo_snapshot(client, engine)
 
     assert _post_text(client, "evt-undo-apply", "U-alice", "เลิกทำ").status_code == 200
-    assert replies[-1][1].startswith("↩️ เอาคืนมาแล้ว")
+    assert replies[-1][1].startswith("↩️ กู้คืนรายการแล้ว")
     with Session(engine) as session:
         items = list(session.scalars(select(Transaction)))
         assert len(items) == 1
@@ -1520,7 +1520,7 @@ def test_cancel_with_active_undo_preserves_undo_and_cancels_draft(webhook_client
         undo_state = _row_state(session.get(PendingAction, "U-alice"))
 
     assert _post_text(client, "evt-undo-cancel", "U-alice", "ยกเลิก").status_code == 200
-    assert replies[-1][1] == "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
+    assert replies[-1][1] == "ยกเลิกรายการที่ค้างอยู่แล้ว"
     with Session(engine) as session:
         action = session.get(PendingAction, "U-alice")
         assert action is not None
@@ -1588,7 +1588,7 @@ def test_delete_latest_without_transactions_preserves_active_undo(webhook_client
         undo_state = _row_state(session.get(PendingAction, "U-alice"))
 
     assert _post_text(client, "evt-undo-empty-delete", "U-alice", "ลบล่าสุด").status_code == 200
-    assert replies[-1][1] == "ยังไม่มีรายการให้ลบครับ"
+    assert replies[-1][1] == "ไม่มีรายการให้ลบ"
     with Session(engine) as session:
         action = session.get(PendingAction, "U-alice")
         assert action is not None
@@ -1672,7 +1672,7 @@ def test_expired_undo_cancel_falls_through_to_draft_cancellation(webhook_client)
 
     assert _post_text(client, "evt-expired-undo-cancel", "U-alice", "ยกเลิก").status_code == 200
     assert replies[-1][1] != UNDO_EXPIRED_REPLY
-    assert replies[-1][1] == "โอเค ยกเลิกรายการที่ค้างไว้แล้วครับ"
+    assert replies[-1][1] == "ยกเลิกรายการที่ค้างอยู่แล้ว"
     with Session(engine) as session:
         assert session.get(PendingAction, "U-alice") is None
         assert session.get(PendingTransaction, "U-alice") is None
@@ -1769,7 +1769,7 @@ def test_delete_all_wipes_only_user_and_keeps_webhook_events(webhook_client):
     assert _post_text(client, "evt-da-b2", "U-bob", "ตั้งเป้า 9000 โทรศัพท์").status_code == 200
 
     assert _post_text(client, "evt-da-request", "U-alice", "ลบข้อมูลทั้งหมด").status_code == 200
-    assert replies[-1][1].startswith("⚠️ จะลบข้อมูลทั้งหมดจริงไหมครับ?")
+    assert replies[-1][1].startswith("⚠️ ต้องการลบข้อมูลทั้งหมดหรือไม่")
     assert "รายการ 2 รายการ" in replies[-1][1]
     with Session(engine) as session:
         action = session.get(PendingAction, "U-alice")
@@ -1867,7 +1867,7 @@ def test_delete_all_cancel_preserves_draft_and_financial_data(webhook_client):
     assert _post_text(client, "evt-da-cancel-seed", "U-alice", "ข้าว 40").status_code == 200
     assert _post_text(client, "evt-da-cancel-draft", "U-alice", "กาแฟ").status_code == 200
     assert _post_text(client, "evt-da-cancel-request", "U-alice", "ลบข้อมูลทั้งหมด").status_code == 200
-    assert replies[-1][1].startswith("⚠️ จะลบข้อมูลทั้งหมดจริงไหมครับ?")
+    assert replies[-1][1].startswith("⚠️ ต้องการลบข้อมูลทั้งหมดหรือไม่")
     with Session(engine) as session:
         pending = session.get(PendingTransaction, "U-alice")
         pending_state = _row_state(pending)
@@ -1896,7 +1896,7 @@ def test_delete_all_overrides_active_undo(webhook_client):
         assert session.get(PendingAction, "U-alice").action_type == "undo_delete"
 
     assert _post_text(client, "evt-da-override-undo", "U-alice", "ลบข้อมูลทั้งหมด").status_code == 200
-    assert replies[-1][1].startswith("⚠️ จะลบข้อมูลทั้งหมดจริงไหมครับ?")
+    assert replies[-1][1].startswith("⚠️ ต้องการลบข้อมูลทั้งหมดหรือไม่")
     with Session(engine) as session:
         action = session.get(PendingAction, "U-alice")
         assert action.action_type == "confirm_delete_all"
@@ -1943,7 +1943,7 @@ def test_goal_mutation_invalidates_delete_all(webhook_client):
     assert _post_text(
         client, "evt-da-goalinv-set", "U-alice", "ตั้งเป้า 1500 ซื้อหนังสือ"
     ).status_code == 200
-    assert replies[-1][1].startswith("ตั้งเป้าเรียบร้อย")
+    assert replies[-1][1].startswith("ตั้งเป้าหมายเรียบร้อยแล้ว")
     with Session(engine) as session:
         assert session.get(PendingAction, "U-alice") is None
         assert (

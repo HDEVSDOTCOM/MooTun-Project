@@ -98,9 +98,9 @@ def _bubble(title: str, content: list[dict], liff_id: str | None, *, tab: str,
 def _monthly_card(month: str, income: int, expense: int, comparison: MonthComparison,
                   salutation: str, liff_id: str | None) -> dict:
     delta = comparison.current.expense_satang - comparison.previous.expense_satang
-    period = "เทียบถึงวันเดียวกันของเดือนก่อน"
+    period = "เทียบกับวันเดียวกันของเดือนก่อน"
     if not comparison.previous.income_satang and not comparison.previous.expense_satang:
-        change = _text("ยังไม่มีข้อมูลช่วงเดียวกันเดือนก่อน", "xs", INK_2)
+        change = _text("ไม่มีข้อมูลช่วงเดียวกันของเดือนก่อน", "xs", INK_2)
     elif delta == 0:
         change = _text(f"รายจ่ายเท่าเดิม · {period}", "xs", INK_2)
     else:
@@ -149,15 +149,15 @@ def _category_card(categories: Sequence[DashboardCategory], liff_id: str | None,
         ], "horizontal", spacing="sm", alignItems="center")
         share = min(99, max(1, MonthTotal(row.satang, total).percent)) if row.satang < total else 100
         rows.append(_box([title, _bar(share, color)], spacing="xs"))
-    return _bubble("ยอดตามหมวด", rows or [_text("เดือนนี้ยังไม่มีรายการครับ", "sm", INK_2)], liff_id,
-                   tab="analysis?section=categories", label="ดูหมวดทั้งหมด", fallback="ช่วยเหลือ", fallback_label="ดูวิธีใช้")
+    return _bubble("ยอดตามหมวด", rows or [_text("ไม่มีรายการในเดือนนี้", "sm", INK_2)], liff_id,
+                   tab="analysis?section=categories", label="ดูหมวดทั้งหมด", fallback="ช่วยเหลือ", fallback_label="ดูวิธีใช้งาน")
 
 
 def _insight_card(streak: RecordingStreak, advice: Sequence[str], liff_id: str | None) -> dict:
-    run = f"จดต่อเนื่อง {streak.days:,} วัน" if streak.days else "ยังไม่มีสตรีคในตอนนี้"
+    run = f"บันทึกต่อเนื่อง {streak.days:,} วัน" if streak.days else "ยังไม่มีการบันทึกต่อเนื่อง"
     chip = _box([_text(run, "sm", HERO, weight="bold")], backgroundColor=BRAND_SOFT,
                 cornerRadius="12px", paddingAll="12px")
-    return _bubble("หมูตุ๋นบอก", [chip, *[_text(line, maxLines=4) for line in advice]], liff_id,
+    return _bubble("คำแนะนำ", [chip, *[_text(line, maxLines=4) for line in advice]], liff_id,
                    tab="summary", label="เปิดหน้าสรุป", fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด")
 
 
@@ -170,11 +170,11 @@ def _savings_card(goal: GoalProgress, today: date, liff_id: str | None) -> dict:
         _bar(percent, INCOME),
     ]
     if percent == 100:
-        content.append(_text("ออมถึงเป้าแล้วครับ", "sm", INCOME_INK))
+        content.append(_text("ออมถึงเป้าหมายแล้ว", "sm", INCOME_INK))
     elif pace := savings_pace(goal.target_satang - goal.saved_satang, goal.deadline, today):
         content.append(_text(pace))
     else:
-        content.append(_text("ตั้งวันครบกำหนดเพื่อดูยอดออมต่อเดือน", "xs", INK_2))
+        content.append(_text("กำหนดวันครบกำหนดเพื่อดูยอดที่ต้องออมต่อเดือน", "xs", INK_2))
     return _bubble("เป้าหมายการออม", content, liff_id, tab="savings", label="ดูเป้าหมาย", fallback="เป้าหมาย")
 
 
@@ -195,7 +195,7 @@ def _calendar_card(daily: Sequence[DailyTotal], today: date, liff_id: str | None
     weeks = [_box([cell(day) for day in week], "horizontal", spacing="xs")
              for week in Calendar().monthdayscalendar(today.year, today.month)]
     grid = _box([weekdays, *weeks], spacing="xs")
-    caption = "สีเข้มขึ้นเมื่อใช้จ่ายมากขึ้น" if peak else "เดือนนี้ยังไม่มีรายจ่ายครับ"
+    caption = "สีเข้มขึ้นตามยอดรายจ่าย" if peak else "ไม่มีรายจ่ายในเดือนนี้"
     return _bubble("ปฏิทินรายจ่าย", [grid, _text(caption, "xs", INK_2)], liff_id, tab="transactions",
                    label="ดูรายการรายวัน", fallback="ล่าสุด", fallback_label="ดูรายการล่าสุด")
 

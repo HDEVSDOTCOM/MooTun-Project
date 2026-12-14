@@ -758,7 +758,7 @@ def _parse_account_command(
         if parts is None or re.fullmatch(_AMOUNT_PATTERN, parts[1]) is None or (amount := _amount(parts[1])) is None:
             return error("กรุณาระบุจำนวนเงินและบัญชี เช่น โอน 500 จากบัญชีหลักไปเงินเก็บ")
         if amount > Decimal("999999999.99"):
-            return error("จำนวนเงินมากเกินไป (ไม่เกิน 999,999,999.99 บาท)")
+            return error("จำนวนเงินต้องไม่เกิน 999,999,999.99 บาท")
         destinations = [(parts[2][:match.start()].strip(), parts[2][match.end():].strip())
                         for match in re.finditer("ไป", parts[2])]
         if not destinations:
@@ -784,7 +784,7 @@ def _parse_account_command(
         peer = source if source_known else destination
         choices = tuple((name, f"โอน {parts[1]} จาก{source if source_known else name}ไป{name if source_known else destination}")
                         for name in accounts.values() if account_name_key(name) != account_name_key(peer))
-        return error("หาบัญชีที่ระบุไม่เจอครับ เลือกชื่อบัญชีแล้วลองอีกครั้ง", choices)
+        return error("ไม่พบบัญชีที่ระบุ กรุณาเลือกชื่อบัญชีแล้วลองอีกครั้ง", choices)
 
     assert suffix is not None
     base = original[:suffix.start()].rstrip()
@@ -794,7 +794,7 @@ def _parse_account_command(
     if isinstance(parsed, SimpleCommand):
         return None
     if key not in known:
-        return error("หาบัญชีที่ระบุไม่เจอครับ เลือกชื่อบัญชีแล้วลองอีกครั้ง", tuple(
+        return error("ไม่พบบัญชีที่ระบุ กรุณาเลือกชื่อบัญชีแล้วลองอีกครั้ง", tuple(
             (name, f"{base} {marker}{name}") for name in accounts.values()
         ))
     if isinstance(parsed, TransactionCommand):

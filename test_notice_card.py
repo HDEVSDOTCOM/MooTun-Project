@@ -75,9 +75,9 @@ def test_button_styles_and_actions():
 
 
 def test_link_is_a_tappable_line_and_no_buttons_means_no_footer():
-    card = notice_card("info", "หัว", ["บรรทัด"], link=("อ่านเพิ่ม", "https://liff.line.me/1-a/settings"))
+    card = notice_card("info", "หัว", ["บรรทัด"], link=("อ่านรายละเอียด", "https://liff.line.me/1-a/settings"))
     link = card["body"]["contents"][-1]
-    assert link["action"] == {"type": "uri", "label": "อ่านเพิ่ม", "uri": "https://liff.line.me/1-a/settings"}
+    assert link["action"] == {"type": "uri", "label": "อ่านรายละเอียด", "uri": "https://liff.line.me/1-a/settings"}
     assert "footer" not in card
 
 

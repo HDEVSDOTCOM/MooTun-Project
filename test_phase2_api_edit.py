@@ -310,7 +310,7 @@ def test_web_delete_creates_undo_leaves_draft_alone_and_restores_via_postback(we
     assert undo_resp.status_code == 200
     restored_msg = line.messages[-1][-1]
     assert restored_msg["type"] == "flex"
-    assert "เอาคืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
+    assert "กู้คืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
 
     with Session(engine) as session:
         restored = session.get(Transaction, tx_id)
@@ -339,7 +339,7 @@ def test_web_delete_restores_via_chat_undo_text(web, monkeypatch):
     assert resp.status_code == 200
     restored_msg = line.messages[-1][-1]
     assert restored_msg["type"] == "flex"
-    assert "เอาคืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
+    assert "กู้คืนสำเร็จ" in json.dumps(restored_msg, ensure_ascii=False)
 
     with Session(engine) as session:
         restored = session.get(Transaction, tx_id)

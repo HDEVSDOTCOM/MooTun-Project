@@ -76,7 +76,7 @@ def test_daily_default_uses_bangkok_date_across_year_boundary(web, monkeypatch):
     assert (body["month"], body["previous_month"], body["today"]) == ("2026-01", "2025-12", "2026-01-01")
     assert body["comparison"]["as_of_day"] == 1
     assert body["as_of"] == now.isoformat()
-    assert client.get(INSIGHTS, headers=headers()).json()["greeting"] == "สวัสดีตอนดึกครับ"
+    assert client.get(INSIGHTS, headers=headers()).json()["greeting"] == "สวัสดีตอนค่ำ"
 
 
 @pytest.mark.parametrize("month,length,previous,previous_length", [
@@ -135,8 +135,8 @@ def test_insights_checklist_streak_and_advice_are_owner_scoped(web):
     assert response.status_code == 200
     assert_secure(response)
     assert response.json() == {
-        "greeting": "สวัสดีตอนเย็นครับ",
-        "advice": ["จดติดกันครบ 3 วันแล้วครับ!", "ค่าอาหาร เพิ่ม 19.83 บาท เทียบช่วงเดียวกันเดือนก่อนครับ"],
+        "greeting": "สวัสดีตอนเย็น",
+        "advice": ["บันทึกต่อเนื่องครบ 3 วันแล้ว", "ค่าอาหาร เพิ่มขึ้น 19.83 บาท เมื่อเทียบกับช่วงเดียวกันของเดือนก่อน"],
         "streak": {"days": 3, "last_recorded_on": "2026-10-10"},
         "checklist": checklist(first=True, goal=True, streak=True),
         "as_of": NOW.isoformat(),

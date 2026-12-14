@@ -67,23 +67,23 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
 
     # Notice cards, one per kind: no button, one, two, and a long title with small print.
     yield "notice-success", notice_reply(
-        "success", "เปิดใช้งานแล้ว พร้อมให้บริการ", ["ส่งข้อความมาได้เลยครับ"], pose="ready", base_url=base_url)
+        "success", "เปิดใช้งานเรียบร้อยแล้ว", ["กรุณาส่งข้อความเพื่อเริ่มใช้งาน"], pose="ready", base_url=base_url)
     yield "notice-info", notice_reply(
-        "info", "รู้ไว้หน่อย", ["จดย้อนหลังได้", 'ใส่คำว่า "เมื่อวาน" นำหน้า'], pose="help", base_url=base_url,
-        link=("อ่านเพิ่ม", f"https://liff.line.me/{liff_id}/settings"))
+        "info", "ข้อแนะนำ", ["บันทึกรายการย้อนหลังได้", 'โดยพิมพ์ "เมื่อวาน" ต่อท้ายรายการ'], pose="help", base_url=base_url,
+        link=("อ่านรายละเอียด", f"https://liff.line.me/{liff_id}/settings"))
     yield "notice-ask", notice_reply(
-        "ask", "รายรับหรือรายจ่าย?", ["ข้าว 50 บาท"], pose="ask", base_url=base_url,
+        "ask", "เป็นรายรับหรือรายจ่าย", ["ข้าว 50 บาท"], pose="ask", base_url=base_url,
         buttons=(notice_button("รายจ่าย", text="รายจ่าย"),
                  notice_button("รายรับ", text="รายรับ", style="secondary")))
     yield "notice-warn", notice_reply(
-        "warn", "ลบข้อมูลทั้งหมด?", ["รายการ 120 รายการจะหายถาวร", "เอาคืนไม่ได้"], pose="warn", base_url=base_url,
+        "warn", "ยืนยันการลบข้อมูลทั้งหมด", ["ข้อมูลจำนวน 120 รายการจะถูกลบถาวร", "และไม่สามารถกู้คืนได้"], pose="warn", base_url=base_url,
         buttons=(notice_button("ลบทั้งหมด", text="ยืนยัน", style="danger"),
                  notice_button("ยกเลิก", text="ยกเลิก", style="secondary")))
     yield "notice-oops", notice_reply(
-        "oops", "ระบบสะดุดนิดหน่อย", ["ลองส่งอีกครั้งได้เลย"], pose="oops", base_url=base_url,
-        buttons=(notice_button("ลองจดเลย", data="a=compose"),), footnote="รายการเดิมยังอยู่ครบ")
+        "oops", "ระบบเกิดการขัดข้อง", ["กรุณาลองทำรายการใหม่อีกครั้ง"], pose="oops", base_url=base_url,
+        buttons=(notice_button("บันทึกรายการ", data="a=compose"),), footnote="รายการเดิมยังอยู่ครบถ้วน")
 
-    yield "compose", Reply("พิมพ์จดได้เลย", flex=compose_card())
+    yield "compose", Reply("กรุณาพิมพ์รายการ", flex=compose_card())
 
     tx = {"id": 1, "type": "expense", "amount": Decimal("65.50"), "category": "อาหาร",
           "note": "ข้าวกะเพรา", "date": DAY}
@@ -95,10 +95,10 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
     yield "receipt-delete", Reply("ลบสำเร็จ", flex=deleted_card(
         tx, total, action_id="0" * 32, image_url=pose("delete"), icons=icons))
     category = "กาแฟร้านโปรด"
-    yield "receipt-custom-category", Reply(f"จดสำเร็จ · {category}", flex=transaction_card(
+    yield "receipt-custom-category", Reply(f"บันทึกสำเร็จ · {category}", flex=transaction_card(
         "record", {**tx, "category": category, "note": "ลาเต้"}, MonthTotal(6_550, 6_550), liff_id=liff_id,
         image_url=pose("record"), icons=icons, styles={"expense": {category: ("coffee", "violet")}}))
-    yield "receipt-account", Reply("จดสำเร็จ · เงินเก็บ", flex=transaction_card(
+    yield "receipt-account", Reply("บันทึกสำเร็จ · เงินเก็บ", flex=transaction_card(
         "record", {**tx, "type": "income", "category": "เงินได้รับ", "account_route": "เงินเก็บ"},
         MonthTotal(6_550, 6_550), liff_id=liff_id, image_url=pose("record"), icons=icons))
 
@@ -112,7 +112,7 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
         month="เดือนพฤศจิกายน 2569", income=1_200_000, expense=456_700,
         comparison=MonthComparison(PeriodTotals(1_200_000, 456_700), PeriodTotals(1_000_000, 500_000)),
         categories=[DashboardCategory("อาหาร", 300_000, "expense"), DashboardCategory("เดินทาง", 156_700, "expense")],
-        streak=RecordingStreak(5, DAY), salutation="สวัสดีตอนเย็นครับ", advice=("จดติดกันมา 5 วันแล้ว",),
+        streak=RecordingStreak(5, DAY), salutation="สวัสดีตอนเย็น", advice=("บันทึกต่อเนื่องครบ 5 วันแล้ว",),
         goal=GoalProgress("ทริปปลายปี", 150_000, 500_000, date(2027, 1, 1)),
         daily=tuple(DailyTotal(DAY.replace(day=day), expense_satang=day * 1_000) for day in range(1, 31)),
         today=DAY, liff_id=liff_id, icons=icons, accounts=accounts))

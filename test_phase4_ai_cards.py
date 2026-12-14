@@ -59,19 +59,19 @@ def test_consent_discloses_data_provider_and_control_before_opt_in():
     card = ai_consent_card(icons=ICONS, liff_id=LIFF_ID, pose_url=POSE, footnote=AI_FREE_TIER_FOOTNOTE)
     _assert_line_budget(card, AI_CONSENT.title)
     first, second, footnote, link = card["body"]["contents"]
-    for word in ("ข้อความที่อ่านไม่ออก", "วันที่", "ชื่อหมวด/บัญชี", "บริการ AI ภายนอก"):
+    for word in ("ข้อความที่อ่านไม่ได้", "วันที่", "ชื่อหมวดหมู่กับบัญชี", "บริการ AI ภายนอก"):
         assert word in first["text"]
     for word in ("ไม่ส่ง LINE ID", "ไม่บันทึกจนกว่า"):
         assert word in second["text"]
-    for word in ("ฟรี", "พัฒนา", "คนอ่าน", "ข้อมูลลับ", "18 ปีขึ้นไป"):
+    for word in ("ไม่มีค่าใช้จ่าย", "พัฒนา", "บุคคลเปิดอ่าน", "ข้อมูลลับ", "18 ปีขึ้นไป"):
         assert word in footnote["text"]
     assert link["action"]["uri"] == f"https://liff.line.me/{LIFF_ID}/settings?section=ai"
     title_box, pig = card["header"]["contents"]
     assert pig["url"] == POSE
     assert title_box["contents"][0]["contents"][0]["url"] == ICONS["help"]
     assert [(a["label"], a["data"], parse_postback(a["data"])) for a in _actions(card)] == [
-        ("เปิด AI", "a=aic&v=1", AiConsent(True)),
-        ("ไม่ใช้", "a=aic&v=0", AiConsent(False)),
+        ("เปิดใช้งาน", "a=aic&v=1", AiConsent(True)),
+        ("ไม่ใช้งาน", "a=aic&v=0", AiConsent(False)),
     ]
 
 
@@ -92,15 +92,15 @@ def test_proposal_shows_full_values_and_uses_only_an_opaque_handle_in_edit_uri(k
     assert proposal.occurred_time == time(0)
     assert _plain_lines(card) == [
         f"{thai_kind} 999,999,999.99 บาท", f"หมวดหมู่: {proposal.category}",
-        f"รายการ: {description}", "วันที่: 1 พ.ย. 2569 00:00", "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ 10 นาที",
+        f"รายการ: {description}", "วันที่: 1 พ.ย. 2569 00:00", "ยังไม่ได้บันทึก ข้อเสนอนี้ใช้ได้ภายใน 10 นาที",
     ]
     title_box, pig = card["header"]["contents"]
     assert pig["url"] == POSE
     title = title_box["contents"][0]["contents"]
     assert title[0]["url"] == ICONS["bulb"]
-    assert title[1]["text"] == "หมูตุ๋นเข้าใจว่า… ใช่ไหม"
+    assert title[1]["text"] == AI_PROPOSAL_TITLE
     save, edit, cancel = _actions(card)
-    assert [a["label"] for a in (save, edit, cancel)] == ["บันทึก", "แก้", "ยกเลิก"]
+    assert [a["label"] for a in (save, edit, cancel)] == ["บันทึก", "แก้ไข", "ยกเลิก"]
     assert parse_postback(save["data"]) == AiSave(ACTION_ID)
     assert parse_postback(cancel["data"]) == AiCancel(ACTION_ID)
     assert edit["type"] == "uri"
