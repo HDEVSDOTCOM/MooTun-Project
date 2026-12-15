@@ -29,6 +29,11 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 import ai_parser
+import sheet_store
+import sheet_sync
+import sheets_api
+import webapp_sheets
+from export_rows import EXPORT_HEADER, export_row
 from account_rules import MAIN_ACCOUNT_NAME
 from dashboard import DashboardCategory, GoalProgress, account_card, batch_card, dashboard_carousel, recent_card
 from database import init_db, session_scope
@@ -108,6 +113,11 @@ from messages import (
     SAVINGS_EXAMPLE,
     SAVINGS_EXAMPLE_BUTTON,
     SAVINGS_TITLES,
+    SHEET_COMMANDS,
+    SHEET_LINK_BUTTON,
+    SHEET_LINK_CARD,
+    SHEET_STOPPED_BUTTON,
+    card_sheet_stopped,
     card_feedback_success,
     card_help_topic,
     card_problem_report_success,
@@ -352,6 +362,7 @@ async def lifespan(application: FastAPI):
         run_retention_purge()
     application.state.webapp_config = WebAppConfig.from_environment()
     application.state.webapp_verify_cache = new_verify_cache()
+    await sheets_api.open_client()
     access_logger = logging.getLogger("uvicorn.access")
     access_filter = WebAccessLogFilter()
     access_logger.addFilter(access_filter)
@@ -361,12 +372,14 @@ async def lifespan(application: FastAPI):
             application.state.webapp_verify_client = client
             yield
     finally:
+        await sheets_api.close_client()
         application.state.webapp_verify_cache.clear()
         access_logger.removeFilter(access_filter)
 
 
 app = FastAPI(title="MooToon LINE Bot", lifespan=lifespan)
 register_webapp(app)
+app.include_router(webapp_sheets.router)
 
 
 def _account_route(owner: str, account_id: int | None, to_account_id: int | None, session: Session) -> str:
@@ -441,6 +454,32 @@ def _unknown_reply(reason: str | None = None) -> Reply:
     example = notice_button(UNKNOWN_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in=UNKNOWN_EXAMPLE)
     help_button = notice_button(HELP_COMMAND, text=HELP_COMMAND, style="secondary")
     return _card(card_unknown(reason), alt=format_unknown_message(reason), buttons=(example, help_button))
+
+
+def _sheet_link_reply() -> Reply:
+    """"เชื่อมชีต": the steps themselves live in the Mini App's settings."""
+
+    liff_id = _liff_id()
+    button = (notice_button(SHEET_LINK_BUTTON, uri=f"https://liff.line.me/{liff_id}/settings?section=sheets"),
+              ) if liff_id else ()
+    return _card(SHEET_LINK_CARD, buttons=button)
+
+
+def _with_sheet_notice(reply: Reply, line_user_id: str, session: Session) -> Reply:
+    """Add one last card, once, when sending to the user's sheet has stopped."""
+
+    reason = sheet_store.take_chat_notice(line_user_id, session=session)
+    if reason is None:
+        return reply
+    liff_id = _liff_id()
+    button = (notice_button(SHEET_STOPPED_BUTTON, uri=f"https://liff.line.me/{liff_id}/settings?section=sheets"),
+              ) if liff_id else ()
+    notice = _card(card_sheet_stopped(reason), buttons=button)
+
+    def append(node: Reply) -> Reply:
+        return replace(node, then=append(node.then) if node.then is not None else notice)
+
+    return append(reply)
 
 
 def _confirm_buttons() -> tuple[dict, ...]:
@@ -792,6 +831,10 @@ def handle_text_message(
         return _dashboard_reply(line_user_id, event_time, session)
     if normalized_text == "ยอดบัญชี":
         return Reply("ยอดบัญชี", flex=account_card(account_balances(line_user_id, session=session), _liff_id()))
+
+    # Unknown text, as before, while the feature is not configured.
+    if normalized_text in SHEET_COMMANDS and sheets_api.client() is not None:
+        return _sheet_link_reply()
 
     # Export must not touch draft/action reads that can perform expiry cleanup.
     if normalized_text == "ส่งออกข้อมูล":
@@ -1357,8 +1400,9 @@ def handle_text_message(
         ):
             return _retry_reply()
         return _card(
-            card_delete_all_confirmation(summary.transaction_count),
-            alt=format_delete_all_confirmation_prompt(summary.transaction_count),
+            card_delete_all_confirmation(summary.transaction_count, sheet_linked=summary.has_sheet_link),
+            alt=format_delete_all_confirmation_prompt(
+                summary.transaction_count, sheet_linked=summary.has_sheet_link),
             buttons=_confirm_buttons(),
             quick_reply=confirm_quick_reply(),
         )
@@ -1443,22 +1487,10 @@ def download_export(token: str) -> Response:
             return not_found()
         output = io.StringIO(newline="")
         writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
-        writer.writerow(["วันที่", "ประเภท", "หมวดหมู่", "รายการ", "จำนวนเงิน", "บันทึกเมื่อ", "เวลาเกิดรายการ",
-                         "บัญชี", "บัญชีปลายทาง"])
+        writer.writerow(EXPORT_HEADER)
         for item in items:
-            created_at = item.created_at
-            if created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=timezone.utc)
             writer.writerow([
-                item.occurred_on.isoformat(),
-                {"income": "รายรับ", "expense": "รายจ่าย", "transfer": "โอน"}[item.transaction_type],
-                _safe_csv_text(item.category),
-                _safe_csv_text(item.description),
-                f"{item.amount:.2f}",
-                created_at.astimezone(BANGKOK).isoformat(),
-                item.occurred_time.isoformat(timespec="minutes") if item.occurred_time else "",
-                _safe_csv_text(item.export_account_name),
-                _safe_csv_text(item.export_to_account_name),
+                f"{cell:.2f}" if isinstance(cell, Decimal) else _safe_csv_text(cell) for cell in export_row(item)
             ])
         content = output.getvalue().encode("utf-8-sig")
 
@@ -1647,15 +1679,15 @@ def _process_webhook_event(
             # Not one of our postbacks (e.g. the rich menu's): claimed, no reply.
             return None
         if not isinstance(result, AiRequest):
-            return _store_webhook_reply(event_id, result, session)
+            return _store_webhook_reply(event_id, result, user_id, session)
         ai_request = result
     # The claim and the AI usage count are committed now. The network call
     # runs with no DB transaction open.
     return _finish_ai_request(event_id, ai_request)
 
 
-def _store_webhook_reply(event_id: str, result: str | Reply, session: Session) -> list[dict]:
-    reply = as_reply(result)
+def _store_webhook_reply(event_id: str, result: str | Reply, user_id: str, session: Session) -> list[dict]:
+    reply = _with_sheet_notice(as_reply(result), user_id, session)
     messages = reply.to_messages()
     rich = reply.flex is not None or bool(reply.quick_reply) or reply.then is not None
     # Plain text replays from response_text as before; cards need the full list.
@@ -1710,7 +1742,7 @@ def _finish_ai_request(event_id: str, request: AiRequest) -> list[dict] | None:
                 stored = None
             if stored is not None:
                 result = _ai_proposal_reply(proposal, stored.action_id, request.line_user_id, session)
-        return _store_webhook_reply(event_id, result, session)
+        return _store_webhook_reply(event_id, result, request.line_user_id, session)
 
 
 def _finalize_webhook_replied(event_id: str) -> None:
@@ -1741,6 +1773,7 @@ async def line_webhook(
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
     retryable_reply_error: LineAPIError | None = None
+    senders: set[str] = set()
 
     for event in payload.get("events", []):
         if not isinstance(event, dict):
@@ -1793,6 +1826,7 @@ async def line_webhook(
             _event_datetime(event.get("timestamp")),
             postback_command,
         )
+        senders.add(source["userId"])
         if messages is None:
             continue
 
@@ -1832,6 +1866,9 @@ async def line_webhook(
     # A serverless instance may be frozen once the response is out: cron purges there.
     if not _on_serverless():
         background_tasks.add_task(run_retention_purge)
+    if senders and sheets_api.client() is not None:
+        # Also after the response, but Vercel keeps the request open until it ends (about 1.5 s at most).
+        background_tasks.add_task(sheet_sync.send_for, sorted(senders))
     return {"status": "ok"}
 
 
@@ -1875,13 +1912,15 @@ async def _ping_purge_monitor(*, failed: bool) -> None:
 
 @app.get("/internal/purge", include_in_schema=False)
 async def scheduled_purge(authorization: str = Header(default="")) -> Response:
-    """Daily retention purge for the Vercel cron (``Authorization: Bearer $CRON_SECRET``)."""
+    """Daily Vercel cron (``Authorization: Bearer $CRON_SECRET``): send what is left for linked
+    sheets (never raises, limited time), then the retention purge."""
 
     secret = os.getenv("CRON_SECRET", "")
     if not secret:
         raise HTTPException(status_code=404, detail="Not Found")
     if not hmac.compare_digest(authorization.encode(), f"Bearer {secret}".encode()):
         raise HTTPException(status_code=401, detail="Unauthorized")
+    await sheet_sync.send_everything()
     try:
         await run_in_threadpool(_purge_now)
     except Exception as exc:  # noqa: BLE001 - report failure without details

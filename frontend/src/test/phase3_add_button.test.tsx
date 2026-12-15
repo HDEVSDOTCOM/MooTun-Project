@@ -4,7 +4,7 @@ import { App } from "../App";
 import { previewRead } from "../dev/fixtures";
 import { initLiff } from "../liff";
 
-vi.mock("../dev/mode", () => ({ previewMode: false }));
+vi.mock("../dev/mode", () => ({ previewMode: false, previewSheet: "" }));
 vi.mock("../liff", () => ({
   initLiff: vi.fn(async () => {}),
   idToken: () => "test-token",

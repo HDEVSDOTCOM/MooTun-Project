@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
+import sheets_api
 from account_rules import ACCOUNT_OMITTED, TRANSFER_CATEGORY, AccountSelection
 from taxonomy import categories, hideable_categories
 from webapp_auth import WebAppError
@@ -17,6 +18,8 @@ MAX_BODY_BYTES = 4096
 MAX_DESCRIPTION = 500
 MAX_SAVINGS_TITLE = 200
 MAX_FEEDBACK_COMMENT = 1000
+MAX_SHEET_URL = 500
+MAX_SHEET_NICKNAME = 40
 MAX_INTEGER_DIGITS = 9
 MAX_ACTION_VERSION = 2_147_483_647
 EARLIEST = date(2000, 1, 1)
@@ -448,3 +451,39 @@ def parse_delete_all_action_body(raw: bytes) -> DeleteAllActionFields:
 
     return DeleteAllActionFields(action_id, version)
 
+
+def parse_sheet_link_body(raw: bytes) -> tuple[str, str]:
+    """The request id and the spreadsheet ID inside the pasted link."""
+
+    body = _parse_json_object(raw, frozenset({"request_id", "sheet_url"}))
+    request_id = parse_request_id(body["request_id"])
+    url = body["sheet_url"]
+    identifier = sheets_api.spreadsheet_id(url) if isinstance(url, str) and len(url) <= MAX_SHEET_URL else None
+    if identifier is None:
+        raise _invalid("sheet_url", "กรุณาวางลิงก์ Google Sheets ที่ขึ้นต้นด้วย https://docs.google.com/spreadsheets/d/")
+    return request_id, identifier
+
+
+def parse_sheet_request_body(raw: bytes) -> str:
+    return parse_request_id(_parse_json_object(raw, frozenset({"request_id"}))["request_id"])
+
+
+def parse_sheet_nickname_body(raw: bytes) -> str | None:
+    """``null`` turns the nickname off."""
+
+    nickname = _parse_json_object(raw, frozenset({"nickname"}))["nickname"]
+    if nickname is None:
+        return None
+    if not isinstance(nickname, str):
+        raise _invalid("nickname", "กรุณากรอกชื่อเล่นเป็นข้อความ")
+    reject_unsafe_text(nickname, field="nickname", label="ชื่อเล่น")
+    nickname = " ".join(nickname.split())
+    if not 1 <= len(nickname) <= MAX_SHEET_NICKNAME:
+        raise _invalid("nickname", f"กรุณากรอกชื่อเล่น 1-{MAX_SHEET_NICKNAME} ตัวอักษร")
+    return nickname
+
+
+def parse_unlink_sheet_body(raw: bytes) -> None:
+    body = _parse_json_object(raw or b"{}", frozenset(), optional_fields=frozenset({"confirm"}))
+    if body.get("confirm") is not True:
+        raise _invalid("confirm", "กรุณายืนยันการยกเลิกเชื่อมชีต")

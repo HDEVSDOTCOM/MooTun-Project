@@ -22,6 +22,7 @@ import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { CategoriesSheet } from "../components/CategoriesSheet";
 import { AccountsSheet } from "../components/AccountsSheet";
+import { SheetsCard } from "../components/SheetsCard";
 import { transactionColors } from "../theme";
 
 const MAX_FEEDBACK_COMMENT = 1000;
@@ -61,6 +62,7 @@ export function Settings() {
       <AccountsCard />
       <CategoriesCard />
       <ExportCard />
+      <SheetsCard />
       <LearnedWordsCard />
       <AiConsentCard />
       <FeedbackCard />
@@ -722,6 +724,11 @@ function DeleteAllCard() {
           <p className="text-sm text-ink-2">
             พบรายการรายรับรายจ่าย {pending.transaction_count} รายการ การลบนี้จะลบข้อมูลทั้งหมดรวมถึงเป้าหมายการออม ข้อเสนอแนะ และรายงานปัญหา และไม่สามารถกู้คืนได้
           </p>
+          {pending.sheet_linked && (
+            <p className="text-sm text-ink-2">
+              ระบบจะยกเลิกการเชื่อม Google Sheets ด้วย แต่แถวที่อยู่ในชีตจะไม่ถูกลบ กรุณาลบในชีตเอง
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               type="button"

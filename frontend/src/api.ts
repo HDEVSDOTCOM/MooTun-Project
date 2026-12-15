@@ -30,6 +30,8 @@ export interface Summary {
   balance_baht: string;
   transaction_count: number;
   as_of: string;
+  // Present until the user has been told once that their linked Google Sheet stopped.
+  sheet_stopped?: boolean;
 }
 
 export type TransactionType = "income" | "expense" | "transfer";
@@ -233,6 +235,8 @@ export interface DeleteAllStartResponse {
   version: number;
   transaction_count: number;
   expires_at: string;
+  // Present when a Google Sheet is linked: its rows stay after the delete.
+  sheet_linked?: boolean;
 }
 
 export interface DeleteAllActionBody {
@@ -310,7 +314,34 @@ export interface Accounts {
   items: AccountItem[];
 }
 
+export interface SheetLink {
+  status: "pending" | "active" | "error";
+  sheet_url: string;
+  nickname: string | null;
+  linked_at: string | null;
+  error: string | null;
+  // Changes saved but not in the sheet yet.
+  queued: number;
+  // Only while pending: the code to type into A1 of the verify tab.
+  challenge: { tab: string; code: string; expires_at: string; tries_left: number } | null;
+}
+
+// enabled: false when the server has no Google service account.
+export interface SheetState {
+  enabled: boolean;
+  service_account_email?: string;
+  link?: SheetLink | null;
+}
+
+export interface SheetExport {
+  tab: string;
+  rows: number;
+}
+
 export type WriteBody =
+  | { request_id: string; sheet_url: string }
+  | { request_id: string }
+  | { nickname: string | null }
   | { consented: boolean }
   | { confirm: true }
   | CategoryVisibilityBody
