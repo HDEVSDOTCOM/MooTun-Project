@@ -295,7 +295,7 @@ def card_media(name: str):
         raise WebAppError(404, "NOT_FOUND")
     return FileResponse(
         path,
-        media_type="image/png",
+        media_type="image/jpeg" if name.endswith(".jpg") else "image/png",
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
 

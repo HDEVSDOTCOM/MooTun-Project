@@ -1,5 +1,6 @@
 """Phase 1I command boundaries, stateless routing, and follow webhook safety."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from threading import Barrier
@@ -17,11 +18,11 @@ from database import configure_database
 from line_api import LINE_TEXT_LIMIT, LineTransportError
 from messages import (
     HELP_TOPIC_TEXT,
+    ONBOARDING_USAGE,
+    WELCOME_ALT,
     format_delete_all_no_data,
     format_export_no_data,
     format_help_message,
-    format_onboarding_usage,
-    format_onboarding_welcome,
 )
 from models import (
     ExportToken,
@@ -57,18 +58,9 @@ from test_webhook import (
 NOW = datetime(2026, 10, 9, 3, 0, tzinfo=timezone.utc)
 USER = "U-alice"
 BOB = "U-alice-other"
-WELCOME = (
-    "🐷 สวัสดี หมูตุ๋นช่วยบันทึกรายรับ รายจ่าย และเงินออม เพียงพิมพ์ในแชต\n\n"
-    "ตัวอย่างการพิมพ์\n"
-    "• ข้าว 50\n"
-    "• เงินเดือน 20000\n"
-    "• สรุปเดือนนี้\n\n"
-    'ดูคำสั่งทั้งหมด: "ช่วยเหลือ"\n'
-    'ดูข้อความนี้อีกครั้ง: "เริ่มใช้งาน"\n'
-    'ส่งความคิดเห็น: "เสนอแนะ 5 ใช้ง่ายดี"\n\n'
-    'ข้อมูลของคุณแยกตามบัญชี LINE และลบได้ทุกเมื่อด้วยคำสั่ง "ลบข้อมูลทั้งหมด"'
-)
-USAGE = 'กรุณาพิมพ์เพียง "เริ่มใช้งาน" โดยไม่ต้องใส่ข้อความต่อท้าย'
+# What the user sees last: the carousel's altText, and the ask card's text.
+WELCOME = WELCOME_ALT
+USAGE = ONBOARDING_USAGE.text
 VALID_INPUTS = ["เริ่มใช้งาน", " เริ่มใช้งาน ", "เริ่มใช้งาน    ", "\t\nเริ่มใช้งาน\r\n\t"]
 MALFORMED_INPUTS = [
     "เริ่มใช้งาน 100", "เริ่มใช้งาน abc", "เริ่มใช้งาน เพิ่มเติม",
@@ -161,9 +153,7 @@ def _forbidden(*args, **kwargs):
     pytest.fail("Onboarding must bypass financial parsing and business-state reads")
 
 
-def test_messages_match_exact_approved_copy_and_persona():
-    assert format_onboarding_welcome() == format_onboarding_welcome() == WELCOME
-    assert format_onboarding_usage() == format_onboarding_usage() == USAGE
+def test_copy_is_formal_short_and_private():
     for text in (WELCOME, USAGE):
         assert "ครับ" not in text
         assert "ค่ะ" not in text and "นะคะ" not in text
@@ -276,7 +266,7 @@ def test_signed_follow_bypasses_text_handler_parser_and_business_queries(onboard
 def test_bad_signature_follow_performs_no_processing_or_reply(onboarding_client, monkeypatch):
     client, engine, replies = onboarding_client
     monkeypatch.setattr(app_module, "mark_webhook_processed", _forbidden)
-    monkeypatch.setattr(app_module, "format_onboarding_welcome", _forbidden)
+    monkeypatch.setattr(app_module, "welcome_reply", _forbidden)
     body, headers = _signed_body({"events": [_follow_event("invalid")]})
     headers["x-line-signature"] = "invalid"
     assert client.post("/webhook", content=body, headers=headers).status_code == 400
@@ -310,12 +300,12 @@ def test_sent_duplicate_is_skipped_and_distinct_events_are_repeatable(onboarding
     client, engine, replies = onboarding_client
     expected = USAGE if trigger == "เริ่มใช้งาน 100" else WELCOME
     calls = []
-    name = "format_onboarding_usage" if expected == USAGE else "format_onboarding_welcome"
+    name = "onboarding_usage_reply" if expected == USAGE else "welcome_reply"
     original = getattr(app_module, name)
 
-    def count_generation():
+    def count_generation(**kwargs):
         calls.append(True)
-        return original()
+        return original(**kwargs)
 
     monkeypatch.setattr(app_module, name, count_generation)
     for event_id in ("first", "first", "distinct"):
@@ -342,7 +332,8 @@ def test_reply_failure_retries_exact_cached_text_without_regeneration(onboarding
         # The response must be committed before the external reply is attempted.
         with Session(engine) as session:
             cached = session.get(ProcessedWebhookEvent, "retry")
-            assert cached is not None and cached.response_text == text
+            # Cards are cached as the whole message list; plain text only as text.
+            assert cached is not None and cached.response_text and cached.response_messages
         attempts.append((reply_token, text, token))
         if len(attempts) == 1:
             raise LineTransportError("temporary failure")
@@ -352,11 +343,12 @@ def test_reply_failure_retries_exact_cached_text_without_regeneration(onboarding
     assert _post_event(client, item).status_code == 502
     with Session(engine) as session:
         cached = session.get(ProcessedWebhookEvent, "retry")
-        assert cached.response_text == expected and cached.reply_sent is False
-        # Prove the resend uses persisted text, not even the current formatter.
+        assert json.loads(cached.response_messages)[-1]["altText"] == expected and cached.reply_sent is False
+        # Prove the resend uses what was persisted, not even the current builder.
         cached.response_text = "คำตอบที่บันทึกไว้ครับ"
+        cached.response_messages = json.dumps([{"type": "text", "text": cached.response_text}])
         session.commit()
-    for name in ("format_onboarding_welcome", "format_onboarding_usage", "handle_text_message", "parse_onboarding"):
+    for name in ("welcome_reply", "onboarding_usage_reply", "handle_text_message", "parse_onboarding"):
         monkeypatch.setattr(app_module, name, _forbidden)
     assert _post_event(client, item).status_code == 200
     assert attempts[-1] == ("reply-retry", "คำตอบที่บันทึกไว้ครับ", "test-access-token")
@@ -372,7 +364,7 @@ def test_processed_follow_without_cached_response_keeps_existing_skip_behavior(o
     with Session(engine) as session:
         session.add(ProcessedWebhookEvent(webhook_event_id="no-response", reply_sent=False))
         session.commit()
-    monkeypatch.setattr(app_module, "format_onboarding_welcome", _forbidden)
+    monkeypatch.setattr(app_module, "welcome_reply", _forbidden)
     assert _post_event(client, _follow_event("no-response")).status_code == 200
     assert replies == []
 
@@ -454,19 +446,19 @@ def test_concurrent_events_use_only_existing_event_claims(onboarding_client, mon
     barrier = Barrier(2)
     original_claim = app_module.mark_webhook_processed
     calls = []
-    original_welcome = app_module.format_onboarding_welcome
+    original_welcome = app_module.welcome_reply
 
     def claim_together(event_id, **kwargs):
         # Both handlers have checked absence before either attempts the unique claim.
         barrier.wait(timeout=10)
         return original_claim(event_id, **kwargs)
 
-    def count_welcome():
+    def count_welcome(**kwargs):
         calls.append(True)
-        return original_welcome()
+        return original_welcome(**kwargs)
 
     monkeypatch.setattr(app_module, "mark_webhook_processed", claim_together)
-    monkeypatch.setattr(app_module, "format_onboarding_welcome", count_welcome)
+    monkeypatch.setattr(app_module, "welcome_reply", count_welcome)
     if scenario == "same_follow":
         items = [_follow_event("same"), _follow_event("same")]
     elif scenario == "distinct_follow":

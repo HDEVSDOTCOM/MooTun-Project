@@ -93,8 +93,6 @@ from messages import (
     format_problem_report_too_long,
     format_savings_added,
     format_savings_goal_created,
-    format_onboarding_usage,
-    format_onboarding_welcome,
     format_invalid_followup,
     format_pending_conflict,
     format_pending_transaction_prompt,
@@ -146,7 +144,15 @@ from postback import (
     Undo,
     parse_postback,
 )
-from replies import Reply, ai_consent_reply, ai_notice_reply, as_reply, start_ready_reply
+from replies import (
+    Reply,
+    ai_consent_reply,
+    ai_notice_reply,
+    as_reply,
+    onboarding_usage_reply,
+    start_ready_reply,
+    welcome_reply,
+)
 from repository import (
     ACCOUNT_OMITTED,
     AI_PROPOSAL_ACTION,
@@ -655,9 +661,9 @@ def handle_text_message(
     # Onboarding must avoid financial parsing and even lazy pending expiry reads.
     onboarding = parse_onboarding(text)
     if isinstance(onboarding, InvalidOnboardingCommand):
-        return format_onboarding_usage()
+        return onboarding_usage_reply(base_url=_media_base_url())
     if onboarding is not None:
-        return format_onboarding_welcome()
+        return welcome_reply(base_url=_media_base_url(), liff_id=_liff_id())
 
     # Problem reports never become financial evidence.  Invalid forms return
     # before any pending-state read (so no lazy expiry cleanup); valid ones
@@ -1462,7 +1468,7 @@ def _process_webhook_event(
         # Before handling, so a confirmed Delete All also removes this row.
         record_pilot_event(session, user_id, "active", at=event_time)
         if event_type == "follow":
-            result: str | Reply | None = format_onboarding_welcome()
+            result: str | Reply | None = welcome_reply(base_url=_media_base_url(), liff_id=_liff_id())
         elif event_type == "postback":
             result = (
                 None
@@ -1603,7 +1609,7 @@ async def line_webhook(
 
         # "..." only for events we will answer for the first time (not the rich
         # menu's own postbacks, not redeliveries); a failure never blocks the reply.
-        if event_type == "message" or postback_command is not None:
+        if event_type in ("message", "follow") or postback_command is not None:
             already_seen = await run_in_threadpool(_webhook_event_seen, event_id)
             if not already_seen:
                 try:

@@ -78,7 +78,7 @@ Reference frame: `lasted 2.11.69.mp4` at 4:11 (record card) and 4:42 (edit and d
 
 **Welcome on follow (M)**
 - Ref: an English greeting bubble, then a carousel of 5 pink cards ("Once you're set up, just type", "Multiple Expenses at Once", "See exactly how much you have left this month", "Set a budget per category", "Setup takes under a minute"). Each card has a [Get started (1 min)] button that opens the Mini App's first-time setup.
-- Ours: chat-text onboarding (phase 1i).
+- Ours: a greeting card then a 5-card carousel with a [เริ่มใช้งาน (1 นาที)] button that opens /app/start (cards phase 3).
 
 **Several expenses in one message (M, parser)**
 - Ref's carousel card 2 shows "15/08 / กะเพรา 50 / ชาไทย 45 / แกรป 39": a date line plus one item per line.

@@ -1,6 +1,6 @@
-"""Chat artwork served from /media: owner-supplied pig poses for card headers, plus
-small icons (``icon-<name>``, drawn as SVG in ``icons/``) for card titles, card buttons and
-quick-reply chips."""
+"""Chat artwork served from /media: owner-supplied pig poses for card headers, small icons
+(``icon-<name>``, drawn as SVG in ``icons/``) for card titles, card buttons and quick-reply
+chips, and the welcome carousel's pictures (``welcome-<n>``, JPEG, made by ``welcome_images.py``)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,11 @@ ICONS: Final = (
     "category-phone", "category-fitness", "category-travel", "category-music", "category-beauty",
     "category-groceries", "category-family",
 )
-MEDIA_NAME = re.compile(rf"(?:pig-(?:{'|'.join(POSES)})|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png")
+WELCOME_COUNT: Final = 5
+MEDIA_NAME = re.compile(
+    rf"(?:(?:pig-(?:{'|'.join(POSES)})|icon-(?:{'|'.join(ICONS)}))\.[0-9a-f]{{8}}\.png"
+    rf"|welcome-[1-{WELCOME_COUNT}]\.[0-9a-f]{{8}}\.jpg)"
+)
 # A pose without its own file borrows another one.
 _FALLBACK: Final = {
     "restore": "record", "wave": "record", "ready": "record", "ai": "record", "summary": "record",
@@ -37,11 +41,11 @@ _FALLBACK: Final = {
 }
 
 
-def _file_for(stem: str) -> str | None:
+def _file_for(stem: str, suffix: str = "png") -> str | None:
     if not MEDIA_DIR.is_dir():
         return None
     names = sorted(
-        path.name for path in MEDIA_DIR.glob(f"{stem}.*.png") if MEDIA_NAME.fullmatch(path.name)
+        path.name for path in MEDIA_DIR.glob(f"{stem}.*.{suffix}") if MEDIA_NAME.fullmatch(path.name)
     )
     return names[0] if names else None
 
@@ -71,3 +75,11 @@ def icon_urls(base_url: str | None) -> dict[str, str]:
     """Every chat icon that can be served, by name."""
 
     return {name: url for name in ICONS if (url := icon_url(name, base_url))}
+
+
+def welcome_image_url(number: int, base_url: str | None) -> str | None:
+    """Absolute HTTPS URL of welcome card ``number`` (1-5), or None when the file or base URL is missing."""
+
+    if not base_url or not 1 <= number <= WELCOME_COUNT:
+        return None
+    return _url(base_url, _file_for(f"welcome-{number}", "jpg"))

@@ -8,6 +8,8 @@ from webapp_edit import MAX_DESCRIPTION
 
 BASE = "https://mootun.example"
 NAMES = [name for name, _ in samples(liff_id="1-a", base_url=None)]
+# A sample may be several messages (the welcome greeting, then its carousel); a push counts each one.
+MESSAGE_COUNT = sum(len(reply.to_messages()) for _, reply in samples(liff_id="1-a", base_url=None))
 
 
 @pytest.fixture(autouse=True)
@@ -49,10 +51,11 @@ def test_validate_sends_every_sample_and_never_prints_the_token(monkeypatch, cap
         assert request.headers["Authorization"] == f"Bearer {token}"
         body = json.loads(request.content)
         assert set(body) == {"messages"}
-        message, = body["messages"]
-        assert message["type"] == "flex" and 0 < len(message["altText"]) <= 400
+        assert 1 <= len(body["messages"]) <= 5
+        for message in body["messages"]:
+            assert message["type"] == "flex" and 0 < len(message["altText"]) <= 400
         assert token.encode() not in request.content
-        contents.append(message["contents"])
+        contents.append(body["messages"][-1]["contents"])
         return httpx.Response(status, json={"message": token}, headers={"Location": "https://example.test/"})
 
     assert main(["--validate"], transport=httpx.MockTransport(validate)) == (status != 200)
@@ -105,7 +108,7 @@ def test_push_batches_five_messages_and_never_prints_the_owner(monkeypatch, caps
         "no MINIAPP_DEVELOPING_LIFF_ID: Mini App links in these cards will not open\npush 1-5 200\n")
     batches.clear()
     assert main(["--push"], transport=httpx.MockTransport(push)) == 0
-    assert [len(batch) for batch in batches] == [5] * (len(NAMES) // 5) + ([len(NAMES) % 5] if len(NAMES) % 5 else [])
+    assert [len(batch) for batch in batches] == [5] * (MESSAGE_COUNT // 5) + ([MESSAGE_COUNT % 5] if MESSAGE_COUNT % 5 else [])
 
 
 def test_a_refused_card_stops_the_push(monkeypatch, capsys):

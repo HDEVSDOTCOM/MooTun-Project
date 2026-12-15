@@ -231,6 +231,49 @@ def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", 
             "color": _BUTTON_COLORS[style], "action": action}
 
 
+WELCOME_HERO_RATIO: Final = "20:13"  # every welcome picture is rendered at this ratio (welcome_images.py)
+
+
+def welcome_carousel(
+    cards: Sequence[tuple[str, str, str | None]],
+    *,
+    images: Sequence[str | None],
+    button: dict,
+) -> dict:
+    """The welcome carousel: one bubble per ``(title, line, footnote)``, each with the same pink button.
+
+    ``images`` holds each card's picture URL (None for a missing file); a bubble without one gets a
+    pink band at the top instead, so it still looks finished. The words are Flex text, never part of
+    the picture.
+    """
+
+    if not 1 <= len(cards) <= 12:
+        raise ValueError("a carousel holds one to twelve bubbles")
+    bubbles = []
+    for (title, line, footnote), image in zip(cards, images, strict=True):
+        body: list[dict] = [
+            {"type": "text", "text": title, "size": "lg", "weight": "bold", "color": INK, "wrap": True},
+            {"type": "text", "text": line, "size": "sm", "color": MUTED, "wrap": True},
+        ]
+        if footnote:
+            body.append({"type": "text", "text": footnote, "size": "xs", "color": MUTED, "wrap": True,
+                         "margin": "md"})
+        bubble: dict = {"type": "bubble", "size": "mega"}
+        if image:
+            bubble["hero"] = {"type": "image", "url": image, "size": "full", "aspectMode": "cover",
+                              "aspectRatio": WELCOME_HERO_RATIO}
+        else:
+            bubble["header"] = {"type": "box", "layout": "vertical", "backgroundColor": BRAND, "paddingAll": "14px",
+                                "contents": [{"type": "text", "text": "หมูตุ๋น", "size": "md", "weight": "bold",
+                                              "color": "#FFFFFF"}]}
+        bubble["body"] = {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "16px",
+                          "contents": body}
+        bubble["footer"] = {"type": "box", "layout": "vertical", "paddingTop": "none", "paddingAll": "16px",
+                            "contents": [button]}
+        bubbles.append(bubble)
+    return {"type": "carousel", "contents": bubbles}
+
+
 def _button_row(buttons: Sequence[dict]) -> dict:
     return {"type": "box", "layout": "horizontal", "spacing": "sm", "paddingTop": "none", "contents": list(buttons)}
 
