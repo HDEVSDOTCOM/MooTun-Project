@@ -235,6 +235,19 @@ def _lock_keyword_writes(db: Session, user_id: str) -> str:
     return "sqlite"
 
 
+def _record_sheet_event(db: Session, user_id: str, event: str, item: Transaction) -> None:
+    """Queue this change for the owner's Google Sheet, in the same DB transaction.
+
+    Every function here that changes ``transactions`` must call this
+    (``test_phase7_outbox.py`` checks each write path).
+    """
+
+    if sheet_store.has_linked_sheet(user_id, session=db):
+        # Unlinking holds the same lock, so the link cannot vanish before the commit.
+        _lock_keyword_writes(db, user_id)
+        sheet_store.enqueue(user_id, event, item, session=db)
+
+
 def lock_user_category_references(
     line_user_id: str, *, session: Session, reserve_sqlite_writer: bool = False,
 ) -> None:
@@ -812,6 +825,7 @@ def add_transaction(
         )
         db.add(item)
         db.flush()
+        _record_sheet_event(db, user_id, sheet_store.CREATED, item)
     return item
 
 
@@ -997,6 +1011,35 @@ def create_export_token(
         return raw_token
 
 
+def _export_statement():
+    """Every column an export shows, with the current account names, oldest first."""
+
+    source = aliased(Account)
+    destination = aliased(Account)
+    return (
+        select(Transaction)
+        .outerjoin(source, (source.id == Transaction.account_id) & (source.line_user_id == Transaction.line_user_id))
+        .outerjoin(destination, (destination.id == Transaction.to_account_id) & (destination.line_user_id == Transaction.line_user_id))
+        .options(
+            with_expression(Transaction.export_account_name, func.coalesce(source.name, MAIN_ACCOUNT_NAME)),
+            with_expression(Transaction.export_to_account_name, destination.name),
+        )
+        .execution_options(populate_existing=True)
+        .order_by(
+            Transaction.occurred_on.asc(),
+            Transaction.created_at.asc(),
+            Transaction.id.asc(),
+        )
+    )
+
+
+def list_export_transactions(line_user_id: str, *, session: Session) -> list[Transaction]:
+    """The CSV's rows for an already verified owner (export into their Google Sheet)."""
+
+    user_id = _validate_user_id(line_user_id)
+    return list(session.scalars(_export_statement().where(Transaction.line_user_id == user_id)))
+
+
 def fetch_export_transactions(
     token_hash: str,
     *,
@@ -1015,24 +1058,10 @@ def fetch_export_transactions(
         if now.tzinfo is None
         else now.astimezone(timezone.utc)
     )
-    source = aliased(Account)
-    destination = aliased(Account)
     statement = (
-        select(Transaction)
+        _export_statement()
         .join(ExportToken, ExportToken.line_user_id == Transaction.line_user_id)
-        .outerjoin(source, (source.id == Transaction.account_id) & (source.line_user_id == Transaction.line_user_id))
-        .outerjoin(destination, (destination.id == Transaction.to_account_id) & (destination.line_user_id == Transaction.line_user_id))
-        .options(
-            with_expression(Transaction.export_account_name, func.coalesce(source.name, MAIN_ACCOUNT_NAME)),
-            with_expression(Transaction.export_to_account_name, destination.name),
-        )
-        .execution_options(populate_existing=True)
         .where(ExportToken.token_hash == token_hash, ExportToken.expires_at > current_time)
-        .order_by(
-            Transaction.occurred_on.asc(),
-            Transaction.created_at.asc(),
-            Transaction.id.asc(),
-        )
     )
     with _session_context(session) as db:
         with db.no_autoflush:
@@ -1086,6 +1115,7 @@ def delete_latest_transaction(
         if item is not None:
             db.delete(item)
             db.flush()
+            _record_sheet_event(db, user_id, sheet_store.DELETED, item)
         return item
 
 
@@ -1153,6 +1183,7 @@ def update_latest_transaction(
         db.flush()
         if category_changed and kind != "transfer":
             remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
+        _record_sheet_event(db, user_id, sheet_store.EDITED, item)
         return item
 
 
@@ -1200,6 +1231,7 @@ def update_latest_transaction_fields(
         if occurred_time is not None:
             item.occurred_time = occurred_time
         db.flush()
+        _record_sheet_event(db, user_id, sheet_store.EDITED, item)
         return item
 
 
@@ -2108,6 +2140,7 @@ def confirm_delete_transaction(
         db.expire(action)
         db.delete(item)
         db.flush()
+        _record_sheet_event(db, user_id, sheet_store.DELETED, item)
         return item
 
 
@@ -2733,7 +2766,7 @@ def execute_delete_all(
                 .execution_options(synchronize_session=False)
             )
         # The rows already in the user's Google Sheet are theirs and stay.
-        sheet_store.remove_link(user_id, session=db)
+        sheet_store.close_for_delete_all(user_id, now=current_time, session=db)
         # The system-wide AiUsageMonthly counter holds no user ID and stays.
         clear_keywords(user_id, session=db)
         # Pseudonymous pilot telemetry (no-op when PILOT_SALT is unset).
@@ -2906,6 +2939,7 @@ def restore_deleted_transaction(
                 db.flush()
         except IntegrityError:
             return RestoreResult(RestoreOutcome.ID_COLLISION)
+        _record_sheet_event(db, user_id, sheet_store.RESTORED, restored)
         return RestoreResult(RestoreOutcome.RESTORED, restored)
 
 
@@ -2981,6 +3015,7 @@ def update_transaction(
         db.flush()
         if category_changed and kind != "transfer":
             remember_keyword(user_id, item.description, kind, category_value, now=now, session=db)
+        _record_sheet_event(db, user_id, sheet_store.EDITED, item)
         return item
 
 
@@ -3000,6 +3035,7 @@ def delete_transaction_by_id(
         db.delete(item)
         _drop_confirm_delete_for(user_id, transaction_id, db)
         db.flush()
+        _record_sheet_event(db, user_id, sheet_store.DELETED, item)
         return True
 
 
@@ -3113,6 +3149,7 @@ def delete_transaction_with_undo(
 
         db.delete(item)
         db.flush()
+        _record_sheet_event(db, user_id, sheet_store.DELETED, item)
         return DeleteWithUndoResult(DeleteOutcome.DELETED, item, action_id)
 
 

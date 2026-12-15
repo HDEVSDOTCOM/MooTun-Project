@@ -6,6 +6,7 @@ Google is only called between two short database transactions, never inside one.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Coroutine
 from datetime import timezone
@@ -23,11 +24,13 @@ import sheet_store
 import sheet_sync
 import sheets_api
 import webapp_routes as web
+from export_rows import BANGKOK, export_row
 from messages import SHEET_LINK_ERRORS
 from models import ProcessedWebhookEvent, SheetLink
 from repository import (
     DELETE_ALL_ACTION_TYPES,
     PendingActionConflictError,
+    list_export_transactions,
     lock_user_category_references,
     mark_webhook_processed,
     get_webhook_event,
@@ -72,6 +75,9 @@ def _google_error(exc: SheetsError, field: str) -> WebAppError:
         sheet_sync.VERIFY_TAB_TAKEN:
             'ชีตนี้มีแท็บชื่อ "MooTun-verify" ที่ระบบไม่ได้สร้าง กรุณาเปลี่ยนชื่อหรือลบแท็บนั้นแล้วลองอีกครั้ง',
     }.get(exc.kind)
+    if field == "link":  # an already linked sheet: say what to fix, as in Settings
+        message = SHEET_LINK_ERRORS.get(
+            sheet_store.WRITE_REFUSED if exc.kind == sheets_api.INVALID else exc.kind)
     if message is not None:
         return WebAppError(422, "INVALID_FIELD", field, message)
     logger.warning("Google Sheets request failed: %s", exc.kind)
@@ -102,6 +108,7 @@ def _state(link: SheetLink | None, session: Session) -> dict:
         "linked_at": web.bangkok_timestamp(link.linked_at) if link.linked_at else None,
         "error": SHEET_LINK_ERRORS[link.last_error or ""] if link.status == sheet_store.ERROR else None,
         "challenge": None,
+        "queued": sheet_store.unsent_count(link.id, session=session),
     }
     if link.status == sheet_store.PENDING:
         assert link.code_expires_at is not None
@@ -293,7 +300,7 @@ async def set_nickname(owner: web.Owner, request: Request):
 
 
 @router.post("/api/me/sheet/resume")
-async def resume_link(owner: web.Owner, request: Request):
+async def resume_link(owner: web.Owner, request: Request, background_tasks: BackgroundTasks):
     """[ตรวจสอบอีกครั้ง] after the user fixed the sharing or the header."""
 
     parse_empty_body(await web._read_body(request))
@@ -318,7 +325,64 @@ async def resume_link(owner: web.Owner, request: Request):
             raise WebAppError(409, "CONFLICT")
         return _state(link, session)
 
-    return await run_in_threadpool(_write, save)
+    state = await run_in_threadpool(_write, save)
+    background_tasks.add_task(sheet_sync.send_for, [owner])
+    return state
+
+
+@router.post("/api/me/sheet/notice-seen", status_code=204)
+async def mark_notice_seen(owner: web.Owner, request: Request):
+    """The banner about a stopped link was shown; Settings keeps showing the state."""
+
+    parse_empty_body(await web._read_body(request))
+    _require_client()
+    await run_in_threadpool(_write, lambda session: sheet_store.mark_web_told(owner, session=session))
+    return Response(status_code=204)
+
+
+EXPORT_ROUTE = "POST /api/me/sheet/export"
+
+
+@router.post("/api/me/sheet/export")
+async def export_to_sheet(owner: web.Owner, request: Request):
+    """Write every transaction (the CSV's columns and rows) into a new tab of the linked sheet."""
+
+    request_id = parse_sheet_request_body(await web._read_body(request))
+    client = _require_client()
+    key = web._web_request_key(owner, EXPORT_ROUTE, request_id)
+
+    def begin(session: Session) -> dict | tuple[str, list]:
+        link = sheet_store.get_link(owner, session=session)
+        if link is None or link.status == sheet_store.PENDING:
+            raise WebAppError(404, "NOT_FOUND", None, "ยังไม่ได้เชื่อมชีต")
+        if not _claim(owner, EXPORT_ROUTE, request_id, session):
+            earlier = get_webhook_event(key, session=session)
+            if earlier is None or not earlier.response_text:
+                raise WebAppError(409, "CONFLICT", None, "ระบบกำลังส่งออกอยู่ กรุณารอสักครู่")
+            return json.loads(earlier.response_text)
+        rows = [export_row(item) for item in list_export_transactions(owner, session=session)]
+        if not rows:
+            raise WebAppError(404, "NOT_FOUND", None, "ยังไม่มีรายการสำหรับส่งออก")
+        return link.spreadsheet_id, rows
+
+    started = await run_in_threadpool(_write, begin)
+    if isinstance(started, dict):
+        return started
+    spreadsheet, rows = started
+    try:
+        tab = await sheet_sync.export(client, spreadsheet, rows, web.utc_now().astimezone(BANGKOK).date())
+    except SheetsError as exc:
+        await run_in_threadpool(_release, owner, EXPORT_ROUTE, request_id)
+        raise _google_error(exc, "link") from None
+    result = {"tab": tab, "rows": len(rows)}
+
+    def remember(session: Session) -> None:
+        claim = get_webhook_event(key, session=session)
+        if claim is not None:
+            claim.response_text = json.dumps(result, ensure_ascii=False)
+
+    await run_in_threadpool(_write, remember)
+    return result
 
 
 @router.delete("/api/me/sheet", status_code=204)

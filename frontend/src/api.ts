@@ -30,6 +30,8 @@ export interface Summary {
   balance_baht: string;
   transaction_count: number;
   as_of: string;
+  // Present until the user has been told once that their linked Google Sheet stopped.
+  sheet_stopped?: boolean;
 }
 
 export type TransactionType = "income" | "expense" | "transfer";
@@ -318,6 +320,8 @@ export interface SheetLink {
   nickname: string | null;
   linked_at: string | null;
   error: string | null;
+  // Changes saved but not in the sheet yet.
+  queued: number;
   // Only while pending: the code to type into A1 of the verify tab.
   challenge: { tab: string; code: string; expires_at: string; tries_left: number } | null;
 }
@@ -327,6 +331,11 @@ export interface SheetState {
   enabled: boolean;
   service_account_email?: string;
   link?: SheetLink | null;
+}
+
+export interface SheetExport {
+  tab: string;
+  rows: number;
 }
 
 export type WriteBody =

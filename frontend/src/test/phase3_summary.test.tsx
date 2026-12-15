@@ -6,7 +6,7 @@ import { previewRead } from "../dev/fixtures";
 import { openExternalUrl } from "../liff";
 
 const mode = vi.hoisted(() => ({ preview: false }));
-vi.mock("../dev/mode", () => ({ get previewMode() { return mode.preview; }, previewScenario: "empty" }));
+vi.mock("../dev/mode", () => ({ get previewMode() { return mode.preview; }, previewScenario: "empty", previewSheet: "" }));
 vi.mock("../liff", () => ({
   initLiff: vi.fn(async () => {}),
   idToken: () => "test-token",

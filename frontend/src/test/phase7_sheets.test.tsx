@@ -20,7 +20,7 @@ const EMAIL = "mootun@example.iam.gserviceaccount.com";
 const URL = "https://docs.google.com/spreadsheets/d/abc/edit";
 const base: SheetState = { enabled: true, service_account_email: EMAIL, link: null };
 const linked: SheetLink = {
-  status: "active", sheet_url: URL, nickname: null, linked_at: "2026-12-15T10:00:00+07:00", error: null, challenge: null,
+  status: "active", sheet_url: URL, nickname: null, linked_at: "2026-12-15T10:00:00+07:00", error: null, queued: 0, challenge: null,
 };
 const pending: SheetState = {
   ...base,
@@ -175,4 +175,43 @@ it("asks to sign in again on 401 and never double-sends", async () => {
   expect(state.send).toHaveBeenCalledOnce();
   reject(new ApiError(401, "UNAUTHORIZED"));
   await waitFor(() => expect(state.requireAuth).toHaveBeenCalledOnce());
+});
+
+it("exports every transaction to a new tab and says which", async () => {
+  state.read.mockReturnValue(active);
+  state.send.mockResolvedValue({ tab: "MooTun export 2026-12-15", rows: 1250 });
+  render(<SheetsCard />);
+  fireEvent.click(button("ส่งออกไปที่ชีต"));
+  await screen.findByText("ส่งออก 1,250 รายการไปที่แท็บ “MooTun export 2026-12-15” เรียบร้อยแล้ว");
+  expect(state.send.mock.calls[0]).toEqual(
+    ["POST", "/api/me/sheet/export", "tok", { request_id: expect.stringMatching(/^[0-9a-f]{32}$/) }]);
+  expect(button("ยกเลิกการเชื่อม"), "still linked").toBeTruthy();
+});
+
+it("repeats an export with the same id only while its answer is unknown", async () => {
+  state.read.mockReturnValue(active);
+  state.send.mockRejectedValueOnce(new TypeError("network"))
+    .mockRejectedValueOnce(new ApiError(404, "NOT_FOUND", undefined, "ยังไม่มีรายการสำหรับส่งออก"))
+    .mockResolvedValueOnce({ tab: "t", rows: 1 });
+  render(<SheetsCard />);
+  fireEvent.click(button("ส่งออกไปที่ชีต"));
+  await screen.findByText("ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง");
+  fireEvent.click(button("ส่งออกไปที่ชีต"));
+  await screen.findByText("ยังไม่มีรายการสำหรับส่งออก");
+  fireEvent.click(button("ส่งออกไปที่ชีต"));
+  await screen.findByText(/เรียบร้อยแล้ว/);
+  const ids = state.send.mock.calls.map((call) => call[3].request_id);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it("shows how many changes wait, and no export while the sheet is broken", () => {
+  state.read.mockReturnValue({ ...base, link: { ...linked, status: "error", error: "หยุด", queued: 3 } });
+  render(<SheetsCard />);
+  expect(screen.getByText("รอส่ง 3 รายการ")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "ส่งออกไปที่ชีต" })).toBeNull();
+  cleanup();
+  state.read.mockReturnValue(active);
+  render(<SheetsCard />);
+  expect(screen.queryByText(/รอส่ง/)).toBeNull();
 });

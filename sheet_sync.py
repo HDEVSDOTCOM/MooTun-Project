@@ -1,12 +1,25 @@
-"""What MooTun does inside a user's Google Sheet: the verify tab and the "MooTun" ledger tab."""
+"""What MooTun does inside a user's Google Sheet: the verify tab, the "MooTun" ledger tab, sending
+queued events and the export tab. No database transaction is open while Google is being called."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
+from collections.abc import Sequence
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Final
 
+from fastapi.concurrency import run_in_threadpool
+
+import database
+import sheet_store
 import sheets_api
-from sheet_store import HEADER_CHANGED
-from sheets_api import SheetsClient, SheetsError
+from export_rows import BANGKOK, EXPORT_HEADER, TYPE_LABELS
+from sheet_store import HEADER_CHANGED, Batch, OutboxRow
+from sheets_api import Cell, SheetsClient, SheetsError
+
+logger = logging.getLogger("mootoon")
 
 VERIFY_TAB: Final = "MooTun-verify"
 LEDGER_TAB: Final = "MooTun"
@@ -104,3 +117,169 @@ async def prepare_ledger(client: SheetsClient, spreadsheet: str, *also_read: str
         raise SheetsError(HEADER_CHANGED)
     await client.write(spreadsheet, LEDGER_TOP, (LEDGER_HEADER,))
     return rest
+
+
+# -- sending queued events ---------------------------------------------------------------------
+
+EVENT_LABELS: Final = {
+    sheet_store.CREATED: "บันทึก", sheet_store.EDITED: "แก้ไข", sheet_store.DELETED: "ลบ",
+    sheet_store.RESTORED: "กู้คืน", sheet_store.DELETED_ALL: "ลบข้อมูลทั้งหมด",
+}
+_KEYS: Final = f"'{LEDGER_TAB}'!A:A"
+# The whole budget after a reply, and the part of it that Google may use; the rest is for the database.
+SEND_BUDGET_SECONDS: Final = 1.5
+GOOGLE_BUDGET_SECONDS: Final = 1.3
+# Another batch only starts with this much time left, so it is rarely cut off half-way.
+_NEXT_BATCH_SECONDS: Final = 0.6
+# The cron has the rest of the function's 30 seconds for the purge and its ping.
+CRON_BUDGET_SECONDS: Final = 12.0
+CRON_LINK_SECONDS: Final = 5.0
+
+
+def _baht(amount: Decimal) -> float:
+    """A number cell, so the sheet can add it up. Storage and arithmetic stay in integer satang."""
+
+    return float(amount)
+
+
+def ledger_row(row: OutboxRow, nickname: str | None) -> list[Cell]:
+    data = row.payload
+    return [
+        row.key,
+        EVENT_LABELS[row.event],
+        data.get("id", ""),
+        data.get("date", ""),
+        data.get("time", ""),
+        TYPE_LABELS.get(data.get("type", ""), ""),
+        data.get("category", ""),
+        data.get("account", ""),
+        data.get("to_account", ""),
+        _baht(Decimal(data["amount_satang"]).scaleb(-2)) if "amount_satang" in data else "",
+        data.get("note", ""),
+        nickname or "",
+        row.created_at.astimezone(BANGKOK).strftime("%Y-%m-%d %H:%M:%S"),
+    ]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _links(line_user_ids: list[str] | None) -> list[int]:
+    with database.session_scope() as session:
+        return sheet_store.links_to_send(line_user_ids, session=session)
+
+
+def _claim(link_id: int, ignore_backoff: bool) -> Batch | None:
+    with database.session_scope() as session:
+        return sheet_store.claim_batch(link_id, now=_now(), ignore_backoff=ignore_backoff, session=session)
+
+
+def _settle(batch: Batch, failure: str | None, uncertain: bool) -> None:
+    with database.session_scope() as session:
+        if failure is None:
+            sheet_store.finish_batch(batch, now=_now(), session=session)
+        else:
+            sheet_store.fail_batch(batch, failure, uncertain=uncertain, now=_now(), session=session)
+
+
+async def _send_batch(client: SheetsClient, link_id: int, deadline: float, *, ignore_backoff: bool) -> str | None:
+    """Send one batch. Returns "sent", "idle" or what went wrong."""
+
+    batch = await run_in_threadpool(_claim, link_id, ignore_backoff)
+    if batch is None:
+        return "idle"
+    failure, appending = None, False
+    try:
+        async with asyncio.timeout_at(deadline):
+            # A batch that failed half-way may already be there; a first try cannot be, and reading
+            # every key of a big shared sheet takes long.
+            also_read = (_KEYS,) if batch.maybe_in_sheet else ()
+            keys = await prepare_ledger(client, batch.spreadsheet_id, *also_read)
+            present = {row[0] for column in keys for row in column if row}
+            rows = [ledger_row(row, batch.nickname) for row in batch.rows if row.key not in present]
+            if rows:
+                appending = True
+                await client.append(batch.spreadsheet_id, LEDGER_TOP, rows)
+    except TimeoutError:
+        failure = sheets_api.UNAVAILABLE
+    except SheetsError as exc:
+        failure = exc.kind
+    if failure is not None:
+        # The link's number only: never the sheet, the rows or the user.
+        logger.warning("Sheet link %d: sending failed (%s)", link_id, failure)
+    await run_in_threadpool(_settle, batch, failure, appending and failure == sheets_api.UNAVAILABLE)
+    return failure or "sent"
+
+
+async def send_for(line_user_ids: list[str]) -> None:
+    """After a reply: send these users' queues within the budget. Never raises."""
+
+    client = sheets_api.client()
+    if client is None:
+        return
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + GOOGLE_BUDGET_SECONDS
+    try:
+        for link_id in await run_in_threadpool(_links, line_user_ids):
+            while loop.time() < deadline - _NEXT_BATCH_SECONDS:
+                if await _send_batch(client, link_id, deadline, ignore_backoff=False) != "sent":
+                    break
+    except Exception as exc:  # noqa: BLE001 - the recording is saved; a later run sends the rest
+        logger.warning("Sending to sheets failed: %s", type(exc).__name__)
+
+
+async def send_everything() -> None:
+    """The daily cron: every queue that is left, whatever its backoff. Never raises."""
+
+    client = sheets_api.client()
+    if client is None:
+        return
+    loop = asyncio.get_running_loop()
+    end = loop.time() + CRON_BUDGET_SECONDS
+    try:
+        for link_id in await run_in_threadpool(_links, None):
+            outcome = "sent"
+            while outcome == "sent" and loop.time() < end:
+                deadline = min(end, loop.time() + CRON_LINK_SECONDS)
+                outcome = await _send_batch(client, link_id, deadline, ignore_backoff=True)
+            if loop.time() >= end or outcome in (sheets_api.RATE, sheets_api.SERVER):
+                return  # the quota and our key are shared by every link
+    except Exception as exc:  # noqa: BLE001 - the purge after this must still run
+        logger.warning("Sending to sheets failed: %s", type(exc).__name__)
+
+
+# -- export ------------------------------------------------------------------------------------
+
+EXPORT_SECONDS: Final = 20.0
+EXPORT_CHUNK: Final = 2000
+_EXPORT_LAST: Final = chr(ord("A") + len(EXPORT_HEADER) - 1)
+
+
+async def export(client: SheetsClient, spreadsheet: str, rows: Sequence[Sequence[str | Decimal]], day: date) -> str:
+    """Write all rows into a new tab and return its name. A failed export leaves no half tab."""
+
+    created: int | None = None
+    try:
+        async with asyncio.timeout(EXPORT_SECONDS):
+            taken = await client.tabs(spreadsheet)
+            base = f"MooTun export {day.isoformat()}"
+            title = next(name for name in (base, *(f"{base} ({number})" for number in range(2, 1000)))
+                         if name not in taken)
+            created = await client.add_tab(
+                spreadsheet, title, (EXPORT_HEADER,), frozen=1, money_column=EXPORT_HEADER.index("จำนวนเงิน"),
+                size=(len(rows) + 1, len(EXPORT_HEADER)))
+            for start in range(0, len(rows), EXPORT_CHUNK):
+                chunk = [[_baht(cell) if isinstance(cell, Decimal) else cell for cell in row]
+                         for row in rows[start:start + EXPORT_CHUNK]]
+                await client.write(
+                    spreadsheet, f"'{title}'!A{start + 2}:{_EXPORT_LAST}{start + 1 + len(chunk)}", chunk)
+            return title
+    except (TimeoutError, SheetsError) as exc:
+        if created is not None:
+            try:
+                async with asyncio.timeout(4):
+                    await client.delete_tab(spreadsheet, created)
+            except (TimeoutError, SheetsError):
+                logger.warning("An unfinished export tab could not be removed")
+        raise exc if isinstance(exc, SheetsError) else SheetsError(sheets_api.UNAVAILABLE) from None

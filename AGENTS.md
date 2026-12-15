@@ -13,7 +13,8 @@
   and insights (greeting, advice, streak and checklist). Add `&scenario=empty`, `&scenario=new`,
   or `&scenario=full`: no transactions or goal, one transaction and no goal, or sample history
   and a goal with the checklist complete (default), respectively. Preview is read-only and
-  compiled out of production.
+  compiled out of production. `&sheet=new|pending|active|error` picks the state of the Google
+  Sheets card in Settings (`error` also shows the Summary notice).
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
@@ -455,6 +456,43 @@ the existing direction and category rules to the item text. An unknown account
 returns owner-only quick replies that resend the corrected command. It bypasses
 draft merging and AI. The consented AI fallback receives active account names as
 context, with no balances, account IDs or stored transactions.
+
+### Phase 7: Google Sheets
+
+Decisions and sourced facts: `plan/active/phase7_sheets_design.md`. The feature exists only when
+`GOOGLE_SERVICE_ACCOUNT_JSON` holds a usable service account key; otherwise the card and the
+chat command are hidden, `GET` answers `{enabled: false}` and the other routes `404`. `sheets_api.py` talks to Google (RS256 token with `cryptography`,
+REST over `httpx`, no SDK; knows nothing of the DB), `sheet_store.py` owns the two tables (knows nothing
+of Google), `sheet_sync.py` joins them, `webapp_sheets.py` has the routes. Tests run the real client
+against `sheets_fakes.FakeGoogle`; no test reaches Google.
+
+**Every function that changes `transactions` must call `repository._record_sheet_event`** in the same
+DB transaction. It adds nothing when the user has no linked sheet. Renaming or deleting a category or
+account adds no rows: the `MooTun` tab is a log with the names of that moment; the export uses current names.
+
+- `sheet_links`: one row per LINE user (several users may share a spreadsheet); `pending` → `active` ⇄
+  `error`, or `closed` (after Delete All, no LINE ID). Linking proves edit access: the user types a
+  6-letter code into A1 of the tab `MooTun-verify` (15 minutes; the sixth wrong try drops the code).
+  Changing sheets means unlinking first. An existing `MooTun` tab with another header is never written to.
+- `sheet_outbox`: one row per change, unique `event_key` (column A of the ledger), payload without the
+  LINE ID and emptied once sent. `sheet_sync.send_for` runs as a background task after the webhook or
+  Mini App answer (1.5 s budget, 1.3 s of it for Google); `/internal/purge` sends the rest once a day.
+  A claim leases rows for 5 minutes and marks them `sending`; rows that may already be in the sheet are
+  looked up by key before another append. Backoff 1 min to 6 h; the cron ignores it. Unsent rows are kept
+  30 days, sent ones 14. Nothing here may fail or slow a recording.
+- A lost sheet or permission sets `error`: sending stops, events keep queueing, and the user is told once
+  in chat (an extra last card, `_with_sheet_notice`) and once in the Mini App (`sheet_stopped` in
+  `GET /api/me/summary` until `POST /api/me/sheet/notice-seen`). Quota and server errors never do this.
+- Delete All removes the link and queue, sends one last `deleted_all` row, and leaves the sheet's rows;
+  the confirmation says so.
+- Values are sent `RAW`; amounts become numbers only in `sheet_sync._baht`. Never log a sheet ID or URL,
+  a row, the key or a token (logs name the link's number only; httpx's request log is filtered).
+
+Routes (usual `/api/me/*` rules): `GET`/`PATCH {nickname}`/`DELETE {confirm: true}` on `/api/me/sheet`;
+`POST /api/me/sheet/link {request_id, sheet_url}`, `/verify {request_id}`, `/resume {}`,
+`/notice-seen {}` (`204`) and `/export {request_id}` → `{tab, rows}`: a new tab
+`MooTun export YYYY-MM-DD` with the CSV's columns and rows (`export_rows.py` serves both).
+Chat `เชื่อมชีต` answers with a card whose button opens `/app/settings?section=sheets`.
 
 ## Chat copy
 

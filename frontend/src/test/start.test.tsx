@@ -9,7 +9,7 @@ import { previewRead } from "../dev/fixtures";
 import { forgetStart, SOURCES, START_RECEIPT } from "../routes/Start";
 
 const chat = vi.hoisted(() => ({ can: true, send: vi.fn(async (_text: string) => true), close: vi.fn() }));
-vi.mock("../dev/mode", () => ({ previewMode: false }));
+vi.mock("../dev/mode", () => ({ previewMode: false, previewSheet: "" }));
 vi.mock("../liff", () => ({
   initLiff: vi.fn(async () => {}), idToken: () => "test-token", isInitialized: () => true, login: vi.fn(),
   tripFundUrl: () => null, canSendToChat: () => chat.can, sendChatMessage: chat.send, closeWindow: chat.close,

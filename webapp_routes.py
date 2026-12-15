@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import event
@@ -26,6 +26,8 @@ from category_style import DEFAULT_STYLE
 from models import UserCategory
 import insights
 import media
+import sheet_store
+import sheet_sync
 from pilot_metrics import record_event as record_pilot_event
 from repository import (
     AccountBalance,
@@ -334,6 +336,8 @@ def summary(owner: Owner, session: ReadSession):
         "balance_baht": money(totals["balance"]),
         "transaction_count": totals["transaction_count"],
         "as_of": now.isoformat(),
+        # Told once: the Mini App shows a banner and marks it seen (webapp_sheets.mark_notice_seen).
+        **({"sheet_stopped": True} if sheet_store.has_web_notice(owner, session=session) else {}),
     }
 
 
@@ -951,11 +955,12 @@ def _apply_delete_all_cancel(owner: str, fields: DeleteAllActionFields) -> None:
 
 
 @router.post("/api/me/transactions")
-async def create_transaction(owner: Owner, request: Request):
+async def create_transaction(owner: Owner, request: Request, background_tasks: BackgroundTasks):
     raw = await _read_body(request)
     today = utc_now().astimezone(BANGKOK).date()
     fields = parse_add_transaction_body(raw, today=today)
     status_code, payload = await run_in_threadpool(_apply_add_transaction, owner, fields)
+    background_tasks.add_task(sheet_sync.send_for, [owner])
     return JSONResponse(status_code=status_code, content=payload)
 
 
@@ -1003,10 +1008,11 @@ async def post_delete_all(owner: Owner, request: Request):
 
 
 @router.post("/api/me/delete-all/confirm", status_code=204)
-async def post_delete_all_confirm(owner: Owner, request: Request):
+async def post_delete_all_confirm(owner: Owner, request: Request, background_tasks: BackgroundTasks):
     raw = await _read_body(request)
     fields = parse_delete_all_action_body(raw)
     await run_in_threadpool(_apply_delete_all_confirm, owner, fields)
+    background_tasks.add_task(sheet_sync.send_for, [owner])
     return Response(status_code=204)
 
 
@@ -1020,15 +1026,18 @@ async def post_delete_all_cancel(owner: Owner, request: Request):
 
 @router.put("/api/me/transactions/{tx_id:int}")
 @router.patch("/api/me/transactions/{tx_id:int}")
-async def edit_transaction(tx_id: int, owner: Owner, request: Request):
+async def edit_transaction(tx_id: int, owner: Owner, request: Request, background_tasks: BackgroundTasks):
     target = _tx_id(request, tx_id)
     raw = await _read_body(request)
-    return await run_in_threadpool(_apply_edit, owner, target, raw)
+    payload = await run_in_threadpool(_apply_edit, owner, target, raw)
+    background_tasks.add_task(sheet_sync.send_for, [owner])
+    return payload
 
 
 @router.delete("/api/me/transactions/{tx_id:int}", status_code=204)
-async def remove_transaction(tx_id: int, owner: Owner, request: Request):
+async def remove_transaction(tx_id: int, owner: Owner, request: Request, background_tasks: BackgroundTasks):
     await run_in_threadpool(_apply_delete, owner, _tx_id(request, tx_id))
+    background_tasks.add_task(sheet_sync.send_for, [owner])
     return Response(status_code=204)
 
 

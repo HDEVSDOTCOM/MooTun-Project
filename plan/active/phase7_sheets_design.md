@@ -35,12 +35,15 @@ request. No Google SDK. `GOOGLE_SERVICE_ACCOUNT_JSON` missing or unreadable hide
 (after Delete All, no LINE ID). Several rows may hold the same spreadsheet.
 
 1. `POST /api/me/sheet/link {request_id, sheet_url}`. The bot must be able to add the tab
-   `MooTun-verify` (that proves Editor sharing with the bot). An existing tab of that name is reused.
+   `MooTun-verify` (that proves Editor sharing with the bot). An existing tab of ours is reused.
    Returns a 6-letter code (consonants only, so Sheets never turns it into a number), valid 15 minutes.
 2. The user types the code into `A1`. Only someone who can edit the sheet can do that.
 3. `POST /api/me/sheet/verify {request_id}` counts the attempt first, reads `A1`, refunds the attempt
    if Google was unreachable. The sixth wrong attempt removes the challenge.
 4. On a match it prepares the ledger tab, activates the link, then deletes the verify tab.
+
+The verify tab is deleted only when it is ours (fixed help text in A3), holds nothing but A1 and A3, and no
+other user's live code points at the same spreadsheet. A user's own tab of that name is refused.
 
 Ledger tab `MooTun`: missing → create with the header; completely empty → write the header; header
 equal → use it; anything else → refuse, write nothing, and tell the user. The header is checked again
@@ -57,14 +60,15 @@ before every append.
 - After each webhook or Mini App write, a background task sends that user's queue within 1.5 seconds in
   total. The daily cron (`/internal/purge`) sends what is left for everybody within 12 seconds.
 - Claim: lock the link row, take the oldest unsent rows, stop if the first is leased or (except for the
-  cron) waiting for its backoff, set `leased_until` = now + 60 s and `attempts + 1`, commit. Then call
+  cron) waiting for its backoff, set `leased_until` = now + 5 minutes and `attempts + 1`, commit. Then call
   Google with no DB transaction open. Order inside one link is kept.
-- A row with `attempts` > 1 may already be in the sheet, so column A is read and keys found there are
-  marked sent without writing. A first attempt cannot be there, so it skips that read (a shared sheet
-  can hold tens of thousands of keys).
+- A claim also marks its rows `last_error = "sending"`. Only rows already carrying that mark may be in
+  the sheet, so only then is column A read and the keys found there marked sent without writing. A first
+  try skips that read (a shared sheet can hold tens of thousands of keys). The mark survives a later
+  clean failure, and is what a crash between the append and the commit leaves behind.
 - Timeout during the append is ambiguous: the lease is left to run out so nobody retries while Google
   may still be writing. A clear refusal releases the lease.
-- Backoff 1 min, 5 min, 30 min, 2 h, 6 h. 403/404 or a changed header → link `error`, sending stops,
+- Backoff 1 min, 5 min, 30 min, 2 h, 6 h, held by the oldest row. Eight refusals of the data itself, 403/404 or a changed header → link `error`, sending stops,
   new events keep queueing for up to 30 days. A server-side credential problem never marks a link.
 - `error` is told once in chat (a second card after the next reply) and once in the Mini App (a banner),
   and stays visible in Settings with [ตรวจสอบอีกครั้ง], which resumes without a new code.
@@ -74,6 +78,19 @@ before every append.
 
 `POST /api/me/sheet/export {request_id}` writes the CSV's columns and rows into a new tab
 `MooTun export YYYY-MM-DD` (then ` (2)`, ` (3)`), RAW, amounts as numbers. A failure removes the tab.
+
+## Checks
+
+- The response reaches the client before the sheet is written: real uvicorn plus a fake Google, answers in
+  0.03 to 0.08 s with Google at 0.2 s a call (row written about 1 s later) and with Google hanging (cut off
+  at 1.3 s, row kept in the queue). Not measured on Vercel.
+- G4 (real Google, real LINE, two accounts) is **pending**: it needs the owner's service account key.
+
+## Limits
+
+- Exactly once holds unless someone edits or deletes column A of the ledger between a lost answer and the
+  retry; then a row can appear twice with the same key.
+- Without a new event from the user, a failed row waits for the daily cron.
 
 ## Never
 

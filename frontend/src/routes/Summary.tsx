@@ -12,6 +12,7 @@ import { HeroCard, InsetTile } from "../components/HeroCard";
 import { Checklist } from "../components/Checklist";
 import { InsightCard } from "../components/InsightCard";
 import { ShareBar } from "../components/ShareBar";
+import { SheetStoppedNotice } from "../components/SheetStoppedNotice";
 import { Shortcuts } from "../components/Shortcuts";
 import { StreakChip } from "../components/StreakChip";
 import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton } from "../components/ui";
@@ -39,6 +40,7 @@ export function Summary() {
 
   return (
     <div className="space-y-6">
+      <SheetStoppedNotice />
       {summary ? <Totals data={summary} /> : summaryError && <InlineError onRetry={reload} />}
       {insights && (
         <section className="space-y-3" aria-label="จากหมูตุ๋น">

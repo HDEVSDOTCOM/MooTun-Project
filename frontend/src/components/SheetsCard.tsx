@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, createRequestId, sendMe, type SheetLink, type SheetState, type WriteBody, type WriteMethod } from "../api";
+import { ApiError, createRequestId, sendMe, type SheetExport, type SheetLink, type SheetState, type WriteBody, type WriteMethod } from "../api";
 import { openExternalUrl } from "../liff";
 import { useMe, useSession } from "../session";
 import { FieldHint } from "./TransactionSheetFields";
@@ -12,8 +12,9 @@ const SHARED_WARNING = "ทุกคนที่เปิดชีตนี้�
 
 const time = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 
-type Run = (
-  name: string, method: WriteMethod, path: string, body: WriteBody, onDone?: (state: SheetState | null) => void,
+type Run = <T = SheetState>(
+  name: string, method: WriteMethod, path: string, body: WriteBody,
+  onDone?: (result: T | null) => void, onError?: (reason: unknown) => void,
 ) => Promise<void>;
 
 interface StepProps {
@@ -51,7 +52,8 @@ export function SheetsCard() {
 
   if (!shown || !state) return null;
 
-  const run: Run = async (name, method, path, body, onDone) => {
+  const run: Run = async <T,>(name: string, method: WriteMethod, path: string, body: WriteBody,
+    onDone?: (result: T | null) => void, onError?: (reason: unknown) => void) => {
     if (!token || signal?.aborted || running.current) return;
     running.current = true;
     setBusy(name);
@@ -59,12 +61,15 @@ export function SheetsCard() {
     setError(null);
     setDone(null);
     try {
-      const result = await sendMe<SheetState>(method, path, token, body);
+      const result = await sendMe<T>(method, path, token, body);
       if (signal?.aborted) return;
-      if (result?.enabled) setState(result);
+      // Every route but the export answers with the card's new state.
+      const next = result as SheetState | null;
+      if (next?.enabled) setState(next);
       onDone?.(result);
     } catch (reason) {
       if (signal?.aborted) return;
+      onError?.(reason);
       if (!(reason instanceof ApiError)) {
         setError(FAILED);
       } else if (reason.status === 401) {
@@ -233,7 +238,7 @@ function Linked({ run, busy, fieldError, link, email, onDone }: StepProps & {
           <p className="font-medium text-negative">ระบบหยุดส่งรายการลงชีตชั่วคราว</p>
           <p className="text-sm text-ink-2">{link.error}</p>
           <CopyText label="อีเมลของระบบ" value={email} />
-          <p className="text-sm text-ink-2">การบันทึกรายการยังใช้งานได้ตามปกติ เมื่อชีตกลับมาใช้งานได้ ระบบจะส่งรายการที่ค้างอยู่ให้</p>
+          <p className="text-sm text-ink-2">การบันทึกรายการยังใช้งานได้ตามปกติ ระบบจะส่งรายการที่ค้างอยู่ให้เมื่อกลับมาเชื่อมต่อได้</p>
           <button type="button" disabled={busy !== null} className={`${btnPrimary} w-full`}
             onClick={() => void run("resume", "POST", `${SHEET_PATH}/resume`, {}, () => onDone("ชีตกลับมาใช้งานได้แล้ว"))}>
             {busy === "resume" ? "กำลังตรวจสอบ…" : "ตรวจสอบอีกครั้ง"}
@@ -242,9 +247,34 @@ function Linked({ run, busy, fieldError, link, email, onDone }: StepProps & {
       ) : (
         <p className="text-sm text-muted">เชื่อมแล้ว ระบบส่งทุกการเปลี่ยนแปลงของรายการไปที่แท็บ “MooTun” ในชีตของคุณ</p>
       )}
+      {link.queued > 0 && <p className="text-sm text-ink-2 tabular-nums">รอส่ง {link.queued.toLocaleString("th-TH")} รายการ</p>}
       <button type="button" onClick={() => openExternalUrl(link.sheet_url)} className={`${btnSecondary} w-full`}>เปิดชีต</button>
+      {!broken && <ExportTab run={run} busy={busy} onDone={onDone} />}
       <Nickname key={link.nickname ?? ""} run={run} busy={busy} fieldError={fieldError} saved={link.nickname} onDone={onDone} />
     </>
+  );
+}
+
+function ExportTab({ run, busy, onDone }: Pick<StepProps, "run" | "busy"> & { onDone: (message: string) => void }) {
+  // Kept only while the answer is unknown, so a retry cannot write the tab twice.
+  const request = useRef<string | null>(null);
+  const submit = () => {
+    request.current ??= createRequestId();
+    void run<SheetExport>("export", "POST", `${SHEET_PATH}/export`, { request_id: request.current }, (result) => {
+      request.current = null;
+      if (result) onDone(`ส่งออก ${result.rows.toLocaleString("th-TH")} รายการไปที่แท็บ “${result.tab}” เรียบร้อยแล้ว`);
+    }, (reason) => {
+      if (reason instanceof ApiError) request.current = null;
+    });
+  };
+  return (
+    <div className="space-y-2 border-t border-line pt-4">
+      <p className="font-medium">ส่งออกรายการทั้งหมด</p>
+      <p className="text-sm text-muted">ระบบจะสร้างแท็บใหม่และใส่รายการทั้งหมดที่มีอยู่ รวมถึงรายการก่อนเชื่อมชีต</p>
+      <button type="button" disabled={busy !== null} onClick={submit} className={`${btnSecondary} w-full`}>
+        {busy === "export" ? "กำลังส่งออก…" : "ส่งออกไปที่ชีต"}
+      </button>
+    </div>
   );
 }
 

@@ -364,6 +364,35 @@ class SheetLink(Base):
     web_told: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+class SheetOutbox(Base):
+    """One transaction event waiting to become a row in the user's sheet.
+
+    Written in the same DB transaction as the change it describes. ``payload`` is the row's
+    content without any LINE ID and is emptied once sent.
+    """
+
+    __tablename__ = "sheet_outbox"
+    __table_args__ = (
+        CheckConstraint(
+            "event IN ('created', 'edited', 'deleted', 'restored', 'deleted_all')", name="ck_sheet_outbox_event"),
+        Index("ix_sheet_outbox_unsent", "link_id", "id",
+              postgresql_where=text("sent_at IS NULL"), sqlite_where=text("sent_at IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("sheet_links.id"), nullable=False)
+    # Also the first column in the sheet, so a retry can see that a row already arrived.
+    event_key: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    event: Mapped[str] = mapped_column(String(16), nullable=False)
+    payload: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    leased_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
 class SavingsGoal(Base):
     __tablename__ = "savings_goals"
     __table_args__ = (

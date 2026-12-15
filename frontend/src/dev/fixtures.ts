@@ -211,7 +211,7 @@ export function previewSheetState(name: string): SheetState {
   const base = { enabled: true, service_account_email: "mootun-sheets@mootun-example.iam.gserviceaccount.com" };
   const link: SheetLink = {
     status: "active", sheet_url: "https://docs.google.com/spreadsheets/d/example/edit", nickname: "น้องหมู",
-    linked_at: as_of, error: null, challenge: null,
+    linked_at: as_of, error: null, queued: 0, challenge: null,
   };
   switch (name) {
     case "pending":
@@ -222,7 +222,7 @@ export function previewSheetState(name: string): SheetState {
     case "active": return { ...base, link };
     case "error":
       return { ...base, link: {
-        ...link, status: "error",
+        ...link, status: "error", queued: 3,
         error: "ระบบไม่มีสิทธิ์แก้ไขชีตนี้แล้ว กรุณาแชร์ชีตให้อีเมลของระบบในบทบาทผู้แก้ไข (Editor) อีกครั้ง",
       } };
     default: return { ...base, link: null };
@@ -237,7 +237,9 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
   const type = kind === "income" || kind === "expense" || kind === "transfer" ? kind : null;
   const transactions = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
   switch (url) {
-    case "/api/me/summary": return summary(monthRows(transactions, currentMonth));
+    case "/api/me/summary": return {
+      ...summary(monthRows(transactions, currentMonth)), ...(previewSheet === "error" ? { sheet_stopped: true } : {}),
+    } satisfies Summary;
     case "/api/me/categories": return categories;
     case "/api/me/accounts": return accountsFor(transactions, scenario);
     // The start page: a new user has answered nothing, the full history has answered everything.

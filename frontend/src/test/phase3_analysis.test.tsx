@@ -6,7 +6,7 @@ import { CumulativeChart } from "../components/CumulativeChart";
 import { previewRead } from "../dev/fixtures";
 import type { PreviewScenario } from "../dev/mode";
 
-vi.mock("../dev/mode", () => ({ previewMode: false }));
+vi.mock("../dev/mode", () => ({ previewMode: false, previewSheet: "" }));
 vi.mock("../liff", () => ({
   initLiff: vi.fn(async () => {}), idToken: () => "test-token", isInitialized: () => true,
   login: vi.fn(), tripFundUrl: () => null, canSendToChat: () => false,

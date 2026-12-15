@@ -932,6 +932,15 @@ SHEET_LINK_ERRORS: Final[dict[str, str]] = {
     "write": "Google Sheets ไม่รับข้อมูลของระบบ ชีตอาจเต็ม กรุณาตรวจสอบชีต หรือเชื่อมชีตใหม่",
 }
 
+SHEET_STOPPED_BUTTON: Final = "ตรวจสอบชีต"
+
+
+def card_sheet_stopped(reason: str) -> Card:
+    """Said once, after another reply, when the bot can no longer write to the linked sheet."""
+
+    return Card("warn", "ส่งรายการลงชีตไม่ได้", (
+        SHEET_LINK_ERRORS[reason], "การบันทึกรายการยังใช้งานได้ตามปกติ"), "warn")
+
 
 def card_delete_all_confirmation(transaction_count: int, *, sheet_linked: bool = False) -> Card:
     """Group 3: say how many transactions go, and that nothing can bring them back."""

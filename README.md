@@ -9,6 +9,7 @@ LINE Chatbot และ LINE Mini App สำหรับให้นักเร�
 - **วันที่และปฏิทินไทย**: เข้าใจ `วันนี้`, `เมื่อวาน`, วันที่ ค.ศ. และ พ.ศ. ใช้เขตเวลา `Asia/Bangkok` และแสดงผลปี พ.ศ.
 - **ดู สรุป แก้ไข ลบ และกู้คืนครบทั้งในแชตและ LINE Mini App**:
   - ดูรายการล่าสุด สรุปเดือนปัจจุบัน วิเคราะห์รายหมวด เป้าหมายการออม และส่งออกไฟล์ CSV (ลิงก์หมดอายุใน 10 นาที)
+  - เชื่อม Google Sheets ของตัวเอง (`เชื่อมชีต`) ให้ทุกการเปลี่ยนแปลงของรายการเพิ่มเป็นแถวใหม่ในชีต และส่งออกทั้งหมดลงแท็บใหม่ได้
   - แก้ไขรายการล่าสุดในแชตได้ทั้งแบบเต็ม (`แก้ ข้าว 60`) และ **แก้ไขเฉพาะส่วน** (`แก้ 60`, `แก้ เมื่อวาน`) พร้อมขีดฆ่าค่าเดิมบนการ์ด "แก้ไขสำเร็จ"
   - ใช้งานจบใน **LINE Mini App** ได้โดยตรง: เพิ่มรายการใหม่ (ปุ่มลอย `+`), แก้ไข/ลบผ่าน `EditSheet` (รองรับลูกน้ำคั่นหลักพันและเลขไทย `๐-๙` พร้อมสร้าง snapshot กู้คืนและส่งการ์ด "แก้ไขสำเร็จ" / "ลบสำเร็จ" กลับเข้าแชตเมื่อเปิดจากการ์ด), ตั้ง/แก้ไขเป้าหมายออมและเพิ่มเงินออม, ดาวน์โหลด CSV, ส่งคะแนนข้อเสนอแนะ 1–5 ดาว และลบข้อมูลทั้งหมดแบบยืนยัน 2 ขั้นตอน
   - ระบบป้องกันการลบผิดพลาดด้วยการยืนยันและกู้คืน (Undo) รวมถึงคำสั่ง `ลบข้อมูลทั้งหมด`
@@ -42,6 +43,7 @@ LINE Chatbot และ LINE Mini App สำหรับให้นักเร�
 ออม 100
 เป้าหมาย
 ส่งออกข้อมูล
+เชื่อมชีต
 เสนอแนะ 5 ใช้ง่ายดี
 แจ้งปัญหา กดบันทึกไม่ได้
 ลบข้อมูลทั้งหมด
@@ -65,6 +67,9 @@ line_api.py / media.py      ตรวจลายเซ็น/ตอบ LINE แ
 webapp_auth.py              ตรวจ LIFF ID token (พร้อมแคช SHA-256 ระยะสั้น) และ query allowlist สำหรับ /api/me/*
 webapp_routes.py            API อ่าน/เขียนของ Mini App และเสิร์ฟ SPA ที่ /app/
 webapp_edit.py              ตรวจสอบข้อมูล JSON body และแปลงจำนวนเงินสำหรับคำขอเขียนจาก Mini App
+sheets_api.py               เรียก Google Sheets API ด้วย service account
+sheet_store.py / sheet_sync.py  การเชื่อมชีต คิวรอส่ง และการส่งแถวลงชีต
+webapp_sheets.py            API ของการเชื่อมชีต (/api/me/sheet*)
 richmenu_config.py          โครงสร้าง Rich menu 2 หน้า (อ่าน LIFF ID จาก MINIAPP_DEVELOPING_LIFF_ID)
 richmenu_deploy.py          ตรวจสอบ (--dry-run) และ deploy Rich menu
 pilot_metrics.py            telemetry แบบไม่ระบุตัวตน (HMAC cohort id, เปิดเมื่อมี PILOT_SALT)
@@ -190,7 +195,7 @@ deploy แยกจากเว็บเซอร์วิส:
 `vercel.json` ตั้งไว้ครบแล้ว: build frontend, รัน FastAPI จาก `app.py` เป็น Vercel Function ที่ region `sin1` (สิงคโปร์ ใกล้ Neon) และมี cron ล้างข้อมูลหมดอายุวันละครั้งตอนราว 02:00 น. เวลาไทยผ่าน `/internal/purge`
 
 1. Vercel → **Add New > Project** → import repository นี้ (Framework Preset ปล่อยตามที่ตรวจเจอ)
-2. ตั้ง Environment Variables ของ Production: `ENVIRONMENT=production`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `DATABASE_URL` (Neon), `PUBLIC_BASE_URL` (เช่น `https://<project>.vercel.app`), `CRON_SECRET` (สุ่มยาวๆ), `PURGE_PING_URL` (ถ้าอยากได้อีเมลเตือนตอน cron ไม่รันหรือพัง: ping URL ของ check บน healthchecks.io ตั้งรอบ `0 19 * * *` UTC), `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` และ `PILOT_SALT` ถ้าใช้
+2. ตั้ง Environment Variables ของ Production: `ENVIRONMENT=production`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `DATABASE_URL` (Neon), `PUBLIC_BASE_URL` (เช่น `https://<project>.vercel.app`), `CRON_SECRET` (สุ่มยาวๆ), `PURGE_PING_URL` (ถ้าอยากได้อีเมลเตือนตอน cron ไม่รันหรือพัง: ping URL ของ check บน healthchecks.io ตั้งรอบ `0 19 * * *` UTC), `WEBAPP_ENABLED`, `MINIAPP_DEVELOPING_LIFF_ID`, `MINIAPP_DEVELOPING_CHANNEL_ID` และ `PILOT_SALT` ถ้าใช้ · `GOOGLE_SERVICE_ACCOUNT_JSON` ถ้าต้องการเปิดการเชื่อม Google Sheets (ใส่เนื้อหาไฟล์ JSON ของ service account ทั้งก้อน โดยเปิด Google Sheets API ในโปรเจกต์นั้นก่อน)
 3. Deploy แล้วเปิด `https://<project>.vercel.app/ready` ต้องได้ `{"status":"ready"}`
 4. LINE Developers Console: เปลี่ยน Webhook URL เป็น `https://<project>.vercel.app/webhook` แล้วกด **Verify** และเปลี่ยน Endpoint URL ของ LIFF เป็น `https://<project>.vercel.app/app/`
 5. ลองจดรายการในแชต เปิด Mini App และกด export ให้ผ่านครบ แล้วค่อยปิดเซอร์วิสบน Render

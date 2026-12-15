@@ -162,6 +162,10 @@ def _phase7_samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str
     confirm = (notice_button("ยืนยัน", text="ยืนยัน", style="danger"),
                notice_button("ยกเลิก", text="ยกเลิก", style="secondary"))
     yield "p7-link", card_reply(messages.SHEET_LINK_CARD, base_url=base_url, buttons=(link,))
+    check = notice_button(messages.SHEET_STOPPED_BUTTON, uri=f"https://liff.line.me/{liff_id}/settings?section=sheets")
+    for reason in messages.SHEET_LINK_ERRORS:
+        yield f"p7-stopped-{reason}", card_reply(
+            messages.card_sheet_stopped(reason), base_url=base_url, buttons=(check,))
     yield "p7-delete-all-confirm", card_reply(
         messages.card_delete_all_confirmation(1250, sheet_linked=True), base_url=base_url, buttons=confirm)
 

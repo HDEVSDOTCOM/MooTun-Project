@@ -491,7 +491,7 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
                            "processed_webhook_events", "user_keywords", "user_categories",
                            "hidden_default_categories", "onboarding_profiles",
                            "ai_consent", "ai_consent_prompt", "ai_usage", "ai_usage_monthly",
-                           "sheet_links"}
+                           "sheet_links", "sheet_outbox"}
 
 
 @pytest.mark.parametrize("operation", ["flush", "commit", "update", "insert", "delete", "text"])
