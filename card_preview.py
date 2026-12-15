@@ -43,7 +43,15 @@ from messages import (
     AI_PROPOSAL_TITLE,
     format_amount,
 )
-from replies import Reply, ai_consent_reply, ai_notice_reply, notice_reply, start_ready_reply
+from replies import (
+    Reply,
+    ai_consent_reply,
+    ai_notice_reply,
+    notice_reply,
+    onboarding_usage_reply,
+    start_ready_reply,
+    welcome_reply,
+)
 from repository import AccountBalance, DailyTotal, MonthComparison, PeriodTotals, RecordingStreak
 from webapp_edit import MAX_DESCRIPTION
 
@@ -84,6 +92,9 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
         buttons=(notice_button("บันทึกรายการ", data="a=compose"),), footnote="รายการเดิมยังอยู่ครบถ้วน")
 
     yield "start-ready", start_ready_reply(base_url=base_url)
+    yield "welcome", welcome_reply(base_url=base_url, liff_id=liff_id)
+    yield "welcome-no-liff", welcome_reply(base_url=base_url, liff_id=None)
+    yield "onboarding-usage", onboarding_usage_reply(base_url=base_url)
     yield "compose", Reply("กรุณาพิมพ์รายการ", flex=compose_card())
 
     tx = {"id": 1, "type": "expense", "amount": Decimal("65.50"), "category": "อาหาร",

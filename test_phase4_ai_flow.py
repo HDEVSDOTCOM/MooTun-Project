@@ -598,7 +598,7 @@ def test_nothing_asks_on_the_first_message_or_on_follow(bot):
     follow = {"type": "follow", "webhookEventId": "f1", "timestamp": 1_793_500_000_000,
               "replyToken": "rt-f1", "source": {"type": "user", "userId": USER}}
     _send(bot, follow)
-    assert len(bot.line.messages[-1]) == 1 and "a=aic&v=1" not in _datas(_last(bot))
+    assert len(bot.line.messages[-1]) == 2 and "a=aic&v=1" not in jsonlib.dumps(bot.line.messages[-1])  # greeting + carousel
     _send(bot, text("first", "ข้าว 50"))
     assert len(bot.line.messages[-1]) == 1 and "a=aic&v=1" not in _datas(_last(bot))
     assert _count(bot.engine, AiConsentPrompt) == 0

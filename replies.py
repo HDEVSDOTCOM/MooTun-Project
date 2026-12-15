@@ -5,9 +5,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Mapping, Sequence
 
-from flex import ai_consent_card, notice_button, notice_card
-from media import icon_urls, media_url
-from messages import AI_CONSENT, AI_FREE_TIER_FOOTNOTE, START_EXAMPLE, START_READY, Notice
+from flex import ai_consent_card, notice_button, notice_card, welcome_carousel
+from media import WELCOME_COUNT, icon_urls, media_url, welcome_image_url
+from messages import (
+    AI_CONSENT,
+    AI_FREE_TIER_FOOTNOTE,
+    ONBOARDING_COMMAND,
+    ONBOARDING_USAGE,
+    START_EXAMPLE,
+    START_READY,
+    WELCOME_ALT,
+    WELCOME_CARDS,
+    WELCOME_GREETING,
+    WELCOME_START_BUTTON,
+    WELCOME_TRY_BUTTON,
+    Notice,
+)
 from postback import COMPOSE_KEYBOARD_DATA
 
 ALT_TEXT_LIMIT: Final = 400
@@ -69,6 +82,33 @@ def start_ready_reply(*, base_url: str | None) -> Reply:
 
     button = notice_button("เริ่มบันทึก", data=COMPOSE_KEYBOARD_DATA, fill_in=START_EXAMPLE)
     return notice_reply(*START_READY, pose="ready", base_url=base_url, buttons=(button,))
+
+
+def welcome_reply(*, base_url: str | None, liff_id: str | None) -> Reply:
+    """A follow or "เริ่มใช้งาน": a greeting card, then five cards that scroll sideways.
+
+    Each card's button opens the Mini App's start page; without a LIFF ID it fills in the keyboard
+    with an example instead. Without pictures the cards are the same, just without the hero.
+    """
+
+    if liff_id:
+        button = notice_button(WELCOME_START_BUTTON, uri=f"https://liff.line.me/{liff_id}/start")
+    else:
+        button = notice_button(WELCOME_TRY_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in=START_EXAMPLE)
+    carousel = welcome_carousel(
+        WELCOME_CARDS,
+        images=[welcome_image_url(number, base_url) for number in range(1, WELCOME_COUNT + 1)],
+        button=button,
+    )
+    greeting = notice_reply(*WELCOME_GREETING, pose="wave", base_url=base_url)
+    return Reply(greeting.text, flex=greeting.flex, then=Reply(WELCOME_ALT, flex=carousel))
+
+
+def onboarding_usage_reply(*, base_url: str | None) -> Reply:
+    """"เริ่มใช้งาน" with words after it: an ask card whose button sends the exact command."""
+
+    button = notice_button(ONBOARDING_COMMAND, text=ONBOARDING_COMMAND)
+    return notice_reply(*ONBOARDING_USAGE, pose="ask", base_url=base_url, buttons=(button,))
 
 
 def ai_consent_reply(*, base_url: str | None, liff_id: str | None, free_tier: bool) -> Reply:

@@ -63,6 +63,32 @@ AI_CONSENT_DECLINED: Final = Notice(
 START_READY: Final = Notice(
     "success", "พร้อมใช้งานแล้ว", ('กรุณาพิมพ์ "ข้าว 50" เพื่อเริ่มบันทึก',))
 START_EXAMPLE: Final = "ข้าว 50"
+# Welcome (a follow and "เริ่มใช้งาน"): a short greeting card, then a carousel of five cards. The
+# pictures carry no words; each card's heading and line are Flex text.
+WELCOME_GREETING: Final = Notice("info", "สวัสดี ยินดีต้อนรับ", ("หมูตุ๋นช่วยบันทึกรายรับรายจ่าย เพียงพิมพ์ในแชต",))
+WELCOME_ALT: Final = "หมูตุ๋นพร้อมแล้ว เลื่อนดูว่าทำอะไรได้บ้าง"
+WELCOME_START_BUTTON: Final = "เริ่มใช้งาน (1 นาที)"
+WELCOME_TRY_BUTTON: Final = "ลองบันทึก"  # without a LIFF ID the button fills in the keyboard instead
+
+
+class WelcomeCard(NamedTuple):
+    title: str
+    line: str
+    footnote: str | None = None
+
+
+WELCOME_CARDS: Final = (
+    WelcomeCard("พิมพ์ข้อความ ระบบบันทึกให้", 'พิมพ์ "ข้าว 50" ระบบจัดหมวดหมู่ให้อัตโนมัติ'),
+    WelcomeCard("บันทึกหลายรายการพร้อมกัน", "บรรทัดละหนึ่งรายการ ใส่วันที่ในบรรทัดแรกได้"),
+    WelcomeCard("ดูยอดคงเหลือได้ทันที", 'พิมพ์ "สรุป" เพื่อดูยอดของเดือนนี้'),
+    WelcomeCard("พิมพ์ไม่ชัดเจนก็อ่านได้", "เปิดให้ AI ช่วยอ่านได้ และต้องยืนยันก่อนบันทึกทุกครั้ง"),
+    WelcomeCard("เริ่มต้นภายใน 1 นาที", "ตั้งเงินตั้งต้น เป้าหมายการออม และหมวดหมู่ที่ใช้",
+                "ข้อมูลแยกตามบัญชี LINE ลบได้ทุกเมื่อ"),
+)
+# "เริ่มใช้งาน" followed by anything else: the ask card that shows the exact command.
+ONBOARDING_USAGE: Final = Notice(
+    "ask", "กรุณาพิมพ์เพียงคำเดียว", ('พิมพ์ "เริ่มใช้งาน" โดยไม่ต้องใส่ข้อความต่อท้าย',))
+ONBOARDING_COMMAND: Final = "เริ่มใช้งาน"
 AI_PROPOSAL_TITLE: Final = "ตรวจสอบรายการ"
 AI_CANCELLED: Final = Notice("info", "ยกเลิกข้อเสนอแล้ว", ("รายการนี้ยังไม่ได้ถูกบันทึก",))
 AI_EXPIRED: Final = Notice(
@@ -609,24 +635,6 @@ def format_export_no_data() -> str:
 
 def format_export_unavailable() -> str:
     return "ขณะนี้ไม่สามารถส่งออกข้อมูลได้ กรุณาลองใหม่ภายหลัง"
-
-
-def format_onboarding_welcome() -> str:
-    return limit_line_text(
-        "🐷 สวัสดี หมูตุ๋นช่วยบันทึกรายรับ รายจ่าย และเงินออม เพียงพิมพ์ในแชต\n\n"
-        "ตัวอย่างการพิมพ์\n"
-        "• ข้าว 50\n"
-        "• เงินเดือน 20000\n"
-        "• สรุปเดือนนี้\n\n"
-        'ดูคำสั่งทั้งหมด: "ช่วยเหลือ"\n'
-        'ดูข้อความนี้อีกครั้ง: "เริ่มใช้งาน"\n'
-        'ส่งความคิดเห็น: "เสนอแนะ 5 ใช้ง่ายดี"\n\n'
-        'ข้อมูลของคุณแยกตามบัญชี LINE และลบได้ทุกเมื่อด้วยคำสั่ง "ลบข้อมูลทั้งหมด"'
-    )
-
-
-def format_onboarding_usage() -> str:
-    return limit_line_text('กรุณาพิมพ์เพียง "เริ่มใช้งาน" โดยไม่ต้องใส่ข้อความต่อท้าย')
 
 
 # Help follows the ref: a short lead-in, then one answer per quick-reply topic, each

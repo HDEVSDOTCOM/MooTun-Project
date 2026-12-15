@@ -189,6 +189,21 @@ Icons are hand-written SVG in `icons/`, never emoji (owner's rule); LINE takes o
 `richmenu/build_images.py` renders the menu tiles from the same SVGs. Tests use
 `line_fakes.LineRecorder` to capture `reply_text`/`reply_messages`/`start_loading`.
 
+Welcome (a `follow` event and the command `เริ่มใช้งาน`, handled before any pending-state read) is
+`replies.welcome_reply`: a `notice_card` greeting (`info`, pose `wave`) and a second message, the
+5-bubble carousel `flex.welcome_carousel` (words in `messages.WELCOME_*`, altText
+`WELCOME_ALT`). Each bubble is a hero picture, a bold heading, a line, and the same pink button
+"เริ่มใช้งาน (1 นาที)" opening `https://liff.line.me/<LIFF_ID>/start`; without a LIFF ID the button
+is a `richmenu=compose` postback that opens the keyboard with "ข้าว 50" typed in. Bubble 5 adds
+the small print about data per LINE account. No AI card follows. `เริ่มใช้งาน` with anything after
+it answers `replies.onboarding_usage_reply` (an `ask` card whose button sends the exact command).
+A first-seen `follow` starts the loading indicator like messages do; a failure never blocks the reply.
+Pictures: `media/welcome-<1-5>.<8 hex>.jpg` (JPEG, one 20:13 size, at most 300 KB, served as
+`image/jpeg`), made by `python welcome_images.py` (dev-only; Playwright Chromium renders an HTML
+phone mock plus the card's pig pose, because Pillow cannot shape stacked Thai vowels; `--only N`,
+`--sheet FILE`). A missing picture drops only that hero (a pink band stands in); the heading and
+line are never inside the picture.
+
 Rich menu (separate from the web deploy): `richmenu_config.py` is pure data (areas,
 actions, aliases `mootoon-page1/2`); `richmenu_deploy.py` publishes it with the
 committed `richmenu/page*.jpg`. Message buttons must stay valid parser commands

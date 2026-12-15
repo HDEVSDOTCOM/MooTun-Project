@@ -221,7 +221,7 @@ def test_db_helpers_and_sql_run_off_event_loop_thread(webhook_bot, monkeypatch):
     assert set(loop_threads) == {event_loop_tid}
 
     names = [name for name, _ in helper_threads]
-    assert names.count("seen") == 2  # message + postback (follow skips loading check)
+    assert names.count("seen") == 3  # every first-seen event may start the loading indicator
     assert names.count("process") == 3
     assert names.count("finalize") == 3
 
