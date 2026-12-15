@@ -23,7 +23,7 @@ from flex import help_quick_reply
 from line_api import LineTransportError
 from line_fakes import LineRecorder
 from messages import (
-    HELP_TOPIC_TEXT,
+    HELP_TOPIC_ALT,
     format_already_deleted,
     format_card_datetime,
     format_compose_prompt,
@@ -179,7 +179,7 @@ def test_rich_menu_postback_claimed_without_reply(bot, data):
 def test_help_topic_postback_replies_topic_text(bot):
     client, _, line = bot
     _post(client, postback("e1", "a=help&t=categories"))
-    assert line.replies[-1][1] == HELP_TOPIC_TEXT["categories"]
+    assert line.replies[-1][1] == HELP_TOPIC_ALT["categories"]
 
 
 def test_help_has_quick_reply(bot):
@@ -452,9 +452,9 @@ def test_edit_receipt_for_missing_or_foreign_row_says_deleted(bot):
     foreign = _only_tx(engine)[0]
 
     _post(client, text("e2", f"แก้รายการ #{foreign.id} แล้ว"))
-    assert _last(line)["text"] == format_already_deleted()
+    assert _last(line)["altText"] == format_already_deleted()
     _post(client, text("e3", "แก้รายการ #999999999 แล้ว"))
-    assert _last(line)["text"] == format_already_deleted()
+    assert _last(line)["altText"] == format_already_deleted()
     assert len(_only_tx(engine)) == 1
 
 
@@ -615,7 +615,7 @@ def test_help_lead_in_and_five_topic_chips_fit_line_limits(bot):
     client, _, line = bot
     _post(client, text("e1", "ช่วยเหลือ"))
     message = _last(line)
-    assert message["text"] == format_help_message()
+    assert message["altText"] == format_help_message()
     items = message["quickReply"]["items"]
     assert [i["action"]["data"] for i in items] == HELP_DATAS
     assert all(0 < len(i["action"]["label"].encode("utf-16-le")) // 2 <= 20 for i in items)
@@ -626,7 +626,7 @@ def test_each_help_topic_answers_with_bracketed_title(bot, topic):
     client, _, line = bot
     _post(client, postback("e1", f"a=help&t={topic}"))
     reply = line.replies[-1][1]
-    assert reply == HELP_TOPIC_TEXT[topic] and reply.startswith("[")
+    assert reply == HELP_TOPIC_ALT[topic] and reply.startswith("[")
 
 
 @pytest.mark.parametrize("data", ["a=help&t=savings", "a=help&t=edit"])

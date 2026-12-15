@@ -312,3 +312,35 @@
 ### จบงาน
 - AGENTS.md และ memory (บันทึกการตัดสินใจใหม่ถ้ามี) · ตาราง phase เป็น "เสร็จ" · commit/merge/push
 ```
+
+## ผลสำรวจ text (Phase 4)
+
+สำรวจ 2026-12-15 ก่อนเริ่ม: ทุกจุดใน `app.py` ที่คืน `str` หรือ `Reply` ไม่มี Flex · altText ของทุกการ์ดคือข้อความเดิมของ `messages.format_*` (ตัด emoji ให้เหลือไม่เกิน 1 ตัว) ส่วนตัวการ์ดใช้คำสั้นใน `messages.Card`
+
+| กลุ่ม | ข้อความเดิม (ที่มา) | kind | ท่า | ปุ่ม |
+|---|---|---|---|---|
+| 1 | อ่านไม่ออก (`format_unknown_message`, `FRIENDLY_REASONS`) | oops (ทั่วไป) · ask (มีเหตุผล) | confused | [ลองพิมพ์ ข้าว 50] fillInText · [ช่วยเหลือ] |
+| 2 | ถามจำนวนเงิน / รายรับหรือรายจ่าย (`format_pending_transaction_prompt`) | ask | ask | ไม่มีปุ่ม คง quick reply [รายจ่าย][รายรับ] |
+| 2 | ข้อมูลไม่ตรง / ตอบไม่ครบ (`format_pending_conflict`, `format_invalid_followup`) | ask | ask | [ยกเลิก] ส่ง "ยกเลิก" |
+| 2 | ชื่อบัญชีไม่รู้จัก (`_account_prompt`) | ask | ask | quick reply ชื่อบัญชีเดิมทั้งหมด |
+| 3 | ยืนยันลบ (`format_delete_confirmation_prompt`) | warn | warn | [ยืนยัน] แดง · [ยกเลิก] ส่งข้อความเดิม + คง quick reply |
+| 3 | ยืนยันลบทั้งหมด (`format_delete_all_confirmation_prompt`) | warn | warn | เหมือนข้างบน · บอกจำนวนรายการและเอาคืนไม่ได้ |
+| 3 | ยังไม่ได้ยืนยันลบ · ยกเลิกลบ · ไม่พบรายการ · กู้คืนหมดเวลา · ชนกัน · ไม่มีอะไรให้ลบ | warn / info / oops | warn · restore · oops · delete · ask | [ยืนยัน][ยกเลิก] เฉพาะ "ยังไม่ได้ยืนยัน" |
+| 3 | หมดเวลาคำสั่งลบ (`PENDING_ACTION_EXPIRED_REPLY`, `format_delete_all_expired`) | oops | oops | [ลบล่าสุด] / [ลบข้อมูลทั้งหมด] ส่งคำสั่งเดิม |
+| 3 | ลบทั้งหมดสำเร็จ · ยกเลิก · ไม่มีข้อมูล | success / info | delete · restore · help | — |
+| 3 | ลบสำเร็จแบบไม่มีเอาคืน (`_deleted_reply` ไม่มี action) | การ์ดลบเดิม ไม่มีปุ่มเอาคืน | delete | — |
+| 4 | เป้าออม ตั้ง / เพิ่ม / ดู / ถึงเป้า (`format_savings_*`) | success / info | savings · celebrate | แถบความคืบหน้า (`flex.savings_card`) |
+| 4 | ยังไม่มีเป้า (`format_no_savings_goal`) | info | savings | [ลองตั้งเป้าหมาย] fillInText |
+| 5 | รายการล่าสุด (`format_recent_transactions`) | การ์ดรายการ ≤10 แถว ไอคอนหมวด ยอดสีตามประเภท | ไม่มีหมู | [ดูรายการทั้งหมด] LIFF |
+| 5 | รายการล่าสุดว่าง | info | ask | [ลองพิมพ์ ข้าว 50] |
+| 6 | ยอดบัญชี | การ์ดบัญชีเดิม (`dashboard.account_card`) | ไม่มีหมู | [ดูบัญชี] LIFF |
+| 7 | ส่งออก CSV (`format_export_link`) | success | ready | [ดาวน์โหลด] uri · ไม่โชว์ลิงก์ · ใช้ได้ 10 นาที |
+| 7 | ไม่มีรายการ · ส่งออกไม่ได้ | info / oops | ask / oops | — |
+| 8 | เสนอแนะ วิธีใช้ / คะแนนผิด / ยาวเกิน / สำเร็จ | info / ask / success | help | [ลองพิมพ์ เสนอแนะ 5] fillInText |
+| 8 | แจ้งปัญหา วิธีใช้ / ยาวเกิน / สำเร็จพร้อมรหัสอ้างอิง | info / ask / success | help | — |
+| 9 | ช่วยเหลือ (`format_help_message`) | info | help | quick reply 5 หัวข้อเดิม |
+| 9 | หัวข้อช่วยเหลือ 5 หัวข้อ (`HELP_TOPIC_TEXT`) | info (≤3 บรรทัด) | help · privacy | chips 5 หัวข้อ (เติมตอนส่ง) |
+| 10 | ส่งซ้ำ (OCC, `PENDING_ACTION_RETRY_REPLY`) | warn | oops | — |
+| 10 | แบตช์ผิดบรรทัด (`format_batch_error`) | ask | confused | quick reply ชื่อบัญชีถ้าชื่อไม่รู้จัก · หัวการ์ดบอกเลขบรรทัด |
+| 10 | แบตช์สำเร็จ (`format_batch_confirmation`) | การ์ดรายการ + ยอดรวม | ไม่มีหมู | [ดูรายการทั้งหมด] LIFF |
+| 10 | ยกเลิกรายการค้าง · ไม่มีรายการให้แก้ไข | info | restore · ask | — |

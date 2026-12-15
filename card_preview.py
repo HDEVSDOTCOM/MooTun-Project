@@ -24,16 +24,18 @@ import httpx
 from dotenv import load_dotenv
 
 from ai_parser import Proposal
-from dashboard import DashboardCategory, GoalProgress, account_card, dashboard_carousel
+from dashboard import DashboardCategory, GoalProgress, account_card, batch_card, dashboard_carousel, recent_card
 from flex import (
     MonthTotal,
     ai_proposal_card,
     compose_card,
     deleted_card,
     notice_button,
+    savings_card,
     transaction_card,
 )
 from media import icon_urls, media_url
+import messages
 from messages import (
     AI_CANCELLED,
     AI_CONSENT_DECLINED,
@@ -47,12 +49,14 @@ from replies import (
     Reply,
     ai_consent_reply,
     ai_notice_reply,
+    card_reply,
     notice_reply,
     onboarding_usage_reply,
     start_ready_reply,
     welcome_reply,
 )
 from repository import AccountBalance, DailyTotal, MonthComparison, PeriodTotals, RecordingStreak
+from postback import COMPOSE_KEYBOARD_DATA, HELP_TOPICS
 from webapp_edit import MAX_DESCRIPTION
 
 VALIDATE_REPLY_URL = "https://api.line.me/v2/bot/message/validate/reply"
@@ -146,6 +150,87 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
         alt = f"{AI_PROPOSAL_TITLE}\nรายจ่าย {format_amount(proposal.amount)} บาท · {proposal.category}"
         yield name, Reply(alt, flex=ai_proposal_card(proposal, action_id=str(digit) * 32, liff_id=liff_id,
                                                      pose_url=pose("ai"), icons=icons))
+
+    yield from _phase4_samples(liff_id=liff_id, base_url=base_url)
+
+
+def _phase4_samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]]:
+    """The cards that replaced the text replies (cards plan, phase 4), group by group."""
+
+    icons = icon_urls(base_url)
+    tx = {"type": "expense", "amount": Decimal("65.50"), "category": "อาหาร", "note": "ข้าวกะเพรา", "date": DAY}
+    confirm = (notice_button("ยืนยัน", text="ยืนยัน", style="danger"),
+               notice_button("ยกเลิก", text="ยกเลิก", style="secondary"))
+    cancel = (notice_button("ยกเลิก", text="ยกเลิก", style="secondary"),)
+    example = notice_button(messages.UNKNOWN_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in="ข้าว 50")
+    help_button = notice_button("ช่วยเหลือ", text="ช่วยเหลือ", style="secondary")
+
+    def card(card_value, **options):
+        return card_reply(card_value, base_url=base_url, **options)
+
+    # 1 unreadable
+    yield "p4-unknown", card(messages.card_unknown(), buttons=(example, help_button))
+    yield "p4-unknown-reason", card(messages.card_unknown("พบจำนวนเงินมากกว่าหนึ่งค่า"), buttons=(example, help_button))
+    # 2 follow-up questions
+    yield "p4-ask-amount", card(messages.card_pending_prompt(amount=None, description="ข้าว"))
+    yield "p4-ask-direction", card(messages.card_pending_prompt(amount=Decimal("50"), description="ข้าว"))
+    yield "p4-conflict", card(messages.PENDING_CONFLICT_CARD, buttons=cancel)
+    yield "p4-followup", card(messages.INVALID_FOLLOWUP_CARD, buttons=cancel)
+    yield "p4-account", card(messages.card_account_prompt("ไม่พบบัญชีชื่อ ส่วนตัว กรุณาเลือกบัญชีจากปุ่มด้านล่าง"))
+    # 3 confirmations, cancels, restores and timeouts
+    yield "p4-delete-confirm", card(messages.card_delete_confirmation(tx), buttons=confirm)
+    yield "p4-delete-all-confirm", card(messages.card_delete_all_confirmation(1250), buttons=confirm)
+    for name in ("DELETE_ALL_SUCCESS_CARD", "DELETE_ALL_CANCELLED_CARD", "DELETE_ALL_NO_DATA_CARD",
+                 "DELETE_ALL_EXPIRED_CARD", "DELETE_EXPIRED_CARD", "DELETE_CANCELLED_CARD", "DELETE_MISSING_CARD",
+                 "DELETE_NOT_CONFIRMED_CARD", "NOTHING_TO_DELETE_CARD", "NOTHING_TO_EDIT_CARD", "UNDO_EXPIRED_CARD",
+                 "UNDO_UNAVAILABLE_CARD", "UNDO_COLLISION_CARD", "UNDO_BUTTON_EXPIRED_CARD", "ALREADY_DELETED_CARD",
+                 "NOT_DELETED_CARD", "PENDING_CANCELLED_CARD", "RETRY_CARD"):
+        yield f"p4-{name.removesuffix('_CARD').lower().replace('_', '-')}", card(getattr(messages, name))
+    # 4 savings goal
+    goal = {"name": "ซื้อหนังสือ", "due": "1 ม.ค. 70"}
+    for name, title, saved, target, pose_name, kind in (
+        ("created", "ตั้งเป้าหมายแล้ว", 0, 1500, "savings", "success"),
+        ("added", "บันทึกเงินออมแล้ว", 100, 1500, "savings", "success"),
+        ("view", "เป้าหมายการออม", 750, 1500, "savings", "info"),
+        ("reached", "ถึงเป้าหมายแล้ว", 1500, 1500, "celebrate", "success"),
+    ):
+        yield f"p4-savings-{name}", Reply(title, flex=savings_card(
+            title, goal["name"], saved=Decimal(saved), target=Decimal(target), due=goal["due"], kind=kind,
+            pose_url=pose_for(pose_name, base_url), icons=icons))
+    yield "p4-savings-none", card(messages.NO_SAVINGS_GOAL_CARD, buttons=(
+        notice_button(messages.SAVINGS_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in=messages.SAVINGS_EXAMPLE),))
+    # 5 latest transactions and the batch answer (6, the account card, is "accounts" above)
+    rows = [{**tx, "amount": Decimal(str(day * 10)), "date": DAY.replace(day=day),
+             "type": "income" if day % 4 == 0 else "expense", "category": "เงินเดือน" if day % 4 == 0 else "อาหาร"}
+            for day in range(12, 0, -1)]
+    yield "p4-recent", Reply("รายการล่าสุด", flex=recent_card(rows, liff_id, icons))
+    yield "p4-recent-empty", card(messages.RECENT_EMPTY_CARD)
+    yield "p4-batch", Reply("บันทึกครบ 12 รายการแล้ว", flex=batch_card(rows, liff_id, icons))
+    # 7 export
+    yield "p4-export", card(messages.EXPORT_READY_CARD, buttons=(
+        notice_button(messages.DOWNLOAD_BUTTON, uri="https://example.com/export/" + "A" * 43),))
+    yield "p4-export-none", card(messages.EXPORT_NO_DATA_CARD)
+    yield "p4-export-unavailable", card(messages.EXPORT_UNAVAILABLE_CARD)
+    # 8 suggestions and problem reports
+    feedback_example = notice_button(messages.FEEDBACK_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA,
+                                     fill_in=messages.FEEDBACK_EXAMPLE)
+    yield "p4-feedback", card(messages.FEEDBACK_INSTRUCTION_CARD, buttons=(feedback_example,))
+    yield "p4-feedback-rating", card(messages.FEEDBACK_INVALID_RATING_CARD, buttons=(feedback_example,))
+    yield "p4-feedback-long", card(messages.FEEDBACK_TOO_LONG_CARD)
+    yield "p4-feedback-thanks", card(messages.card_feedback_success(5))
+    yield "p4-report", card(messages.PROBLEM_INSTRUCTION_CARD)
+    yield "p4-report-long", card(messages.PROBLEM_TOO_LONG_CARD)
+    yield "p4-report-thanks", card(messages.card_problem_report_success("A1B2C3D4"))
+    # 9 help
+    yield "p4-help", card(messages.HELP_CARD)
+    for topic in HELP_TOPICS:
+        yield f"p4-help-{topic}", card(messages.card_help_topic(topic), max_lines=3)
+    # 10 a bad line in a batch
+    yield "p4-batch-error", card(messages.card_batch_error(3, "ข้าว ห้าสิบ", "รูปแบบจำนวนเงินไม่ถูกต้อง"))
+
+
+def pose_for(name: str, base_url: str | None) -> str | None:
+    return media_url(name, base_url)
 
 
 def _env(name: str) -> str:

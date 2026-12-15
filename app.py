@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 import ai_parser
 from account_rules import MAIN_ACCOUNT_NAME
-from dashboard import DashboardCategory, GoalProgress, account_card, dashboard_carousel
+from dashboard import DashboardCategory, GoalProgress, account_card, batch_card, dashboard_carousel, recent_card
 from database import init_db, session_scope
 from flex import (
     NOTICE_MAX_LINES,
@@ -42,6 +42,7 @@ from flex import (
     direction_quick_reply,
     help_quick_reply,
     notice_button,
+    savings_card,
     transaction_card,
 )
 from insights import advice, greeting
@@ -68,13 +69,55 @@ from messages import (
     UNKNOWN_EXAMPLE_BUTTON,
     RETRY_CARD,
     card_unknown,
+    ALREADY_DELETED_CARD,
+    DELETE_ALL_CANCELLED_CARD,
+    DELETE_ALL_EXPIRED_CARD,
+    DELETE_ALL_NO_DATA_CARD,
+    DELETE_ALL_SUCCESS_CARD,
+    DELETE_CANCELLED_CARD,
+    DELETE_EXPIRED_CARD,
+    DELETE_LATEST_COMMAND,
+    DELETE_ALL_COMMAND,
+    DELETE_MISSING_CARD,
+    DELETE_NOT_CONFIRMED_CARD,
+    INVALID_FOLLOWUP_CARD,
+    NOT_DELETED_CARD,
+    NOTHING_TO_DELETE_CARD,
+    NOTHING_TO_EDIT_CARD,
+    PENDING_CANCELLED_CARD,
+    PENDING_CONFLICT_CARD,
+    UNDO_BUTTON_EXPIRED_CARD,
+    UNDO_COLLISION_CARD,
+    UNDO_EXPIRED_CARD,
+    UNDO_UNAVAILABLE_CARD,
+    card_account_prompt,
+    card_batch_error,
+    card_delete_all_confirmation,
+    card_delete_confirmation,
+    card_pending_prompt,
+    FEEDBACK_EXAMPLE,
+    FEEDBACK_EXAMPLE_BUTTON,
+    FEEDBACK_INSTRUCTION_CARD,
+    FEEDBACK_INVALID_RATING_CARD,
+    FEEDBACK_TOO_LONG_CARD,
+    HELP_CARD,
+    NO_SAVINGS_GOAL_CARD,
+    PROBLEM_INSTRUCTION_CARD,
+    PROBLEM_TOO_LONG_CARD,
+    RECENT_EMPTY_CARD,
+    SAVINGS_EXAMPLE,
+    SAVINGS_EXAMPLE_BUTTON,
+    SAVINGS_TITLES,
+    card_feedback_success,
+    card_help_topic,
+    card_problem_report_success,
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
     AI_EXPIRED,
     AI_LIMIT_NOTICE,
     AI_PROPOSAL_TITLE,
     Notice,
-    HELP_TOPIC_TEXT,
+    HELP_TOPIC_ALT,
     format_amount,
     format_already_deleted,
     format_batch_confirmation,
@@ -82,6 +125,7 @@ from messages import (
     format_compose_prompt,
     format_not_deleted,
     format_undo_button_expired,
+    format_buddhist_date,
     format_buddhist_month,
     format_delete_all_cancelled,
     format_delete_all_confirmation_prompt,
@@ -399,6 +443,55 @@ def _unknown_reply(reason: str | None = None) -> Reply:
     return _card(card_unknown(reason), alt=format_unknown_message(reason), buttons=(example, help_button))
 
 
+def _confirm_buttons() -> tuple[dict, ...]:
+    """[ยืนยัน] and [ยกเลิก] send the exact words the user would type, so the text path decides."""
+
+    return (notice_button(CONFIRM_COMMAND, text=CONFIRM_COMMAND, style="danger"),
+            notice_button(CANCEL_COMMAND, text=CANCEL_COMMAND, style="secondary"))
+
+
+def _cancel_buttons() -> tuple[dict, ...]:
+    return (notice_button(CANCEL_COMMAND, text=CANCEL_COMMAND, style="secondary"),)
+
+
+def _retry_button(command: str) -> tuple[dict, ...]:
+    return (notice_button(command, text=command),)
+
+
+def _delete_prompt(item: Any, session: Session) -> Reply:
+    data = _transaction_data(item, session)
+    return _card(card_delete_confirmation(data), alt=format_delete_confirmation_prompt(data),
+                 buttons=_confirm_buttons(), quick_reply=confirm_quick_reply())
+
+
+def _example_button(label: str, text: str) -> tuple[dict, ...]:
+    """A button that only types ``text`` into the keyboard; nothing is sent until the user does."""
+
+    return (notice_button(label, data=COMPOSE_KEYBOARD_DATA, fill_in=text),)
+
+
+def _no_savings_goal_reply() -> Reply:
+    return _card(NO_SAVINGS_GOAL_CARD, alt=format_no_savings_goal(),
+                 buttons=_example_button(SAVINGS_EXAMPLE_BUTTON, SAVINGS_EXAMPLE))
+
+
+def _savings_reply(variant: str, goal: Any, alt: str) -> Reply:
+    """Group 4: the goal with its progress bar; the pig celebrates once the goal is reached."""
+
+    target = Decimal(str(goal.target_amount))
+    saved = Decimal(str(goal.saved_amount))
+    reached = target > 0 and saved >= target
+    base_url = _media_base_url()
+    pose = "celebrate" if reached else "savings"
+    card = savings_card(
+        SAVINGS_TITLES["reached" if reached else variant], goal.title, saved=saved, target=target,
+        due=format_buddhist_date(goal.deadline) if goal.deadline else "",
+        kind="info" if variant == "view" and not reached else "success",
+        pose_url=media_url(pose, base_url), icons=_chat_icons(),
+    )
+    return Reply(alt, flex=card)
+
+
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
     """Card fields plus this category's total for the Bangkok month of ``occurred_on``."""
 
@@ -435,8 +528,6 @@ def _edited_reply(line_user_id: str, item: Any, session: Session) -> Reply:
 
 def _deleted_reply(line_user_id: str, item: Any, action_id: str | None, session: Session) -> Reply:
     text = format_delete_success(_transaction_data(item, session))
-    if action_id is None:
-        return Reply(text)
     tx, total = _card_context(line_user_id, item, session)
     return Reply(text, flex=deleted_card(tx, total, action_id=action_id, image_url=_card_image("delete"),
                                           icons=_chat_icons(),
@@ -444,8 +535,12 @@ def _deleted_reply(line_user_id: str, item: Any, action_id: str | None, session:
 
 
 def _pending_prompt(*, amount: Any, description: str | None) -> Reply:
-    text = format_pending_transaction_prompt(amount=amount, description=description)
-    return Reply(text, quick_reply=direction_quick_reply() if amount is not None else ())
+    # The chips are the answer buttons, exactly as before the prompt became a card.
+    return _card(
+        card_pending_prompt(amount=amount, description=description),
+        alt=format_pending_transaction_prompt(amount=amount, description=description),
+        quick_reply=direction_quick_reply() if amount is not None else (),
+    )
 
 
 def _goal_data(goal: Any) -> dict[str, Any]:
@@ -517,7 +612,7 @@ START_RECEIPT = "ตั้งค่าหมูตุ๋นเสร็จแล
 def _edit_receipt_reply(line_user_id: str, transaction_id: int, session: Session) -> str | Reply:
     item = get_transaction(line_user_id, transaction_id, session=session)
     if item is None:
-        return format_already_deleted()
+        return _card(ALREADY_DELETED_CARD, alt=format_already_deleted())
     return _edited_reply(line_user_id, item, session)
 
 
@@ -545,8 +640,8 @@ def _delete_receipt_reply(
         )
         return _deleted_reply(line_user_id, snapshot, action.action_id, session)
     if get_transaction(line_user_id, transaction_id, session=session) is not None:
-        return format_not_deleted()
-    return format_already_deleted()
+        return _card(NOT_DELETED_CARD, alt=format_not_deleted())
+    return _card(ALREADY_DELETED_CARD, alt=format_already_deleted())
 
 
 class _ChatLexicon:
@@ -648,16 +743,23 @@ def _unresolved_reply(
                      tuple(list_account_names(line_user_id, session=session).values()))
 
 
-def _account_prompt(command: AccountCommandError) -> Reply:
+def _account_choices(pairs: tuple[tuple[str, str], ...]) -> tuple[dict, ...]:
+    """Quick replies that resend the whole message with one account name filled in."""
+
     choices = []
-    for name, text in command.choices:
+    for name, text in pairs:
         if len(text.encode("utf-16-le")) // 2 > 300:
             continue
         label = name.encode("utf-16-le")[:40].decode("utf-16-le", errors="ignore")
         choices.append({"type": "action", "action": {"type": "message", "label": label, "text": text}})
         if len(choices) == 13:
             break
-    return Reply(command.reason, quick_reply=tuple(choices))
+    return tuple(choices)
+
+
+def _account_prompt(command: AccountCommandError) -> Reply:
+    return _card(card_account_prompt(command.reason), alt=command.reason,
+                 quick_reply=_account_choices(command.choices))
 
 
 def handle_text_message(
@@ -718,8 +820,8 @@ def handle_text_message(
     report = parse_problem_report(text)
     if isinstance(report, InvalidProblemReportCommand):
         if report.error == ProblemReportError.TOO_LONG:
-            return format_problem_report_too_long()
-        return format_problem_report_instruction()
+            return _card(PROBLEM_TOO_LONG_CARD, alt=format_problem_report_too_long())
+        return _card(PROBLEM_INSTRUCTION_CARD, alt=format_problem_report_instruction())
     if report is not None:
         try:
             report_action = get_pending_action(
@@ -751,7 +853,8 @@ def handle_text_message(
             )
         except PendingActionConflictError:
             return _retry_reply()
-        return format_problem_report_success(saved_report.id)
+        return _card(card_problem_report_success(saved_report.id),
+                     alt=format_problem_report_success(saved_report.id))
 
     # Serialize category cascades with financial commands before any pending mutation.
     lock_user_category_references(line_user_id, session=session)
@@ -785,16 +888,18 @@ def handle_text_message(
 
     if action_result.state == PendingActionState.EXPIRED_CLEANED:
         if normalized_text in {"ยืนยัน", "ยกเลิก"} and action_type == "confirm_delete":
-            return PENDING_ACTION_EXPIRED_REPLY
+            return _card(DELETE_EXPIRED_CARD, alt=PENDING_ACTION_EXPIRED_REPLY,
+                         buttons=_retry_button(DELETE_LATEST_COMMAND))
         if (
             normalized_text in {"ยืนยัน", "ยกเลิก"}
             and action_type == "confirm_delete_all"
         ):
-            return format_delete_all_expired()
+            return _card(DELETE_ALL_EXPIRED_CARD, alt=format_delete_all_expired(),
+                         buttons=_retry_button(DELETE_ALL_COMMAND))
         if normalized_text == "เลิกทำ":
             if action_type == "undo_delete":
-                return format_undo_expired()
-            return format_undo_unavailable()
+                return _card(UNDO_EXPIRED_CARD, alt=format_undo_expired())
+            return _card(UNDO_UNAVAILABLE_CARD, alt=format_undo_unavailable())
 
     if action is not None and action.action_type == "confirm_delete":
         if normalized_text == "ยืนยัน":
@@ -810,7 +915,7 @@ def handle_text_message(
             except PendingActionConflictError:
                 return _retry_reply()
             if item is None:
-                return "ไม่พบรายการที่ต้องการลบ รายการอาจถูกลบไปแล้ว"
+                return _card(DELETE_MISSING_CARD, alt="ไม่พบรายการที่ต้องการลบ รายการอาจถูกลบไปแล้ว")
             undo = get_pending_action(line_user_id, now=_utc_now(), session=session).action
             return _deleted_reply(line_user_id, item, undo.action_id if undo is not None else None, session)
         if normalized_text == "ยกเลิก":
@@ -822,9 +927,10 @@ def handle_text_message(
                 session=session,
             ):
                 return _retry_reply()
-            return "ยกเลิกการลบแล้ว"
+            return _card(DELETE_CANCELLED_CARD, alt="ยกเลิกการลบแล้ว")
         if normalized_text == "เลิกทำ":
-            return format_delete_not_confirmed_yet()
+            return _card(DELETE_NOT_CONFIRMED_CARD, alt=format_delete_not_confirmed_yet(),
+                         buttons=_confirm_buttons())
 
     if action is not None and action.action_type == "confirm_delete_all":
         if normalized_text == "ยืนยัน":
@@ -838,7 +944,7 @@ def handle_text_message(
                 )
             except PendingActionConflictError:
                 return _retry_reply()
-            return format_delete_all_success()
+            return _card(DELETE_ALL_SUCCESS_CARD, alt=format_delete_all_success())
         if normalized_text == "ยกเลิก":
             if not delete_pending_action(
                 line_user_id,
@@ -848,9 +954,9 @@ def handle_text_message(
                 session=session,
             ):
                 return _retry_reply()
-            return format_delete_all_cancelled()
+            return _card(DELETE_ALL_CANCELLED_CARD, alt=format_delete_all_cancelled())
         if normalized_text == "เลิกทำ":
-            return format_undo_unavailable()
+            return _card(UNDO_UNAVAILABLE_CARD, alt=format_undo_unavailable())
 
     if action is not None and action.action_type == "undo_delete":
         if normalized_text == "เลิกทำ":
@@ -865,7 +971,7 @@ def handle_text_message(
             except PendingActionConflictError:
                 return _retry_reply()
             if outcome.outcome == RestoreOutcome.ID_COLLISION:
-                return format_undo_id_collision()
+                return _card(UNDO_COLLISION_CARD, alt=format_undo_id_collision())
             assert outcome.transaction is not None
             return _transaction_reply(
                 "restore",
@@ -878,7 +984,7 @@ def handle_text_message(
             return _unknown_reply()
 
     if normalized_text == "เลิกทำ":
-        return format_undo_unavailable()
+        return _card(UNDO_UNAVAILABLE_CARD, alt=format_undo_unavailable())
 
     try:
         pending = get_pending_transaction(
@@ -897,16 +1003,18 @@ def handle_text_message(
             session=session,
         ):
             return _retry_reply()
-        return "ยกเลิกรายการที่ค้างอยู่แล้ว"
+        return _card(PENDING_CANCELLED_CARD, alt="ยกเลิกรายการที่ค้างอยู่แล้ว")
 
     lexicon = _ChatLexicon(line_user_id, session)
     accounts = list_account_names(line_user_id, session=session)
     batch = parse_batch(text, now=event_time, lexicon=lexicon, accounts=accounts)
     if isinstance(batch, BatchError):
-        message = format_batch_error(batch.line_number, batch.line_text, batch.reason)
-        if batch.account_choices:
-            return _account_prompt(AccountCommandError(CommandKind.AMBIGUOUS, message, batch.account_choices))
-        return message
+        # The card's title names the offending line; the chips only appear for an unknown account.
+        return _card(
+            card_batch_error(batch.line_number, batch.line_text, batch.reason),
+            alt=format_batch_error(batch.line_number, batch.line_text, batch.reason),
+            quick_reply=_account_choices(batch.account_choices),
+        )
     if isinstance(batch, BatchCommand):
         if pending_delete_confirmation is not None and not invalidate_pending_action(
             line_user_id,
@@ -941,7 +1049,9 @@ def handle_text_message(
         ]
         for _ in saved_items:
             record_pilot_event(session, line_user_id, "save", at=event_time)
-        return format_batch_confirmation([_transaction_data(item, session) for item in saved_items])
+        data = [_transaction_data(item, session) for item in saved_items]
+        return Reply(format_batch_confirmation(data), flex=batch_card(
+            data, _liff_id(), _chat_icons(), load_category_styles(line_user_id, session=session)))
 
     command = parse_command(text, now=event_time, lexicon=lexicon, accounts=accounts)
     if isinstance(command, AccountCommandError):
@@ -950,10 +1060,12 @@ def handle_text_message(
     # Recognized feedback, including errors, never enters draft follow-up logic.
     if isinstance(command, InvalidFeedbackCommand):
         if command.error == FeedbackError.INSTRUCTION:
-            return format_feedback_instruction()
+            return _card(FEEDBACK_INSTRUCTION_CARD, alt=format_feedback_instruction(),
+                         buttons=_example_button(FEEDBACK_EXAMPLE_BUTTON, FEEDBACK_EXAMPLE))
         if command.error == FeedbackError.COMMENT_TOO_LONG:
-            return format_feedback_comment_too_long()
-        return format_feedback_invalid_rating()
+            return _card(FEEDBACK_TOO_LONG_CARD, alt=format_feedback_comment_too_long())
+        return _card(FEEDBACK_INVALID_RATING_CARD, alt=format_feedback_invalid_rating(),
+                     buttons=_example_button(FEEDBACK_EXAMPLE_BUTTON, FEEDBACK_EXAMPLE))
 
     if isinstance(command, FeedbackCommand):
         try:
@@ -972,7 +1084,7 @@ def handle_text_message(
             )
         except PendingActionConflictError:
             return _retry_reply()
-        return format_feedback_success(command.rating)
+        return _card(card_feedback_success(command.rating), alt=format_feedback_success(command.rating))
 
     if isinstance(command, UnresolvedEditCommand):
         return _unknown_reply(command.reason)
@@ -995,7 +1107,7 @@ def handle_text_message(
             now=_utc_now(),
         )
         if item is None:
-            return "ไม่มีรายการให้แก้ไข"
+            return _card(NOTHING_TO_EDIT_CARD, alt="ไม่มีรายการให้แก้ไข")
         record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
@@ -1028,7 +1140,7 @@ def handle_text_message(
             now=_utc_now(),
         )
         if item is None:
-            return "ไม่มีรายการให้แก้ไข"
+            return _card(NOTHING_TO_EDIT_CARD, alt="ไม่มีรายการให้แก้ไข")
         record_pilot_event(session, line_user_id, "edit", at=event_time)
         return _edited_reply(line_user_id, item, session)
 
@@ -1108,9 +1220,9 @@ def handle_text_message(
                 description=followup.description,
             )
         elif followup.reason == FOLLOWUP_CONFLICT_REASON:
-            return format_pending_conflict()
+            return _card(PENDING_CONFLICT_CARD, alt=format_pending_conflict(), buttons=_cancel_buttons())
         else:
-            return format_invalid_followup()
+            return _card(INVALID_FOLLOWUP_CARD, alt=format_invalid_followup(), buttons=_cancel_buttons())
 
     if isinstance(command, IncompleteCommand):
         if not create_pending_transaction(
@@ -1178,7 +1290,7 @@ def handle_text_message(
             command.amount,
             session=session,
         )
-        return format_savings_goal_created(_goal_data(goal))
+        return _savings_reply("created", goal, format_savings_goal_created(_goal_data(goal)))
 
     if isinstance(command, SavingsProgressCommand):
         if pending_delete_all is not None and not invalidate_pending_action(
@@ -1196,8 +1308,8 @@ def handle_text_message(
                 session=session,
             )
         except LookupError:
-            return format_no_savings_goal()
-        return format_savings_added(_goal_data(goal))
+            return _no_savings_goal_reply()
+        return _savings_reply("added", goal, format_savings_added(_goal_data(goal)))
 
     if isinstance(command, UnresolvedCommand):
         if command.kind == CommandKind.AMBIGUOUS:
@@ -1211,16 +1323,21 @@ def handle_text_message(
         return _unknown_reply()
 
     if command.kind == CommandKind.HELP:
-        return Reply(format_help_message(), quick_reply=_help_chips())
+        return _card(HELP_CARD, alt=format_help_message(), quick_reply=_help_chips())
 
     if command.kind == CommandKind.RECENT:
-        items = list_recent_transactions(line_user_id, limit=5, session=session)
-        return format_recent_transactions([_transaction_data(item, session) for item in items])
+        items = list_recent_transactions(line_user_id, limit=10, session=session)
+        data = [_transaction_data(item, session) for item in items]
+        if not data:
+            return _card(RECENT_EMPTY_CARD, alt=format_recent_transactions(data),
+                         buttons=_example_button(UNKNOWN_EXAMPLE_BUTTON, UNKNOWN_EXAMPLE))
+        return Reply(format_recent_transactions(data), flex=recent_card(
+            data, _liff_id(), _chat_icons(), load_category_styles(line_user_id, session=session)))
 
     if command.kind == CommandKind.DELETE_ALL:
         summary = get_user_data_summary(line_user_id, now=processing_time, session=session)
         if not summary.has_any_data:
-            return format_delete_all_no_data()
+            return _card(DELETE_ALL_NO_DATA_CARD, alt=format_delete_all_no_data())
         if action is not None:
             if not replace_pending_action_with_delete_all(
                 line_user_id,
@@ -1239,8 +1356,10 @@ def handle_text_message(
             session=session,
         ):
             return _retry_reply()
-        return Reply(
-            format_delete_all_confirmation_prompt(summary.transaction_count),
+        return _card(
+            card_delete_all_confirmation(summary.transaction_count),
+            alt=format_delete_all_confirmation_prompt(summary.transaction_count),
+            buttons=_confirm_buttons(),
             quick_reply=confirm_quick_reply(),
         )
 
@@ -1248,7 +1367,7 @@ def handle_text_message(
         item = get_latest_transaction(line_user_id, session=session)
         if action is not None and action.action_type == "undo_delete":
             if item is None:
-                return "ไม่มีรายการให้ลบ"
+                return _card(NOTHING_TO_DELETE_CARD, alt="ไม่มีรายการให้ลบ")
             if not replace_pending_action_with_confirm(
                 line_user_id,
                 action.version,
@@ -1260,7 +1379,7 @@ def handle_text_message(
             ):
                 return _retry_reply()
             record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
-            return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
+            return _delete_prompt(item, session)
         if pending_delete_confirmation is not None and not invalidate_pending_action(
             line_user_id,
             pending_delete_confirmation.version,
@@ -1270,7 +1389,7 @@ def handle_text_message(
         ):
             return _retry_reply()
         if item is None:
-            return "ไม่มีรายการให้ลบ"
+            return _card(NOTHING_TO_DELETE_CARD, alt="ไม่มีรายการให้ลบ")
         if not create_pending_action(
             line_user_id,
             action_type="confirm_delete",
@@ -1280,13 +1399,13 @@ def handle_text_message(
         ):
             return _retry_reply()
         record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
-        return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
+        return _delete_prompt(item, session)
 
     if command.kind == CommandKind.SAVINGS_STATUS:
         goal = get_savings_goal(line_user_id, session=session)
         if goal is None:
-            return format_no_savings_goal()
-        return format_savings_goal(_goal_data(goal))
+            return _no_savings_goal_reply()
+        return _savings_reply("view", goal, format_savings_goal(_goal_data(goal)))
 
     return _unknown_reply()
 
@@ -1396,7 +1515,7 @@ def handle_postback(
     """Run one of MooTun's own card/quick-reply postbacks for this user only."""
 
     if isinstance(command, HelpTopic):
-        return HELP_TOPIC_TEXT[command.topic]
+        return _card(card_help_topic(command.topic), alt=HELP_TOPIC_ALT[command.topic], max_lines=3)
 
     if isinstance(command, ComposePrompt):
         return Reply(format_compose_prompt(), flex=compose_card())
@@ -1414,7 +1533,7 @@ def handle_postback(
         except PendingActionConflictError:
             return _retry_reply()
         if result.outcome is DeleteOutcome.NOT_FOUND:
-            return format_already_deleted()
+            return _card(ALREADY_DELETED_CARD, alt=format_already_deleted())
         return _deleted_reply(line_user_id, result.transaction, result.action_id, session)
 
     if isinstance(command, Undo):
@@ -1428,7 +1547,7 @@ def handle_postback(
             or action.action_type != "undo_delete"
             or action.action_id != command.action_id
         ):
-            return format_undo_button_expired()
+            return _card(UNDO_BUTTON_EXPIRED_CARD, alt=format_undo_button_expired())
         try:
             outcome = restore_deleted_transaction(
                 line_user_id,
@@ -1440,7 +1559,7 @@ def handle_postback(
         except PendingActionConflictError:
             return _retry_reply()
         if outcome.outcome == RestoreOutcome.ID_COLLISION:
-            return format_undo_id_collision()
+            return _card(UNDO_COLLISION_CARD, alt=format_undo_id_collision())
         assert outcome.transaction is not None
         return _transaction_reply(
             "restore",

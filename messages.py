@@ -261,14 +261,11 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
         if kind == "รายรับ":
             income_total += amount
             sign = "+"
-            icon = "🟢"
         elif kind == "โอน":
             sign = ""
-            icon = "↔"
         else:
             expense_total += amount
             sign = "−"
-            icon = "🔴"
         note = _note(item)
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         label = f"{note} · {category}" if note else category
@@ -276,7 +273,7 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
             label = f"{label} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time"))
         date_suffix = f" · {happened_on}" if happened_on else ""
-        item_lines.append(f"{icon} {label} · {sign}{format_amount(amount)} บาท{date_suffix}")
+        item_lines.append(f"{label} · {sign}{format_amount(amount)} บาท{date_suffix}")
 
     summary_lines: list[str] = []
     if income_total > 0:
@@ -456,13 +453,12 @@ def format_recent_transactions(
     for item in items:
         kind = _kind(item.get("type"))
         sign = {"รายรับ": "+", "รายจ่าย": "−", "โอน": ""}[kind]
-        icon = {"รายรับ": "🟢", "รายจ่าย": "🔴", "โอน": "↔"}[kind]
         amount = format_amount(abs(_decimal(item.get("amount", 0))))
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         if item.get("account_route"):
             category = f"{category} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time")) or "ไม่ระบุวันที่"
-        lines.append(f"{icon} {happened_on} · {category} · {sign}{amount} บาท")
+        lines.append(f"{happened_on} · {category} · {sign}{amount} บาท")
 
     return limit_line_text("\n".join(lines))
 
@@ -515,14 +511,14 @@ def format_savings_goal(goal: Mapping[str, object]) -> str:
     display_percent = min(percent, Decimal("100"))
 
     lines = [
-        f"🎯 {name}",
+        name,
         f"ออมแล้ว {format_amount(saved)} จาก {format_amount(target)} บาท "
         f"({_format_percent(display_percent)}%)",
     ]
     if remaining:
         lines.append(f"ยังขาดอีก {format_amount(remaining)} บาทจะถึงเป้าหมาย")
     elif target > 0:
-        lines.append("ออมถึงเป้าหมายแล้ว 🎉")
+        lines.append("ออมถึงเป้าหมายแล้ว")
 
     due_date = _format_date(goal.get("due_date"))
     if due_date:
@@ -696,6 +692,11 @@ HELP_TOPIC_TEXT: Final[dict[str, str]] = {
     topic: f"[{title}]\n\n{_HELP_TOPIC_BODIES[topic]}" for topic, title in HELP_TOPIC_TITLES.items()
 }
 
+# A card's altText may hold one emoji; the topic's own icon stays and the pig of the body goes.
+HELP_TOPIC_ALT: Final[dict[str, str]] = {
+    topic: text.replace("🐷 ", "", 1) for topic, text in HELP_TOPIC_TEXT.items()
+}
+
 # The rich menu's "จด" tile answers with this card text (flex.compose_card).
 COMPOSE_PROMPT_LINES: Final = (
     "🐷 กรุณาพิมพ์รายการ ตัวอย่างเช่น",
@@ -865,6 +866,13 @@ def _short(text: object, limit: int) -> str:
     return value if len(value) <= limit else f"{value[: limit - 1].rstrip()}…"
 
 
+def _plain_reason(reason: str | None) -> str:
+    """The user-facing reason for a card body: the generic heading loses its pig emoji."""
+
+    heading = friendly_reason(reason)
+    return UNKNOWN_CARD.title if heading == UNKNOWN_HEADING else heading
+
+
 def card_unknown(reason: str | None = None) -> Card:
     """Group 1: the generic "cannot read" card, or the specific reason in one line."""
 
@@ -920,7 +928,7 @@ def card_batch_error(line_number: int, line_text: str, reason: str | None) -> Ca
     """Group 10: nothing was saved; the title carries the offending line's number."""
 
     return Card("ask", f"บรรทัดที่ {line_number} ยังไม่ชัดเจน",
-                (f'"{_short(line_text, 60)}"', friendly_reason(reason)), "confused",
+                (f'"{_short(line_text, 60)}"', _plain_reason(reason)), "confused",
                 "ระบบยังไม่ได้บันทึกรายการใด กรุณาแก้ไขบรรทัดนี้แล้วส่งใหม่")
 
 
