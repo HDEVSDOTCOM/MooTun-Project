@@ -8,7 +8,7 @@ Each picture is a brand-pink background, a phone mock that draws our chat (or th
 HTML/CSS, and the pig in the pose that fits the topic. No heading text goes in the picture: the
 card's heading and line are Flex text. Pillow has no raqm, so stacked Thai vowels would render
 broken; Chromium shapes Thai correctly, which is why this renders HTML like ``icons/render.py``.
-All five share one size (``flex.WELCOME_HERO_RATIO``) and stay under ``MAX_BYTES``.
+All five share one size (``flex.WELCOME_HERO_RATIO``), fit LINE's 1024 px image limit and stay under ``MAX_BYTES``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from media import MEDIA_DIR, WELCOME_COUNT, _file_for  # noqa: E402
 
-WIDTH, HEIGHT = 1040, 676  # 20:13, the same as flex.WELCOME_HERO_RATIO
+WIDTH, HEIGHT = 1040, 676  # layout size in CSS px, 20:13 like flex.WELCOME_HERO_RATIO
+OUT_WIDTH, OUT_HEIGHT = 1000, 650  # saved size: LINE shows at most 1024x1024 px, still exactly 20:13
 MAX_BYTES = 300 * 1024
 # Card number -> pig pose (plan/active/cards_everywhere_goal_prompts.md, "การ์ดต้อนรับ").
 POSES = {1: "record", 2: "edit", 3: "summary", 4: "ai", 5: "ready"}
@@ -197,7 +198,7 @@ def render(numbers: list[int]) -> dict[int, bytes]:
     images = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=OUT_WIDTH / WIDTH)
         for number in numbers:
             page.set_content(_html(number))
             page.wait_for_timeout(150)  # fonts and data images settle

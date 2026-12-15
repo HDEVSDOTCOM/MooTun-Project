@@ -217,3 +217,4 @@ def test_committed_pictures_share_one_size_and_stay_small():
     assert len(sizes) == 1
     ((w, h),) = sizes
     assert w * height == h * width
+    assert w <= 1024 and h <= 1024  # LINE does not show a Flex image beyond 1024 x 1024 px

@@ -219,8 +219,8 @@ is a `richmenu=compose` postback that opens the keyboard with "ข้าว 50" 
 the small print about data per LINE account. No AI card follows. `เริ่มใช้งาน` with anything after
 it answers `replies.onboarding_usage_reply` (an `ask` card whose button sends the exact command).
 A first-seen `follow` starts the loading indicator like messages do; a failure never blocks the reply.
-Pictures: `media/welcome-<1-5>.<8 hex>.jpg` (JPEG, one 20:13 size, at most 300 KB, served as
-`image/jpeg`), made by `python welcome_images.py` (dev-only; Playwright Chromium renders an HTML
+Pictures: `media/welcome-<1-5>.<8 hex>.jpg` (JPEG, one 20:13 size of 1000×650, at most 300 KB, served as
+`image/jpeg`; LINE shows a Flex image only up to 1024×1024 px, and `test_media_limits.py` enforces that for every file in `media/`), made by `python welcome_images.py` (dev-only; Playwright Chromium renders an HTML
 phone mock plus the card's pig pose, because Pillow cannot shape stacked Thai vowels; `--only N`,
 `--sheet FILE`). A missing picture drops only that hero (a pink band stands in); the heading and
 line are never inside the picture.
