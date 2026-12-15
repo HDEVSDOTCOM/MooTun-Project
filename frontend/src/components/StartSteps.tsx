@@ -70,7 +70,8 @@ function CategoryTile({ item, on, onToggle }: { item: CategoryItem; on: boolean;
       )}
     </>
   );
-  const box = `relative flex min-h-14 items-center gap-2.5 rounded-xl border-2 px-2.5 py-1.5 text-start transition-colors duration-150 ${tone}`;
+  // The margin keeps a focused tile clear of the buttons stuck to the bottom of the page.
+  const box = `relative flex min-h-14 scroll-mb-40 items-center gap-2.5 rounded-xl border-2 px-2.5 py-1.5 text-start transition-colors duration-150 ${tone}`;
   return locked ? <div className={box}>{content}</div>
     : <button type="button" aria-pressed={on} onClick={onToggle} className={box}>{content}</button>;
 }
@@ -100,7 +101,7 @@ export function Chips<T extends string>({ label, value, options, onChange, class
           className={`relative grid min-h-12 cursor-pointer place-items-center rounded-xl border-2 px-3 text-center text-sm font-medium transition-colors duration-150 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand ${
             value === option.value ? "border-brand bg-brand-soft text-ink" : "border-line bg-card text-ink-2"}`}>
           <input type="radio" name={name} value={option.value} checked={value === option.value}
-            onChange={() => onChange(option.value)} className="sr-only" />
+            onChange={() => onChange(option.value)} className="sr-only scroll-mb-40" />
           {option.label}
         </label>
       ))}

@@ -41,7 +41,7 @@ with no query string). Verified tokens are cached in `app.state.webapp_verify_ca
 `sha256(channel_id + ":" + token)` — never storing raw bearer tokens — with TTL capped at
 `min(cached_at + 60s, exp)` and immediate eviction on clock jump or expiry; failed
 verifications are never cached. `webapp_routes.py` serves the APIs, the SPA shell for
-`/app/` and the tab paths in `SPA_TABS`, and hashed files from `webapp/dist/assets`. Pytest
+`/app/`, the tab paths in `SPA_TABS` and the standalone pages in `SPA_PAGES` (`start`), and hashed files from `webapp/dist/assets`. Pytest
 uses a stand-in dist (see the `web` fixture), so backend tests never need a frontend build.
 
 The Mini App applies the theme in `main.tsx` before render. Settings saves the
@@ -107,7 +107,8 @@ UTF-16 surrogates with a Thai `422 INVALID_FIELD` (`webapp_edit.reject_unsafe_te
 PostgreSQL cannot store them, and SQLite tests would never show the production 500.
 
 Retry-prone Mini App writes (`POST /api/me/transactions`, `POST /api/me/savings/progress`,
-  `POST /api/me/feedback`, `POST /api/me/categories`, `POST /api/me/accounts`) take a client-generated 32-character
+  `POST /api/me/feedback`, `POST /api/me/categories`, `POST /api/me/accounts`,
+  `POST /api/me/onboarding/complete`) take a client-generated 32-character
 lowercase hex `request_id` and claim
 `web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same
 DB transaction (`reply_sent=True`; `response_text` holds only the created row id when needed
@@ -235,6 +236,38 @@ merges structured evidence only; never concatenate draft text with follow-up tex
 
 - Tests and docs live at repo root (`test_*.py`, `PRODUCT_SPEC.md`, `PILOT_TEST.md`).
 
+### Start page (`/app/start`)
+
+First-time setup in the Mini App: `frontend/src/routes/Start.tsx` (steps, answers, saving) and
+`components/StartSteps.tsx` (controls). It is a page, not a tab: `SPA_TABS`/`TABS` stay at five, and
+`App.tsx` renders it without the header, tab bar or +. Steps: default categories to show, the main
+account's opening balance (`PATCH /api/me/accounts/main`), the savings goal (`PUT /api/me/savings`,
+keeping an existing deadline), AI consent (only when `ai_available`), and where the user heard
+about MooTun. Every step can be skipped. [ถัดไป] writes only a changed answer; skipping drops the
+unsaved one. Typed answers stay in memory while the app is hidden, and `localStorage`
+`mootun:start-step` holds only the step's name so a closed page continues there. Reopening after
+finishing starts at step 1 with the saved values. Preview walks the steps without writing.
+
+The last button completes onboarding, sends `ตั้งค่าหมูตุ๋นเสร็จแล้ว` as the user and closes the
+Mini App; when LINE cannot send (outside a chat, or no `chat_message.write` scope) it opens the
+summary instead, without an error. `app.START_RECEIPT` answers that exact text before any
+pending-state read with `replies.start_ready_reply`, whose button opens the keyboard with
+"ข้าว 50" typed in (`flex.notice_button(fill_in=)`, postback `richmenu=compose`).
+
+- `GET /api/me/onboarding` (no query) returns `{completed, source, ai_available}`.
+- `POST /api/me/onboarding/complete` takes exactly `{request_id, source}`; `source` is one of
+  `webapp_edit.ONBOARDING_SOURCES` or null. Returns `200` with the same shape as the GET, also on
+  replay (`404` if Delete All removed it since). A repeat changes `source`, never `completed_at`.
+- `PUT /api/me/category-visibility` takes exactly `{expense_hidden, income_hidden}`, replaces the
+  whole hidden set and returns it in default order. Only default categories of that type are
+  accepted: custom ones, `อื่นๆ` and `รายรับอื่นๆ` give `422 INVALID_FIELD`.
+
+`onboarding_profiles` (one row per finished user) and `hidden_default_categories` (one row per hidden
+name) are removed by Delete All, and both writes share the owner write lock and discard a pending
+delete-all. Hiding affects only the Mini App's add/edit pickers (`visibleCategories`): `GET
+/api/me/categories` keeps the full name lists and marks items `hidden`; the rules, the AI, saved
+rows and what the API accepts are unchanged, and a row's own hidden category stays selectable.
+
 ### Phase 4B: AI-assisted reading
 
 `ai_parser.py` is an outer layer, not part of the rules parser. Only an
@@ -285,7 +318,7 @@ and links ("อ่านรายละเอียด", when LIFF is configured
 the full text and the configured host. For a Gemini host the card adds
 `messages.AI_FREE_TIER_FOOTNOTE` and both Mini App prompts `messages.AI_FREE_TIER_NOTICE` (free
 tier: may be trained on and read by people, 18+) unless `AI_PAID_TIER=on`. The Mini App shows
-`AiConsentPrompt` until answered. The `ai_consent_prompt` table is no longer written (Delete All
+asks only in step 4 of the start page and in Settings, never on the tabs. The `ai_consent_prompt` table is no longer written (Delete All
 still clears old rows). Nothing reaches the provider before a yes.
 With `AI_BASE_URL` set the key is `AI_API_KEY`, never `ANTHROPIC_API_KEY`. A stored yes
 counts only for the host it was given to (`ai_consent.provider`, NULL = Anthropic); a no stays a no. Missing key or flag off leaves the existing
@@ -333,8 +366,8 @@ Category routes verify the LIFF owner and accept no query parameters:
 
 - `GET /api/me/categories` uses `ReadOnlySession`. Returns `{expense, income, items}`;
   the name lists keep defaults first, followed by the owner's categories in sort
-  order. Each item is `{id, name, transaction_type, icon, hue, keywords, is_default}`;
-  defaults have `id: null`, `keywords: []`, and `is_default: true`.
+  order. Each item is `{id, name, transaction_type, icon, hue, keywords, is_default, hidden}`;
+  defaults have `id: null`, `keywords: []`, and `is_default: true`; only defaults can be `hidden`.
 - `POST /api/me/categories` takes exactly `{request_id, transaction_type, name, icon,
   hue, keywords}`. Returns `201` with the item; the normal `web:` idempotency claim is
   in the same transaction. Replay returns `200` with the current item, or `404` if
