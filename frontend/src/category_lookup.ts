@@ -37,6 +37,13 @@ export function buildCategoryLookup(data: Categories | null | undefined): Catego
   return byType.size ? { byType, byName } : EMPTY_LOOKUP;
 }
 
+/** The names a picker offers for one type: all but the defaults the user hid. */
+export function visibleCategories(data: Categories, kind: "expense" | "income"): string[] {
+  const hidden = new Set(
+    data.items?.filter((item) => item.hidden && item.transaction_type === kind).map((item) => item.name));
+  return hidden.size ? data[kind].filter((name) => !hidden.has(name)) : data[kind];
+}
+
 export function findCategoryLook(lookup: CategoryLookup, name: string, type?: Kind): CategoryLook | null {
   return (type ? lookup.byType.get(typeKey(type, name)) : undefined) ?? lookup.byName.get(name) ?? null;
 }

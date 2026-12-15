@@ -3,7 +3,7 @@ import { normalizeAmount } from "../amount";
 import { transferAccountError, useAccountChoices } from "../accounts";
 import { ApiError, sendMe, type Categories, type EditBody, type TransactionItem } from "../api";
 import { useCategories } from "../categories";
-import { buildCategoryLookup } from "../category_lookup";
+import { buildCategoryLookup, visibleCategories } from "../category_lookup";
 import { closeWindow, sendToChat } from "../liff";
 import { useMe, useSession } from "../session";
 import {
@@ -39,11 +39,12 @@ const ARM_MS = 3000;
 const CONFIRM_AFTER_MS = 400;
 const DELETE_UNDO_NOTE = "สามารถกู้คืนได้โดยพิมพ์ “เลิกทำ” ในแชตภายใน 10 นาที";
 
-// The row's own category stays selectable for its own type, so legacy rows save unchanged.
+// The row's own category stays selectable for its own type, so legacy rows and rows in a
+// hidden category save unchanged.
 // A row saved without a category gets a real one instead, since an empty one cannot be saved.
 export function categoryOptions(categories: Categories, kind: Kind, original: TransactionItem): string[] {
   if (kind === "transfer") return [];
-  const options = categories[kind];
+  const options = visibleCategories(categories, kind);
   return kind === original.transaction_type && original.category.trim() && !options.includes(original.category)
     ? [original.category, ...options]
     : options;
@@ -53,7 +54,7 @@ function startingCategory(categories: Categories, kind: Kind, original: Transact
   if (kind === "transfer") return "โอน";
   return kind === original.transaction_type && original.category.trim()
     ? original.category
-    : categories[kind][categories[kind].length - 1];
+    : visibleCategories(categories, kind).at(-1) ?? "";
 }
 
 interface Draft {

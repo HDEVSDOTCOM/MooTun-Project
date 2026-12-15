@@ -175,6 +175,8 @@ export interface CategoryItem {
   hue: string;
   keywords: string[];
   is_default: boolean;
+  // A default the user hid on the start page: pickers leave it out, nothing else changes.
+  hidden?: boolean;
 }
 
 // expense/income list names (defaults first, then the user's own); items carry the style.
@@ -238,6 +240,27 @@ export interface DeleteAllActionBody {
   version: number;
 }
 
+// GET /api/me/onboarding: the start page (/app/start).
+export type OnboardingSource =
+  | "friend" | "school" | "tiktok" | "instagram" | "facebook" | "youtube" | "line_search" | "other";
+
+export interface Onboarding {
+  completed: boolean;
+  source: OnboardingSource | null;
+  ai_available: boolean;
+}
+
+export interface OnboardingCompleteBody {
+  request_id: string;
+  source: OnboardingSource | null;
+}
+
+// Replaces the whole set of hidden default categories.
+export interface CategoryVisibilityBody {
+  expense_hidden: string[];
+  income_hidden: string[];
+}
+
 export interface AiConsent {
   enabled: boolean;
   provider?: string;
@@ -290,6 +313,8 @@ export interface Accounts {
 export type WriteBody =
   | { consented: boolean }
   | { confirm: true }
+  | CategoryVisibilityBody
+  | OnboardingCompleteBody
   | CategoryCreateBody
   | CategoryUpdateBody
   | AccountBody

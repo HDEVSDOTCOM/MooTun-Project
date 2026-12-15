@@ -31,6 +31,7 @@ describe("login return path", () => {
   it("comes back to the tab and the edit that needed it", () => {
     expect(at("/app/transactions?edit=42")).toBe(`${window.location.origin}/app/transactions?edit=42`);
     expect(at("/app/savings")).toBe(`${window.location.origin}/app/savings`);
+    expect(at("/app/start")).toBe(`${window.location.origin}/app/start`);
   });
 
   it("falls back to the app root for anything else", () => {

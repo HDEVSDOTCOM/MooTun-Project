@@ -100,7 +100,7 @@ export function idToken(): string | null {
 
 // Login comes back to the same tab, and to an edit opened from a chat card. Anything
 // else falls back to the app root; the path is rebuilt from an allowlist, never echoed.
-const RETURN_TAB = /^\/app\/(?:summary|analysis|transactions|savings|settings)?$/;
+const RETURN_TAB = /^\/app\/(?:summary|analysis|transactions|savings|settings|start)?$/;
 const RETURN_EDIT = /^\?edit=[0-9]{1,9}$/;
 
 function returnPath(): string {

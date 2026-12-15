@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
-import { AiConsentPrompt } from "./components/AiConsentPrompt";
 import { AiProposalLink } from "./ai_proposal_link";
 import { CategoryLookupProvider } from "./categories";
 import { TabBar } from "./components/TabBar";
@@ -9,6 +8,7 @@ import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
 import { tripFundUrl } from "./liff";
 import { Savings } from "./routes/Savings";
 import { Settings } from "./routes/Settings";
+import { Start } from "./routes/Start";
 import { Summary } from "./routes/Summary";
 import { Transactions } from "./routes/Transactions";
 import { SessionProvider, useSession } from "./session";
@@ -22,16 +22,32 @@ export function App() {
       <SessionProvider>
         <AddSheetProvider>
           <CategoryLookupProvider>
-            <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
-              <Header />
-              <AiProposalLink />
-              <Main />
-            </div>
-            <TabBar />
+            <Layout />
           </CategoryLookupProvider>
         </AddSheetProvider>
       </SessionProvider>
     </BrowserRouter>
+  );
+}
+
+// The start page stands alone: no header, tab bar or + button around it.
+function Layout() {
+  if (useLocation().pathname === "/start") {
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+        <Main className="flex flex-1 flex-col" />
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
+        <Header />
+        <AiProposalLink />
+        <Main />
+      </div>
+      <TabBar />
+    </>
   );
 }
 
@@ -55,7 +71,7 @@ export function Header() {
   );
 }
 
-function Main() {
+function Main({ className }: { className?: string }) {
   const { phase, message, detail, canLogin, login, reload } = useSession();
 
   if (phase === "connecting") {
@@ -88,8 +104,7 @@ function Main() {
   }
 
   return (
-    <main>
-      <AiConsentPrompt />
+    <main className={className}>
       <Routes>
         <Route index element={<Navigate to="/summary" replace />} />
         <Route path="summary" element={<Summary />} />
@@ -97,6 +112,7 @@ function Main() {
         <Route path="transactions" element={<Transactions />} />
         <Route path="savings" element={<Savings />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="start" element={<Start />} />
         <Route path="*" element={<Navigate to="/summary" replace />} />
       </Routes>
     </main>
