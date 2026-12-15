@@ -10,7 +10,7 @@ from datetime import date, time
 from decimal import Decimal
 
 from account_rules import ACCOUNT_OMITTED, TRANSFER_CATEGORY, AccountSelection
-from taxonomy import categories
+from taxonomy import categories, hideable_categories
 from webapp_auth import WebAppError
 
 MAX_BODY_BYTES = 4096
@@ -30,6 +30,12 @@ CREATE_CATEGORY_FIELDS = frozenset({"request_id", "transaction_type", *CATEGORY_
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
 SAVINGS_PROGRESS_FIELDS = frozenset({"request_id", "amount_baht"})
 FEEDBACK_FIELDS = frozenset({"request_id", "rating", "comment"})
+CATEGORY_VISIBILITY_FIELDS = frozenset({"expense_hidden", "income_hidden"})
+ONBOARDING_FIELDS = frozenset({"request_id", "source"})
+# "Where did you hear about MooTun"; must match SOURCES in frontend/src/routes/Start.tsx.
+ONBOARDING_SOURCES = (
+    "friend", "school", "tiktok", "instagram", "facebook", "youtube", "line_search", "other",
+)
 DELETE_ALL_ACTION_FIELDS = frozenset({"action_id", "version"})
 THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 # A JSON string only: numbers would pass through float before we ever see them.
@@ -190,6 +196,34 @@ def parse_delete_category_body(raw: bytes) -> None:
     body = _parse_json_object(raw, frozenset(), optional_fields=frozenset({"confirm"}))
     if body.get("confirm") is not True:
         raise _invalid("confirm", "กรุณายืนยันการลบหมวดหมู่")
+
+
+def parse_category_visibility_body(raw: bytes) -> dict[str, list[str]]:
+    """Default categories to hide, by type; the fallback of each type always stays."""
+
+    body = _parse_json_object(raw, CATEGORY_VISIBILITY_FIELDS)
+    hidden = {}
+    for kind, field in (("expense", "expense_hidden"), ("income", "income_hidden")):
+        names = body[field]
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            raise _invalid(field, "กรุณาระบุหมวดหมู่ที่ต้องการซ่อนเป็นรายการชื่อ")
+        if categories(kind)[-1] in names:
+            raise _invalid(field, f"ไม่สามารถซ่อนหมวดหมู่ {categories(kind)[-1]} ได้")
+        if not set(names) <= set(hideable_categories(kind)):
+            raise _invalid(field, "สามารถซ่อนได้เฉพาะหมวดหมู่ตั้งต้นของประเภทนี้")
+        if len(set(names)) != len(names):
+            raise _invalid(field, "มีหมวดหมู่ซ้ำกันในรายการที่ต้องการซ่อน")
+        hidden[kind] = names
+    return hidden
+
+
+def parse_onboarding_body(raw: bytes) -> tuple[str, str | None]:
+    body = _parse_json_object(raw, ONBOARDING_FIELDS)
+    request_id = parse_request_id(body["request_id"])
+    source = body["source"]
+    if source is not None and (not isinstance(source, str) or source not in ONBOARDING_SOURCES):
+        raise _invalid("source", "กรุณาเลือกช่องทางที่มีในรายการ")
+    return request_id, source
 
 
 def parse_account_body(raw: bytes, *, creating: bool) -> tuple[str | None, dict[str, object]]:

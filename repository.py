@@ -11,6 +11,7 @@ import re
 import secrets
 import unicodedata
 from calendar import monthrange
+from collections.abc import Collection, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -42,6 +43,8 @@ from models import (
     AiUsage,
     AiUsageMonthly,
     ExportToken,
+    HiddenDefaultCategory,
+    OnboardingProfile,
     PendingAction,
     PendingTransaction,
     ProblemReport,
@@ -53,7 +56,7 @@ from models import (
     UserKeyword,
 )
 from parser import MONTHLY_SUMMARY_PHRASES
-from taxonomy import categories, fallback_category, normalize_keyword
+from taxonomy import categories, fallback_category, hideable_categories, normalize_keyword
 from typo_match import PROTECTED_WORDS
 
 MAX_USER_KEYWORDS = 500
@@ -170,6 +173,7 @@ class UserDataSummary:
     has_ai_data: bool = False
     has_categories: bool = False
     has_accounts: bool = False
+    has_onboarding: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -185,6 +189,7 @@ class UserDataSummary:
             or self.has_ai_data
             or self.has_categories
             or self.has_accounts
+            or self.has_onboarding
         )
 
 
@@ -524,6 +529,60 @@ def _category_keyword_matches(rows: list[UserCategory]) -> dict[str | None, dict
     shared = expense.keys() & income.keys()
     untyped = {keyword: match for keyword, match in (expense | income).items() if keyword not in shared}
     return {None: untyped, **by_type}
+
+
+def hidden_default_categories(
+    line_user_id: str, *, session: Session | None = None
+) -> dict[str, list[str]]:
+    """Default categories the owner hid from the Mini App's pickers, by type, in default order."""
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        rows = {(kind, name) for kind, name in db.execute(
+            select(HiddenDefaultCategory.transaction_type, HiddenDefaultCategory.name)
+            .where(HiddenDefaultCategory.line_user_id == user_id)
+        )}
+    return {kind: [name for name in categories(kind) if (kind, name) in rows] for kind in ("expense", "income")}
+
+
+def set_hidden_default_categories(
+    line_user_id: str, hidden: Mapping[str, Collection[str]], *, session: Session | None = None
+) -> dict[str, list[str]]:
+    """Replace the whole hidden set. Only hideable defaults of each type are accepted."""
+    user_id = _validate_user_id(line_user_id)
+    for kind in ("expense", "income"):
+        if not set(hidden[kind]) <= set(hideable_categories(kind)):
+            raise ValueError(f"not a hideable {kind} category")
+    with _session_context(session) as db:
+        _lock_category_writes(db, user_id)
+        db.execute(delete(HiddenDefaultCategory).where(HiddenDefaultCategory.line_user_id == user_id)
+                   .execution_options(synchronize_session=False))
+        rows = [{"line_user_id": user_id, "transaction_type": kind, "name": name}
+                for kind in ("expense", "income") for name in dict.fromkeys(hidden[kind])]
+        if rows:
+            db.execute(insert(HiddenDefaultCategory), rows)
+        db.flush()
+        return hidden_default_categories(user_id, session=db)
+
+
+def get_onboarding_profile(
+    line_user_id: str, *, session: Session | None = None
+) -> OnboardingProfile | None:
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        return db.get(OnboardingProfile, user_id, populate_existing=True)
+
+
+def complete_onboarding(
+    line_user_id: str, source: str | None, *, now: datetime | None = None, session: Session | None = None
+) -> None:
+    """Record that the start page was finished; a repeat changes only ``source``."""
+    user_id = _validate_user_id(line_user_id)
+    with _session_context(session) as db:
+        _lock_category_writes(db, user_id)
+        statement = _dialect_insert(db)(OnboardingProfile).values(
+            line_user_id=user_id, source=source, completed_at=_aware_utc(now))
+        db.execute(statement.on_conflict_do_update(index_elements=["line_user_id"], set_={"source": source}))
+        db.flush()
 
 
 class AccountValidationError(ValueError):
@@ -2619,7 +2678,8 @@ def execute_delete_all(
     never consume the other's confirmation.  The confirmation row is deleted
     with identity/version/type/expiry OCC guards.  Only when that succeeds are
     the user's transactions, savings goal, pending draft, export capabilities,
-    feedback, learned keywords, custom categories, AI consent and per-user AI usage removed, in the same
+    feedback, learned keywords, custom categories, hidden default categories, the
+    start-page answers, AI consent and per-user AI usage removed, in the same
     transaction and every statement scoped
     by ``line_user_id``.  Global webhook-idempotency records are deliberately
     never touched.
@@ -2658,6 +2718,8 @@ def execute_delete_all(
             UserFeedback,
             ProblemReport,
             UserCategory,
+            HiddenDefaultCategory,
+            OnboardingProfile,
             AiConsent,
             AiConsentPrompt,
             AiUsage,
@@ -2727,6 +2789,11 @@ def get_user_data_summary(
             select(UserCategory.id).where(UserCategory.line_user_id == user_id).limit(1)
         ) is not None
         has_accounts = db.scalar(select(Account.id).where(Account.line_user_id == user_id).limit(1)) is not None
+        has_onboarding = (
+            db.get(OnboardingProfile, user_id) is not None
+            or db.scalar(select(HiddenDefaultCategory.name).where(
+                HiddenDefaultCategory.line_user_id == user_id).limit(1)) is not None
+        )
         has_ai_data = (
             db.get(AiConsent, user_id) is not None
             or db.get(AiUsage, user_id) is not None
@@ -2744,6 +2811,7 @@ def get_user_data_summary(
         has_ai_data=has_ai_data,
         has_categories=has_categories,
         has_accounts=has_accounts,
+        has_onboarding=has_onboarding,
     )
 
 

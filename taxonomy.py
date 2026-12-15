@@ -495,6 +495,12 @@ def categories(transaction_type: TransactionType) -> tuple[str, ...]:
     names.pop(fallback_category(transaction_type), None)
     return (*names, fallback_category(transaction_type))
 
+
+def hideable_categories(transaction_type: TransactionType) -> tuple[str, ...]:
+    """Defaults a user may hide from the Mini App's pickers: all but the fallback."""
+
+    return categories(transaction_type)[:-1]
+
 __all__ = [
     "CATEGORY_RULES",
     "CategoryRule",

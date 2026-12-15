@@ -59,6 +59,10 @@ AI_CONSENT_GRANTED: Final = Notice(
     "success", "เปิดระบบ AI ของหมูตุ๋น พร้อมให้บริการแล้วครับ", ("กรุณาส่งข้อความล่าสุดอีกครั้ง",))
 AI_CONSENT_DECLINED: Final = Notice(
     "info", "ปิดการใช้ AI ช่วยอ่านแล้ว", ("ยังบันทึกรายการได้ตามปกติ และเปลี่ยนได้ที่หน้าตั้งค่า",))
+# The card that ends the Mini App's start page (/app/start).
+START_READY: Final = Notice(
+    "success", "พร้อมใช้งานแล้ว", ('กรุณาพิมพ์ "ข้าว 50" เพื่อเริ่มบันทึก',))
+START_EXAMPLE: Final = "ข้าว 50"
 AI_PROPOSAL_TITLE: Final = "ตรวจสอบรายการ"
 AI_CANCELLED: Final = Notice("info", "ยกเลิกข้อเสนอแล้ว", ("รายการนี้ยังไม่ได้ถูกบันทึก",))
 AI_EXPIRED: Final = Notice(

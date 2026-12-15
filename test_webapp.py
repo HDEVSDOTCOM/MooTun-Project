@@ -489,6 +489,7 @@ def test_all_tables_byte_identical_and_no_mutating_sql_for_repeated_web_reads(we
     assert set(before) == {"accounts", "transactions", "savings_goals", "pending_transactions", "pending_actions",
                            "export_tokens", "user_feedback", "problem_reports", "pilot_events",
                            "processed_webhook_events", "user_keywords", "user_categories",
+                           "hidden_default_categories", "onboarding_profiles",
                            "ai_consent", "ai_consent_prompt", "ai_usage", "ai_usage_monthly"}
 
 
@@ -688,7 +689,7 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
     sources = {path.name: path.read_text(encoding="utf-8") for path in (root / "src").rglob("*.ts*")
                if "test" not in path.parts}
     combined = "\n".join(sources.values())
-    # Only the theme preference and the checklist-done flag may be persisted.
+    # Only the theme preference, the checklist-done flag and the start page's step name may be persisted.
     theme = sources["theme.ts"]
     assert 'const STORAGE_KEY = "mootun:theme";' in theme
     for call in ("window.localStorage.getItem(STORAGE_KEY)", "window.localStorage.setItem(STORAGE_KEY, value)"):
@@ -701,6 +702,15 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
         assert checklist.count(call) == 1
         checklist = checklist.replace(call, "", 1)
     combined = combined.replace(sources["Checklist.tsx"], checklist, 1)
+    start = sources["Start.tsx"]
+    assert start.count('const STORAGE_KEY = "mootun:start-step";') == 1
+    # ``step`` is one of the fixed names in STEPS, never an answer.
+    assert "function remember(step: Step | null): void {" in start
+    for call in ("window.localStorage.getItem(STORAGE_KEY)", "window.localStorage.setItem(STORAGE_KEY, step)",
+                 "window.localStorage.removeItem(STORAGE_KEY)"):
+        assert start.count(call) == 1
+        start = start.replace(call, "", 1)
+    combined = combined.replace(sources["Start.tsx"], start, 1)
     for forbidden in ("localStorage", "sessionStorage", "IndexedDB", "indexedDB", "innerHTML",
                       "dangerouslySetInnerHTML", "outerHTML", "insertAdjacentHTML", "getProfile",
                       "getDecodedIDToken", "console.", "parseFloat", "eval("):
@@ -711,7 +721,7 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
     assert "withLoginOnExternalBrowser: false" in liff
     # Same-origin return path rebuilt from an allowlist of tabs (plus ?edit=<digits>), never echoed.
     assert "new URL(returnPath(), window.location.origin).href" in liff
-    assert r"const RETURN_TAB = /^\/app\/(?:summary|analysis|transactions|savings|settings)?$/;" in liff
+    assert r"const RETURN_TAB = /^\/app\/(?:summary|analysis|transactions|savings|settings|start)?$/;" in liff
     assert r"const RETURN_EDIT = /^\?edit=[0-9]{1,9}$/;" in liff
     assert "if (liff.isLoggedIn()) liff.logout();" in liff
     # Null token -> explicit login prompt, before the summary bootstrap.

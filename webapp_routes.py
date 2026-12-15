@@ -43,6 +43,7 @@ from repository import (
     add_user_feedback,
     category_totals,
     clear_keywords,
+    complete_onboarding,
     create_export_token,
     create_pending_action,
     create_user_category,
@@ -57,11 +58,13 @@ from repository import (
     get_ai_consent_decision,
     get_latest_transaction,
     get_live_ai_proposal,
+    get_onboarding_profile,
     get_pending_action,
     get_savings_goal,
     get_transaction,
     get_user_data_summary,
     get_webhook_event,
+    hidden_default_categories,
     invalidate_pending_action,
     list_month_transactions,
     list_recent_transactions,
@@ -74,6 +77,7 @@ from repository import (
     remove_account,
     replace_pending_action_with_delete_all,
     set_ai_consent,
+    set_hidden_default_categories,
     set_savings_goal,
     save_account,
     top_expense_comparison,
@@ -91,6 +95,7 @@ from webapp_edit import (
     parse_account_body,
     parse_add_transaction_body,
     parse_ai_consent_body,
+    parse_category_visibility_body,
     parse_create_category_body,
     validate_transaction_category,
     parse_delete_all_action_body,
@@ -100,6 +105,7 @@ from webapp_edit import (
     parse_edit_body,
     parse_empty_body,
     parse_feedback_body,
+    parse_onboarding_body,
     parse_request_id,
     parse_savings_goal_body,
     parse_savings_progress_body,
@@ -124,6 +130,8 @@ BANGKOK = ZoneInfo("Asia/Bangkok")
 router = APIRouter()
 # Client-side routes that return the SPA shell. Must match TABS in frontend/src/components/TabBar.tsx.
 SPA_TABS = ("summary", "analysis", "transactions", "savings", "settings")
+# Also the SPA shell, but a page of its own: no tab bar and no link in it.
+SPA_PAGES = ("start",)
 # Vite emits flat, hashed file names. No slashes, no leading dot, fixed extensions.
 ASSET_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\.(?:js|css|woff2?|svg|png|webp)")
 ASSET_TYPES = {
@@ -304,7 +312,7 @@ def frontend_config(request: Request):
 # Declared after /app/config.json so the literal path wins.
 @router.get("/app/{tab}", include_in_schema=False)
 def tab_shell(tab: str, request: Request):
-    if tab not in SPA_TABS:
+    if tab not in SPA_TABS and tab not in SPA_PAGES:
         require_webapp(request)
         raise WebAppError(404, "NOT_FOUND")
     return _shell(request)
@@ -1076,17 +1084,19 @@ def get_ai_proposal_prefill(action_id: str, owner: Owner, session: ReadSession):
 def _category_item(row: UserCategory) -> dict:
     return {
         "id": row.id, "name": row.name, "transaction_type": row.transaction_type,
-        "icon": row.icon, "hue": row.hue, "keywords": row.keywords, "is_default": False,
+        "icon": row.icon, "hue": row.hue, "keywords": row.keywords, "is_default": False, "hidden": False,
     }
 
 
 @router.get("/api/me/categories")
 def category_list(owner: Owner, session: ReadSession):
     names = {kind: list(categories(kind)) for kind in ("expense", "income")}
+    # The name lists stay whole; a picker leaves out the items marked hidden.
+    hidden = hidden_default_categories(owner, session=session)
     items = [
         {"id": None, "name": name, "transaction_type": kind,
          "icon": DEFAULT_STYLE[name][0], "hue": DEFAULT_STYLE[name][1],
-         "keywords": [], "is_default": True}
+         "keywords": [], "is_default": True, "hidden": name in hidden[kind]}
         for kind, defaults in names.items() for name in defaults
     ]
     for row in list_user_categories(owner, session=session):
@@ -1130,6 +1140,67 @@ async def create_category(owner: Owner, request: Request):
     request_id, fields = parse_create_category_body(await _read_body(request))
     status_code, payload = await run_in_threadpool(_apply_create_category, owner, request_id, fields)
     return JSONResponse(status_code=status_code, content=payload)
+
+
+def _apply_category_visibility(owner: str, hidden: dict[str, list[str]]) -> dict:
+    try:
+        with database.session_scope() as session:
+            saved = set_hidden_default_categories(owner, hidden, session=session)
+            _invalidate_pending_confirmations(owner, types=DELETE_ALL_ACTION_TYPES, now=utc_now(), session=session)
+            return {"expense_hidden": saved["expense"], "income_hidden": saved["income"]}
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.put("/api/me/category-visibility")
+async def put_category_visibility(owner: Owner, request: Request):
+    hidden = parse_category_visibility_body(await _read_body(request))
+    return await run_in_threadpool(_apply_category_visibility, owner, hidden)
+
+
+def _onboarding_payload(owner: str, session: Session) -> dict:
+    profile = get_onboarding_profile(owner, session=session)
+    return {
+        "completed": profile is not None,
+        "source": profile.source if profile is not None else None,
+        "ai_available": ai_parser.ai_available(),
+    }
+
+
+@router.get("/api/me/onboarding")
+def onboarding(owner: Owner, session: ReadSession):
+    return _onboarding_payload(owner, session)
+
+
+def _apply_complete_onboarding(owner: str, request_id: str, source: str | None) -> dict:
+    key = _web_request_key(owner, "POST /api/me/onboarding/complete", request_id)
+    now = utc_now()
+    try:
+        with database.session_scope() as session:
+            if not mark_webhook_processed(key, session=session):
+                payload = _onboarding_payload(owner, session)
+                if not payload["completed"]:
+                    raise WebAppError(404, "NOT_FOUND")
+                return payload
+            complete_onboarding(owner, source, now=now, session=session)
+            _invalidate_pending_confirmations(owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session)
+            claim = get_webhook_event(key, session=session)
+            if claim is None:
+                raise WebAppError(503, "DATA_UNAVAILABLE")
+            claim.reply_sent = True
+            return _onboarding_payload(owner, session)
+    except (PendingActionConflictError, StaleDataError):
+        raise WebAppError(409, "CONFLICT") from None
+    except SQLAlchemyError:
+        raise WebAppError(503, "DATA_UNAVAILABLE") from None
+
+
+@router.post("/api/me/onboarding/complete")
+async def post_onboarding_complete(owner: Owner, request: Request):
+    request_id, source = parse_onboarding_body(await _read_body(request))
+    return await run_in_threadpool(_apply_complete_onboarding, owner, request_id, source)
 
 
 def _category_path_id(raw: str) -> int:

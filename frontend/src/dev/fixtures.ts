@@ -1,11 +1,13 @@
 import {
   ApiError,
-  type AccountItem, type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
-  type MonthlySeries, type Savings, type Summary, type TransactionItem,
+  type AccountItem, type AiConsent, type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
+  type MonthlySeries, type Onboarding, type Savings, type Summary, type TransactionItem,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
 import type { PreviewScenario } from "./mode";
 
+// messages.AI_FREE_TIER_NOTICE: the longest text the AI step can show.
+const AI_FREE_TIER_NOTICE = "ตอนนี้เป็นบริการแบบฟรี ผู้ให้บริการอาจนำสิ่งที่ส่งไปพัฒนาบริการและให้คนเปิดอ่านได้ อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ (สำหรับอายุ 18 ปีขึ้นไป)";
 const as_of = "2026-12-13T09:00:00Z";
 const today = "2026-12-13";
 const currentMonth = today.slice(0, 7);
@@ -26,7 +28,7 @@ const userCategories: CategoryItem[] = [
 ];
 const categoryItems: CategoryItem[] = [
   ...defaultStyles.map(([transaction_type, name, icon, hue]) => (
-    { id: null, name, transaction_type, icon, hue, keywords: [], is_default: true })),
+    { id: null, name, transaction_type, icon, hue, keywords: [], is_default: true, hidden: false })),
   ...userCategories,
 ];
 const categories: Categories = {
@@ -216,6 +218,14 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
     case "/api/me/summary": return summary(monthRows(transactions, currentMonth));
     case "/api/me/categories": return categories;
     case "/api/me/accounts": return accountsFor(transactions, scenario);
+    // The start page: a new user has answered nothing, the full history has answered everything.
+    case "/api/me/onboarding":
+      return { completed: scenario === "full", source: scenario === "full" ? "friend" : null, ai_available: true } satisfies Onboarding;
+    case "/api/me/ai-consent":
+      return {
+        enabled: true, provider: "generativelanguage.googleapis.com", notice: AI_FREE_TIER_NOTICE,
+        consented: scenario === "full" ? true : null, decided_at: scenario === "full" ? as_of : null,
+      } satisfies AiConsent;
     case "/api/me/savings": return { goal: scenario === "full" ? goal : null, as_of } satisfies Savings;
     case "/api/me/analytics/monthly": return monthlyHistory(transactions, Number(params.get("months") ?? 6));
     case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense");

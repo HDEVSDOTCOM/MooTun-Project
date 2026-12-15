@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Mapping, Sequence
 
-from flex import ai_consent_card, notice_card
+from flex import ai_consent_card, notice_button, notice_card
 from media import icon_urls, media_url
-from messages import AI_CONSENT, AI_FREE_TIER_FOOTNOTE, Notice
+from messages import AI_CONSENT, AI_FREE_TIER_FOOTNOTE, START_EXAMPLE, START_READY, Notice
+from postback import COMPOSE_KEYBOARD_DATA
 
 ALT_TEXT_LIMIT: Final = 400
 
@@ -61,6 +62,13 @@ def ai_notice_reply(notice: Notice, *, base_url: str | None) -> Reply:
     """The card of one AI event (turned on, declined, cancelled, expired, limit reached)."""
 
     return notice_reply(*notice, pose="ai", base_url=base_url)
+
+
+def start_ready_reply(*, base_url: str | None) -> Reply:
+    """The answer to the start page's closing message; its button only fills in the keyboard."""
+
+    button = notice_button("เริ่มบันทึก", data=COMPOSE_KEYBOARD_DATA, fill_in=START_EXAMPLE)
+    return notice_reply(*START_READY, pose="ready", base_url=base_url, buttons=(button,))
 
 
 def ai_consent_reply(*, base_url: str | None, liff_id: str | None, free_tier: bool) -> Reply:

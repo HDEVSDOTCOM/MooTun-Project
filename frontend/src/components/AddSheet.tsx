@@ -10,7 +10,7 @@ import {
   type TransactionItem,
 } from "../api";
 import { useCategories } from "../categories";
-import { buildCategoryLookup } from "../category_lookup";
+import { buildCategoryLookup, visibleCategories } from "../category_lookup";
 import { useSession } from "../session";
 import {
   bangkokToday,
@@ -89,7 +89,7 @@ interface FormProps {
 }
 
 function defaultCategory(categories: Categories, kind: Kind): string {
-  return kind === "transfer" ? "โอน" : categories[kind][0] ?? "";
+  return kind === "transfer" ? "โอน" : visibleCategories(categories, kind)[0] ?? "";
 }
 
 function payloadSignature(payload: Omit<AddTransactionBody, "request_id">): string {
@@ -150,7 +150,9 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
     timers.current.forEach((timer) => window.clearTimeout(timer));
   }, []);
 
-  const options = kind === "transfer" ? [] : categories[kind];
+  const visible = kind === "transfer" ? [] : visibleCategories(categories, kind);
+  // An AI proposal can arrive in a category the user hid; keep it selectable.
+  const options = kind === "transfer" || visible.includes(category) ? visible : [category, ...visible];
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
   const switchKind = (next: Kind) => {
