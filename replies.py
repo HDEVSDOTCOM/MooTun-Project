@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Mapping, Sequence
 
-from flex import ai_consent_card, notice_button, notice_card, welcome_carousel
+from flex import NOTICE_MAX_LINES, ai_consent_card, notice_button, notice_card, savings_card, welcome_carousel
 from media import WELCOME_COUNT, icon_urls, media_url, welcome_image_url
 from messages import (
     AI_CONSENT,
@@ -19,6 +19,7 @@ from messages import (
     WELCOME_GREETING,
     WELCOME_START_BUTTON,
     WELCOME_TRY_BUTTON,
+    Card,
     Notice,
 )
 from postback import COMPOSE_KEYBOARD_DATA
@@ -58,6 +59,7 @@ def notice_reply(
     footnote: str | None = None,
     link: tuple[str, str] | None = None,
     icons: Mapping[str, str] | None = None,
+    max_lines: int = NOTICE_MAX_LINES,
 ) -> Reply:
     """A ``flex.notice_card`` reply; its altText is the same words as plain text.
 
@@ -67,8 +69,29 @@ def notice_reply(
     card = notice_card(
         kind, title, lines, pose_url=media_url(pose, base_url) if pose else None, buttons=buttons,
         footnote=footnote, link=link, icons=icon_urls(base_url) if icons is None else icons,
+        max_lines=max_lines,
     )
     return Reply("\n".join((title, *lines, *((footnote,) if footnote else ()))), flex=card)
+
+
+def card_reply(
+    card: Card,
+    *,
+    base_url: str | None,
+    alt: str | None = None,
+    buttons: Sequence[dict] = (),
+    quick_reply: Sequence[dict] = (),
+    link: tuple[str, str] | None = None,
+    max_lines: int = NOTICE_MAX_LINES,
+) -> Reply:
+    """A ``messages.Card`` as a reply. ``alt`` is the notification and replay text; it defaults to
+    the card's own words. ``quick_reply`` is kept as it was before the text became a card."""
+
+    reply = notice_reply(
+        card.kind, card.title, card.lines, base_url=base_url, pose=card.pose, buttons=buttons,
+        footnote=card.footnote, link=link, max_lines=max_lines,
+    )
+    return Reply(alt or reply.text, flex=reply.flex, quick_reply=tuple(quick_reply))
 
 
 def ai_notice_reply(notice: Notice, *, base_url: str | None) -> Reply:

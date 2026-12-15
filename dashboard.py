@@ -9,9 +9,9 @@ from decimal import Decimal
 from typing import Mapping, Sequence
 
 from category_style import CHAT_HUE_COLORS, CategoryStyles, resolve_category_style
-from flex import MonthTotal
+from flex import MonthTotal, _header, _icon_title
 from insights import savings_pace
-from messages import _clean, format_amount
+from messages import _clean, format_amount, format_card_datetime, signed_amount
 from repository import AccountBalance, DailyTotal, MonthComparison, RecordingStreak
 
 CARD = "#FFFFFF"
@@ -248,3 +248,73 @@ def dashboard_carousel(
     if accounts:
         cards.insert(1, account_card(accounts, liff_id))
     return {"type": "carousel", "contents": cards}
+
+
+ROW_LIMIT = 10
+
+
+def _category_image(name: str, kind: str, icons: Mapping[str, str], styles: CategoryStyles | None) -> str | None:
+    if kind == "transfer":
+        return None
+    key = CATEGORY_COLORS[name][0] if name in CATEGORY_COLORS else resolve_category_style(name, kind, styles)[0]
+    return icons.get(f"category-{key}")
+
+
+def _transaction_row(item: Mapping[str, object], icons: Mapping[str, str], styles: CategoryStyles | None) -> dict:
+    """One line of a list card: category icon, item over date, and the amount colored by type."""
+
+    kind = str(item.get("type"))
+    category = _clean(item.get("category"), "ไม่ระบุหมวด")
+    note = _clean(item.get("note"), "")
+    label = note if note and note != "ไม่ระบุรายการ" else category
+    when = format_card_datetime(item.get("date"), item.get("occurred_time"))
+    detail = " · ".join(part for part in (category if label != category else "", when,
+                                           str(item.get("account_route") or "")) if part)
+    color = INCOME_INK if kind == "income" else INK_2 if kind == "transfer" else EXPENSE_INK
+    image = _category_image(category, kind, icons, styles)
+    return _box([
+        *([{"type": "image", "url": image, "size": "24px", "aspectMode": "fit", "flex": 0}] if image else []),
+        _box([_text(label, "sm", weight="bold", maxLines=1), _text(detail, "xxs", INK_2, maxLines=2)],
+             flex=1, spacing="xs"),
+        _text(signed_amount(item), "sm", color, flex=0, weight="bold"),
+    ], "horizontal", spacing="md", alignItems="center")
+
+
+def _rows(items: Sequence[Mapping[str, object]], icons: Mapping[str, str], styles: CategoryStyles | None) -> list[dict]:
+    rows: list[dict] = []
+    for item in items[:ROW_LIMIT]:
+        if rows:
+            rows.append({"type": "separator", "color": TRACK})
+        rows.append(_transaction_row(item, icons, styles))
+    return rows
+
+
+def recent_card(items: Sequence[Mapping[str, object]], liff_id: str | None, icons: Mapping[str, str],
+                styles: CategoryStyles | None = None) -> dict:
+    """The latest transactions, newest first, at most ``ROW_LIMIT`` rows and no pig."""
+
+    return _bubble("รายการล่าสุด", _rows(items, icons, styles), liff_id, tab="transactions",
+                   label="ดูรายการทั้งหมด", fallback="สรุป", fallback_label="ดูสรุปเดือนนี้")
+
+
+def batch_card(items: Sequence[Mapping[str, object]], liff_id: str | None, icons: Mapping[str, str],
+               styles: CategoryStyles | None = None) -> dict:
+    """The answer to a saved multi-line batch: the rows, then the income and expense totals."""
+
+    income = sum((abs(Decimal(str(item.get("amount", 0)))) for item in items if item.get("type") == "income"),
+                 Decimal(0))
+    expense = sum((abs(Decimal(str(item.get("amount", 0)))) for item in items if item.get("type") == "expense"),
+                  Decimal(0))
+    content = _rows(items, icons, styles)
+    if len(items) > ROW_LIMIT:
+        content.append(_text(f"และอีก {len(items) - ROW_LIMIT:,} รายการ", "xs", INK_2))
+    totals = []
+    if income:
+        totals.append(_money_row("รวมรายรับ", "+" + _amount(int(income * 100)), INCOME_INK))
+    if expense:
+        totals.append(_money_row("รวมรายจ่าย", "−" + _amount(int(expense * 100)), EXPENSE_INK))
+    if totals:
+        content.append(_box(totals, backgroundColor=INSET, cornerRadius="12px", spacing="sm", paddingAll="12px"))
+    header = _header([_icon_title(f"บันทึกครบ {len(items):,} รายการแล้ว", icons.get("done"))], None)
+    return _bubble("", content, liff_id, tab="transactions", label="ดูรายการทั้งหมด", fallback="ล่าสุด",
+                   fallback_label="ดูรายการล่าสุด", hero=header)

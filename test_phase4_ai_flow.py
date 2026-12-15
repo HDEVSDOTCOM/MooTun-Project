@@ -225,7 +225,7 @@ def test_declined_gives_the_plain_unresolved_reply(bot):
     _send(bot, postback("p1", "a=aic&v=0"))
     assert _visible(bot) == AI_CONSENT_DECLINED.text
     _send(bot, text("e1", AI_TEXT))
-    assert _last(bot)["type"] == "text"
+    assert _last(bot)["type"] == "flex"
     assert _visible(bot) == FALLBACK
     assert bot.fake.calls == []
     assert _count(bot.engine, AiUsage) == 0
@@ -413,7 +413,7 @@ def test_consent_withdrawn_during_the_call_stores_no_proposal(bot):
 
 def _assert_fallback_then_limit_card(bot):
     fallback, card = bot.line.messages[-1]
-    assert (fallback["type"], fallback["text"]) == ("text", FALLBACK)
+    assert (fallback["type"], fallback["altText"]) == ("flex", FALLBACK)
     assert (card["type"], card["altText"]) == ("flex", AI_LIMIT_NOTICE.text)
     assert card["quickReply"] and "quickReply" not in fallback  # LINE shows only the last chips
 
@@ -575,8 +575,8 @@ def test_kill_switch_off_and_missing_key_are_byte_identical(tmp_path, monkeypatc
     assert dump(blank_key) == dump(baseline)
     # And the unresolved money messages are exactly today's rules-only replies.
     by_message = dict(zip(TABLE, baseline))
-    assert by_message[AI_TEXT][-1]["text"] == FALLBACK
-    assert by_message["พรุ่งนี้จ่าย 50"][-1]["text"] == format_unknown_message(
+    assert by_message[AI_TEXT][-1]["altText"] == FALLBACK
+    assert by_message["พรุ่งนี้จ่าย 50"][-1]["altText"] == format_unknown_message(
         "ข้อความนี้ดูเป็นรายการที่ยังไม่เกิดขึ้น จึงยังไม่บันทึก"
     )
 

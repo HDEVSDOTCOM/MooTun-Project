@@ -198,7 +198,9 @@ def test_long_text_card_limits():
 def test_compose_card_matches_ref():
     card = compose_card()
     assert card["type"] == "bubble" and "header" not in card
-    assert _texts(card)[:len(COMPOSE_PROMPT_LINES)] == list(COMPOSE_PROMPT_LINES)
+    # The pig emoji stays in the altText; a card carries no emoji (cards plan, phase 4).
+    assert _texts(card)[:len(COMPOSE_PROMPT_LINES)] == [COMPOSE_PROMPT_LINES[0].removeprefix("🐷 "),
+                                                         *COMPOSE_PROMPT_LINES[1:]]
     assert "กรุณาพิมพ์" in COMPOSE_PROMPT_LINES[0] and "ครับ" not in "".join(COMPOSE_PROMPT_LINES)
     (button,) = card["footer"]["contents"]
     assert button["type"] == "button" and button["style"] == "primary" and button["color"] == flex.BRAND

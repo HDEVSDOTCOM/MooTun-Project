@@ -110,14 +110,19 @@ def deleted_card(
     tx: Mapping[str, object],
     total: MonthTotal,
     *,
-    action_id: str,
+    action_id: str | None,
     image_url: str | None,
     icons: Mapping[str, str] = _NO_ICONS,
     styles: CategoryStyles | None = None,
 ) -> dict:
-    """The ref's "ลบสำเร็จ" card (no row buttons), plus MooTun's small undo button."""
+    """The ref's "ลบสำเร็จ" card (no row buttons), plus MooTun's small undo button.
+
+    Without ``action_id`` (nothing to restore) the card has no undo button.
+    """
 
     card = _bubble("delete", tx, total, image_url, icons, styles=styles, buttons=[])
+    if action_id is None:
+        return card
     card["footer"] = {
         "type": "box",
         "layout": "horizontal",
@@ -144,7 +149,7 @@ def compose_card() -> dict:
     """
 
     lead, *examples, outro = COMPOSE_PROMPT_LINES
-    lines = [lead, *examples, outro]
+    lines = [lead.removeprefix("🐷").strip(), *examples, outro]  # no emoji on a card; the altText keeps it
     return {
         "type": "bubble",
         "size": "mega",
@@ -180,8 +185,11 @@ def notice_card(
     footnote: str | None = None,
     link: tuple[str, str] | None = None,
     icons: Mapping[str, str] = _NO_ICONS,
+    max_lines: int = NOTICE_MAX_LINES,
 ) -> dict:
     """The short event card: icon and title beside the pig, one or two lines, at most two buttons.
+
+    ``max_lines`` is 2 for every card except a help topic, which keeps three.
 
     ``kind`` picks the title icon (``NOTICE_ICONS``), ``buttons`` come from ``notice_button``,
     ``footnote`` is the small print and ``link`` a ``(label, https uri)`` under it. Without
@@ -190,8 +198,8 @@ def notice_card(
 
     if kind not in NOTICE_ICONS:
         raise ValueError(f"unknown notice kind: {kind}")
-    if not 1 <= len(lines) <= NOTICE_MAX_LINES:
-        raise ValueError("a notice card has one or two body lines")
+    if not 1 <= len(lines) <= max_lines:
+        raise ValueError(f"a notice card has one to {max_lines} body lines")
     if len(buttons) > NOTICE_MAX_BUTTONS:
         raise ValueError("a notice card has at most two buttons")
     body = [{"type": "text", "text": line, "size": "sm", "color": INK, "wrap": True} for line in lines]
@@ -229,6 +237,62 @@ def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", 
             action |= {"inputOption": "openKeyboard", "fillInText": fill_in}
     return {"type": "button", "height": "sm", "style": "secondary" if style == "secondary" else "primary",
             "color": _BUTTON_COLORS[style], "action": action}
+
+
+TRACK: Final = "#EFE6E9"
+
+
+def savings_card(
+    title: str,
+    name: str,
+    *,
+    saved: Decimal,
+    target: Decimal,
+    due: str = "",
+    kind: str = "success",
+    pose_url: str | None = None,
+    buttons: Sequence[dict] = (),
+    icons: Mapping[str, str] = _NO_ICONS,
+) -> dict:
+    """A savings goal: the goal's name, a progress bar, the amounts and what is still missing.
+
+    ``saved`` and ``target`` are baht; ``due`` is the already formatted deadline (or empty). The
+    bar never passes 100 percent, even when the goal is exceeded.
+    """
+
+    if kind not in NOTICE_ICONS:
+        raise ValueError(f"unknown notice kind: {kind}")
+    saved, target = max(saved, Decimal(0)), max(target, Decimal(0))
+    percent = 0 if target == 0 else int(min(Decimal(100), saved * 100 / target))
+    remaining = max(target - saved, Decimal(0))
+    fill = [{"type": "box", "layout": "vertical", "flex": percent, "backgroundColor": INCOME,
+             "contents": [{"type": "filler"}]}] if percent else []
+    rest = [{"type": "box", "layout": "vertical", "flex": 100 - percent, "backgroundColor": TRACK,
+             "contents": [{"type": "filler"}]}] if percent < 100 else []
+    status = (f"ยังขาดอีก ฿{format_amount(remaining)}" if remaining else "ออมถึงเป้าหมายแล้ว")
+    body = [
+        {"type": "text", "text": _clean(name, "เป้าหมายการออม"), "size": "md", "weight": "bold", "color": INK,
+         "wrap": True, "maxLines": 2},
+        {"type": "box", "layout": "horizontal", "height": "8px", "cornerRadius": "4px", "margin": "md",
+         "contents": [*fill, *rest]},
+        {"type": "box", "layout": "horizontal", "margin": "sm", "contents": [
+            {"type": "text", "text": f"ออมแล้ว ฿{format_amount(saved)} จาก ฿{format_amount(target)}", "size": "sm",
+             "color": INK, "flex": 1, "wrap": True},
+            {"type": "text", "text": f"{percent}%", "size": "sm", "color": INCOME, "weight": "bold", "flex": 0},
+        ]},
+        {"type": "text", "text": status, "size": "sm", "color": INK if remaining else INCOME, "wrap": True},
+    ]
+    if due:
+        body.append({"type": "text", "text": f"ภายใน {due}", "size": "xs", "color": MUTED, "wrap": True})
+    card = {
+        "type": "bubble",
+        "size": "mega",
+        "header": _header([_icon_title(title, icons.get(NOTICE_ICONS[kind]))], pose_url),
+        "body": {"type": "box", "layout": "vertical", "spacing": "xs", "paddingAll": "16px", "contents": body},
+    }
+    if buttons:
+        card["footer"] = _button_row(buttons)
+    return card
 
 
 WELCOME_HERO_RATIO: Final = "20:13"  # every welcome picture is rendered at this ratio (welcome_images.py)

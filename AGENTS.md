@@ -146,8 +146,8 @@ with cached reply intact, finishes processing the remaining events in the batch,
 `502` afterward so LINE redelivers only unsent events.
 
 Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
-`match-the-ref-exactly`): `handle_text_message`/`handle_postback` return `str | Reply`
-(`replies.py`: text = altText, optional Flex card and quick replies). `flex.py` builds cards
+`match-the-ref-exactly`): `handle_text_message`/`handle_postback` return a `Reply`
+(`replies.py`: text = altText, the Flex card and optional quick replies). `flex.py` builds cards
 (pure JSON; visible amounts via `messages.format_amount`: whole baht bare, otherwise two satang
 digits, like the Mini App's `฿1,250.50`). The date line comes from
 `messages.format_card_datetime(occurred_on, occurred_time)` ("1 พ.ย. 2569 22:42"; the time only
@@ -160,6 +160,27 @@ red danger), an optional small footnote and text link, never emoji. Build the `R
 `replies.notice_reply(..., base_url=, pose=)` so altText and pictures match everywhere; fixed
 wording lives in `messages.Notice` constants. `Reply.then` is a second message sent after the
 first (it takes the quick replies).
+
+Every reply is a card; no text message type is left (only a row cached before phase 4 still replays as
+the text it was stored as). `messages.Card(kind, title, lines, pose, footnote)` holds a card's short words
+(about 24 characters of title, one or two lines, no emoji) and `replies.card_reply(card, base_url=, alt=,
+buttons=, quick_reply=)` builds the reply; app.py wraps it as `_card(...)`. The altText stays the plain
+wording of the matching `messages.format_*` (so notifications, replay and tests read as before) and holds
+at most one emoji, which is why the batch, recent, savings and help-topic wording carry no row icons
+(`HELP_TOPIC_ALT` drops the topic body's pig). `format_*` functions are altText only; the static tests in
+`test_phase4_cards.py` fail on any bare-string `return` in the reply code, any `Reply(` without `flex=`,
+and any unused `format_*`. Groups: unreadable messages (`_unknown_reply`: oops/ask, pose confused,
+[ลองพิมพ์ ข้าว 50] types into the keyboard without sending, [ช่วยเหลือ]); follow-up asks (pose ask, the
+direction and account chips kept, [ยกเลิก] sends "ยกเลิก"); confirmations and timeouts (warn/info,
+[ยืนยัน]/[ยกเลิก] are message actions sending those exact words and the quick replies stay, Delete All
+names the transaction count and that it cannot be restored); savings (`flex.savings_card` with a progress
+bar, pose savings, celebrate once the goal is reached); latest transactions and a saved batch
+(`dashboard.recent_card`/`batch_card`, at most 10 rows, category icons, amounts colored by type, no pig;
+"ล่าสุด" now shows 10 rows); export (a [ดาวน์โหลด] uri button only: the link is in neither the card nor
+the altText, and `line_fakes.visible_text` appends it for tests); feedback and problem reports (pose
+help); help (pose help, five chips) and its topics (at most three lines via `max_lines=3`, privacy uses
+pose privacy); concurrency retry (`_retry_reply`, `PENDING_ACTION_RETRY_REPLY` is its altText); a batch
+error card names the offending line in its title. `card_preview.py` lists every one as `p4-*`.
 
 `postback.py` accepts only `a=del&t=<id>`,
 `a=undo&id=<hex32>`, `a=help&t=<topic>` (5 topics), `a=compose` (rich menu "จด" tile →

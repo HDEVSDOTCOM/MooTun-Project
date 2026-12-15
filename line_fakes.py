@@ -3,11 +3,31 @@
 from __future__ import annotations
 
 
+def _export_uris(node: object) -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        action = node.get("action")
+        if isinstance(action, dict) and action.get("type") == "uri" and "/export/" in action.get("uri", ""):
+            found.append(action["uri"])
+        for value in node.values():
+            found.extend(_export_uris(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_export_uris(item))
+    return found
+
+
 def visible_text(messages: list[dict]) -> str:
-    """What a user sees first: Flex altText or the text of the last message."""
+    """What a user sees first: Flex altText or the text of the last message.
+
+    An export card keeps its download address only in the button, so the address is appended as a
+    last line here: the tests that fetch the CSV read it from the recorded reply.
+    """
 
     last = messages[-1]
-    return last.get("altText") or last.get("text", "")
+    text = last.get("altText") or last.get("text", "")
+    uris = _export_uris(last.get("contents"))
+    return "\n".join((text, *uris))
 
 
 def text_sender(send_text):

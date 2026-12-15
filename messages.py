@@ -43,6 +43,20 @@ class Notice(NamedTuple):
         return "\n".join((self.title, *self.lines))
 
 
+class Card(NamedTuple):
+    """The words of one short chat card (``flex.notice_card``) and the pig pose beside them.
+
+    The reply's altText stays the plain-text wording that ``format_*`` returns, so notifications
+    and replays read as before; the card carries the same news in fewer words.
+    """
+
+    kind: str
+    title: str
+    lines: tuple[str, ...]
+    pose: str
+    footnote: str | None = None
+
+
 # The Mini App's consent prompts show this while the provider is on a free tier that may train on
 # and read what is sent; the chat card says the same in fewer words.
 AI_FREE_TIER_NOTICE: Final = (
@@ -247,14 +261,11 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
         if kind == "รายรับ":
             income_total += amount
             sign = "+"
-            icon = "🟢"
         elif kind == "โอน":
             sign = ""
-            icon = "↔"
         else:
             expense_total += amount
             sign = "−"
-            icon = "🔴"
         note = _note(item)
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         label = f"{note} · {category}" if note else category
@@ -262,7 +273,7 @@ def format_batch_confirmation(transactions: Iterable[Mapping[str, object]]) -> s
             label = f"{label} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time"))
         date_suffix = f" · {happened_on}" if happened_on else ""
-        item_lines.append(f"{icon} {label} · {sign}{format_amount(amount)} บาท{date_suffix}")
+        item_lines.append(f"{label} · {sign}{format_amount(amount)} บาท{date_suffix}")
 
     summary_lines: list[str] = []
     if income_total > 0:
@@ -442,13 +453,12 @@ def format_recent_transactions(
     for item in items:
         kind = _kind(item.get("type"))
         sign = {"รายรับ": "+", "รายจ่าย": "−", "โอน": ""}[kind]
-        icon = {"รายรับ": "🟢", "รายจ่าย": "🔴", "โอน": "↔"}[kind]
         amount = format_amount(abs(_decimal(item.get("amount", 0))))
         category = _clean(item.get("category"), "ไม่ระบุหมวด")
         if item.get("account_route"):
             category = f"{category} · {item['account_route']}"
         happened_on = _with_time(_format_date(item.get("date")), item.get("occurred_time")) or "ไม่ระบุวันที่"
-        lines.append(f"{icon} {happened_on} · {category} · {sign}{amount} บาท")
+        lines.append(f"{happened_on} · {category} · {sign}{amount} บาท")
 
     return limit_line_text("\n".join(lines))
 
@@ -501,14 +511,14 @@ def format_savings_goal(goal: Mapping[str, object]) -> str:
     display_percent = min(percent, Decimal("100"))
 
     lines = [
-        f"🎯 {name}",
+        name,
         f"ออมแล้ว {format_amount(saved)} จาก {format_amount(target)} บาท "
         f"({_format_percent(display_percent)}%)",
     ]
     if remaining:
         lines.append(f"ยังขาดอีก {format_amount(remaining)} บาทจะถึงเป้าหมาย")
     elif target > 0:
-        lines.append("ออมถึงเป้าหมายแล้ว 🎉")
+        lines.append("ออมถึงเป้าหมายแล้ว")
 
     due_date = _format_date(goal.get("due_date"))
     if due_date:
@@ -625,8 +635,10 @@ def format_problem_report_success(report_id: str) -> str:
     )
 
 
-def format_export_link(url: str) -> str:
-    return f"📄 ไฟล์ CSV พร้อมแล้ว กรุณากดลิงก์เพื่อดาวน์โหลด (ใช้ได้ 10 นาที)\n{url}"
+def format_export_link() -> str:
+    """The notification text; the link itself is only the card button's address."""
+
+    return "ไฟล์ CSV พร้อมแล้ว กรุณากดปุ่มดาวน์โหลด (ใช้ได้ 10 นาที)"
 
 
 def format_export_no_data() -> str:
@@ -680,6 +692,11 @@ HELP_TOPIC_TEXT: Final[dict[str, str]] = {
     topic: f"[{title}]\n\n{_HELP_TOPIC_BODIES[topic]}" for topic, title in HELP_TOPIC_TITLES.items()
 }
 
+# A card's altText may hold one emoji; the topic's own icon stays and the pig of the body goes.
+HELP_TOPIC_ALT: Final[dict[str, str]] = {
+    topic: text.replace("🐷 ", "", 1) for topic, text in HELP_TOPIC_TEXT.items()
+}
+
 # The rich menu's "จด" tile answers with this card text (flex.compose_card).
 COMPOSE_PROMPT_LINES: Final = (
     "🐷 กรุณาพิมพ์รายการ ตัวอย่างเช่น",
@@ -707,6 +724,229 @@ def format_undo_button_expired() -> str:
 
 def format_help_message() -> str:
     return "🐷 ต้องการความช่วยเหลือเรื่องใด กรุณาเลือกหัวข้อจากเมนูด้านล่าง"
+
+
+# ---------------------------------------------------------------------------------------------
+# Chat cards. Every bot reply is a card (Flex); the ``format_*`` functions above stay the plain
+# wording of its altText, and the ``Card`` values below are the short words on the card itself:
+# a title of about 24 characters, one or two lines (help topics: three), no emoji.
+# ---------------------------------------------------------------------------------------------
+
+CONFIRM_COMMAND: Final = "ยืนยัน"
+CANCEL_COMMAND: Final = "ยกเลิก"
+HELP_COMMAND: Final = "ช่วยเหลือ"
+DELETE_LATEST_COMMAND: Final = "ลบล่าสุด"
+DELETE_ALL_COMMAND: Final = "ลบข้อมูลทั้งหมด"
+UNKNOWN_EXAMPLE: Final = "ข้าว 50"
+UNKNOWN_EXAMPLE_BUTTON: Final = "ลองพิมพ์ ข้าว 50"
+SAVINGS_EXAMPLE: Final = "ตั้งเป้า 1500 ซื้อหนังสือ"
+SAVINGS_EXAMPLE_BUTTON: Final = "ลองตั้งเป้าหมาย"
+FEEDBACK_EXAMPLE: Final = "เสนอแนะ 5"
+FEEDBACK_EXAMPLE_BUTTON: Final = "ลองพิมพ์ เสนอแนะ 5"
+DOWNLOAD_BUTTON: Final = "ดาวน์โหลด"
+CARD_TITLE_LIMIT: Final = 24
+
+# Group 1: a message the bot cannot read.
+UNKNOWN_CARD: Final = Card(
+    "oops", "ระบบไม่เข้าใจข้อความนี้", ("กรุณาลองพิมพ์ตามตัวอย่าง หรือกดช่วยเหลือ",), "confused")
+UNKNOWN_REASON_TITLE: Final = "ข้อความยังไม่ชัดเจน"
+
+# Group 3: confirmations, cancels, restores and timeouts.
+DELETE_ALL_CARD_TITLE: Final = "ลบข้อมูลทั้งหมดหรือไม่"
+DELETE_ALL_FOOTNOTE: Final = "ระบบยังเก็บบันทึกการทำงานบางส่วนไว้ เพื่อป้องกันข้อผิดพลาด"
+DELETE_ALL_SUCCESS_CARD: Final = Card(
+    "success", "ลบข้อมูลทั้งหมดแล้ว",
+    ("ระบบได้ลบรายการ เป้าหมายการออม ข้อเสนอแนะ รายงานปัญหา และข้อมูลที่ค้างอยู่เรียบร้อยแล้ว",), "delete")
+DELETE_ALL_CANCELLED_CARD: Final = Card(
+    "info", "ยกเลิกการลบแล้ว", ("ข้อมูลทั้งหมดยังอยู่ครบถ้วน",), "restore")
+DELETE_ALL_NO_DATA_CARD: Final = Card(
+    "info", "ไม่มีข้อมูลให้ลบ", ("ยังไม่มีข้อมูลของคุณในระบบ",), "help")
+DELETE_ALL_EXPIRED_CARD: Final = Card(
+    "oops", "คำสั่งลบหมดเวลาแล้ว", ('หากยังต้องการลบ กรุณาพิมพ์ "ลบข้อมูลทั้งหมด" อีกครั้ง',), "oops")
+DELETE_EXPIRED_CARD: Final = Card(
+    "oops", "คำสั่งลบหมดเวลาแล้ว", ('หากยังต้องการลบ กรุณาพิมพ์ "ลบล่าสุด" อีกครั้ง',), "oops")
+DELETE_CANCELLED_CARD: Final = Card("info", "ยกเลิกการลบแล้ว", ("รายการนี้ยังอยู่เหมือนเดิม",), "restore")
+DELETE_MISSING_CARD: Final = Card(
+    "info", "ไม่พบรายการที่ต้องการลบ", ("รายการอาจถูกลบไปแล้ว",), "delete")
+DELETE_NOT_CONFIRMED_CARD: Final = Card(
+    "warn", "ยังไม่มีการลบข้อมูล", ("กรุณากดยืนยันเพื่อลบ หรือกดยกเลิกเพื่อไม่ลบ",), "warn")
+NOTHING_TO_DELETE_CARD: Final = Card("info", "ไม่มีรายการให้ลบ", ("ยังไม่มีรายการที่บันทึกไว้",), "ask")
+NOTHING_TO_EDIT_CARD: Final = Card("info", "ไม่มีรายการให้แก้ไข", ("ยังไม่มีรายการที่บันทึกไว้",), "ask")
+UNDO_EXPIRED_CARD: Final = Card(
+    "oops", "เกิน 10 นาทีแล้ว", ("ไม่สามารถกู้คืนรายการที่ลบได้",), "oops")
+UNDO_UNAVAILABLE_CARD: Final = Card("info", "ไม่มีรายการให้กู้คืน", ("ไม่พบรายการที่ลบล่าสุด",), "help")
+UNDO_COLLISION_CARD: Final = Card("oops", "ไม่สามารถกู้คืนได้", ("เนื่องจากมีข้อมูลซ้ำกัน",), "oops")
+UNDO_BUTTON_EXPIRED_CARD: Final = Card(
+    "oops", "ไม่สามารถกู้คืนได้", ("เกิน 10 นาทีแล้ว หรือมีคำสั่งใหม่เข้ามาแทน",), "oops")
+ALREADY_DELETED_CARD: Final = Card("info", "รายการนี้ถูกลบแล้ว", ("รายการนี้ไม่อยู่ในระบบแล้ว",), "delete")
+NOT_DELETED_CARD: Final = Card("info", "รายการนี้ยังไม่ถูกลบ", ("รายการยังอยู่ในระบบเหมือนเดิม",), "help")
+PENDING_CANCELLED_CARD: Final = Card(
+    "info", "ยกเลิกรายการที่ค้างอยู่แล้ว", ("ระบบไม่ได้บันทึกรายการนี้",), "restore")
+
+# Group 10: a second message arrived at the same time (optimistic concurrency).
+RETRY_CARD: Final = Card(
+    "warn", "กรุณาส่งข้อความอีกครั้ง", ("มีข้อความอื่นเข้ามาพร้อมกัน ระบบจึงยังไม่ได้ดำเนินการ",), "oops")
+
+# Group 4: savings goal.
+NO_SAVINGS_GOAL_CARD: Final = Card(
+    "info", "ยังไม่มีเป้าหมายการออม", ('กรุณาลองพิมพ์ "ตั้งเป้า 1500 ซื้อหนังสือ"',), "savings")
+SAVINGS_TITLES: Final = {
+    "created": "ตั้งเป้าหมายแล้ว",
+    "added": "บันทึกเงินออมแล้ว",
+    "view": "เป้าหมายการออม",
+    "reached": "ถึงเป้าหมายแล้ว",
+}
+
+# Group 5: recent transactions.
+RECENT_TITLE: Final = "รายการล่าสุด"
+RECENT_EMPTY_CARD: Final = Card("info", "ยังไม่มีรายการ", ('กรุณาลองพิมพ์ "ข้าว 50"',), "ask")
+BATCH_MORE_ROWS: Final = 10
+
+# Group 7: export.
+EXPORT_READY_CARD: Final = Card(
+    "success", "ไฟล์ CSV พร้อมแล้ว", ("กรุณากดปุ่มดาวน์โหลด ใช้ได้ภายใน 10 นาที",), "ready")
+EXPORT_NO_DATA_CARD: Final = Card("info", "ไม่มีรายการให้ส่งออก", ("ยังไม่มีรายการที่บันทึกไว้",), "ask")
+EXPORT_UNAVAILABLE_CARD: Final = Card(
+    "oops", "ไม่สามารถส่งออกข้อมูลได้", ("กรุณาลองใหม่ภายหลัง",), "oops")
+
+# Group 8: feedback and problem reports.
+FEEDBACK_INSTRUCTION_CARD: Final = Card(
+    "info", "เสนอแนะการใช้งาน",
+    ('พิมพ์ "เสนอแนะ" ตามด้วยคะแนน 1-5 และข้อความ (ถ้ามี)', 'เช่น "เสนอแนะ 4 ใช้งานง่าย"'), "help")
+FEEDBACK_INVALID_RATING_CARD: Final = Card(
+    "ask", "คะแนนไม่ถูกต้อง", ('คะแนนต้องเป็นตัวเลข 1 ถึง 5 เช่น "เสนอแนะ 5"',), "help")
+FEEDBACK_TOO_LONG_CARD: Final = Card(
+    "ask", "ข้อความยาวเกินไป", ("ข้อความต้องไม่เกิน 1,000 ตัวอักษร กรุณาย่อแล้วส่งใหม่",), "help")
+PROBLEM_INSTRUCTION_CARD: Final = Card(
+    "info", "แจ้งปัญหาการใช้งาน",
+    ("พิมพ์ แจ้งปัญหา ตามด้วยข้อความ ระบุว่าทำอะไร คาดว่าจะเกิดอะไร และเกิดอะไรขึ้นจริง",
+     "กรุณาใช้ตัวเลขสมมติ และไม่ส่งรหัสผ่านหรือข้อมูลบัญชี"), "help")
+PROBLEM_TOO_LONG_CARD: Final = Card(
+    "ask", "ข้อความยาวเกินไป", ("ข้อความรายงานปัญหาต้องไม่เกิน 1,000 ตัวอักษร กรุณาสรุปแล้วส่งใหม่",), "help")
+
+# Group 9: help. The topic cards keep three lines; their altText is the full ``HELP_TOPIC_TEXT``.
+HELP_CARD: Final = Card("info", "ต้องการความช่วยเหลือเรื่องใด", ("กรุณาเลือกหัวข้อจากปุ่มด้านล่าง",), "help")
+HELP_TOPIC_CARD_LINES: Final[dict[str, tuple[str, ...]]] = {
+    "expense": (
+        'พิมพ์ชื่อรายการตามด้วยจำนวนเงิน เช่น "ชาบู 300" ระบบจัดหมวดหมู่ให้อัตโนมัติ',
+        "บันทึกหลายรายการพร้อมกันได้ บรรทัดละหนึ่งรายการ",
+        'แก้ไขรายการล่าสุดได้ เช่น "แก้ 60" หรือ "แก้ เมื่อวาน"',
+    ),
+    "income": (
+        'พิมพ์ชื่อรายการตามด้วยจำนวนเงิน เช่น "เงินเดือน 25000"',
+        "ระบบจัดหมวดหมู่ให้อัตโนมัติ",
+    ),
+    "categories": (
+        "ระบบจัดหมวดหมู่จากชื่อรายการโดยอัตโนมัติ",
+        "ดูยอดแต่ละหมวดหมู่ได้ที่เมนู หมวด/งบ และเปลี่ยนหมวดหมู่ด้วยปุ่มแก้ไขบนการ์ด",
+        "ขณะนี้ยังไม่เปิดให้ตั้งงบประมาณรายหมวดหมู่",
+    ),
+    "privacy": (
+        "ระบบเก็บเฉพาะรายการที่คุณบันทึก แยกตามบัญชี LINE",
+        "ไม่เก็บชื่อหรือหมายเลขโทรศัพท์",
+        'ลบข้อมูลได้ทุกเมื่อด้วยคำสั่ง "ลบข้อมูลทั้งหมด"',
+    ),
+    "other": (
+        'ส่งความคิดเห็นด้วย "เสนอแนะ 3 สรุปไม่ขึ้น"',
+        "แจ้งปัญหาด้วย แจ้งปัญหา ตามด้วยข้อความ ไม่ต้องให้คะแนน",
+        "ทีมงานจะดูแลโดยเร็วที่สุด",
+    ),
+}
+HELP_TOPIC_CARD_TITLES: Final[dict[str, str]] = {
+    "expense": "บันทึกรายจ่าย",
+    "income": "บันทึกรายรับ",
+    "categories": "หมวดและงบ",
+    "privacy": "นโยบายข้อมูลส่วนตัว",
+    "other": "ปัญหาอื่นๆ",
+}
+
+
+def _short(text: object, limit: int) -> str:
+    value = _clean(text, "")
+    return value if len(value) <= limit else f"{value[: limit - 1].rstrip()}…"
+
+
+def _plain_reason(reason: str | None) -> str:
+    """The user-facing reason for a card body: the generic heading loses its pig emoji."""
+
+    heading = friendly_reason(reason)
+    return UNKNOWN_CARD.title if heading == UNKNOWN_HEADING else heading
+
+
+def card_unknown(reason: str | None = None) -> Card:
+    """Group 1: the generic "cannot read" card, or the specific reason in one line."""
+
+    heading = friendly_reason(reason)
+    if heading == UNKNOWN_HEADING:
+        return UNKNOWN_CARD
+    return Card("ask", UNKNOWN_REASON_TITLE, (heading,), "confused")
+
+
+def card_pending_prompt(*, amount: object | None, description: str | None) -> Card:
+    """Group 2: ask for the missing amount, or for income versus expense."""
+
+    item = _short(description, 60)
+    if amount is None:
+        return Card("ask", "ระบุจำนวนเงิน",
+                    (f"{item or 'รายการนี้'} จำนวนเงินเท่าไร", "กรุณาพิมพ์เฉพาะตัวเลข เช่น 50"), "ask")
+    head = f"{item} {format_amount(amount)} บาท" if item else f"จำนวน {format_amount(amount)} บาท"
+    return Card("ask", "รายรับหรือรายจ่าย", (head, "กรุณาเลือกจากปุ่มด้านล่าง"), "ask")
+
+
+PENDING_CONFLICT_CARD: Final = Card(
+    "ask", "ข้อมูลไม่ตรงกับรายการที่ค้างอยู่", ("กรุณาส่งเฉพาะข้อมูลที่ขาด หรือกดยกเลิกรายการนี้",), "ask")
+INVALID_FOLLOWUP_CARD: Final = Card(
+    "ask", "ข้อมูลยังไม่ครบ", ("กรุณาตอบเฉพาะข้อมูลที่ระบบสอบถาม หรือกดยกเลิกรายการนี้",), "ask")
+
+
+def card_account_prompt(reason: str) -> Card:
+    """Group 2: an unknown or ambiguous account name; the choices are the quick replies."""
+
+    return Card("ask", "กรุณาตรวจสอบบัญชี", (_short(reason, 120),), "ask")
+
+
+def card_delete_confirmation(transaction: Mapping[str, object]) -> Card:
+    """Group 3: name the exact transaction awaiting a yes."""
+
+    kind = _kind(transaction.get("type"))
+    amount = abs(_decimal(transaction.get("amount", 0)))
+    return Card("warn", "ลบรายการนี้หรือไม่", (
+        f"{kind} {format_amount(amount)} บาท", _details(transaction, missing_date="ไม่ระบุวันที่"),
+    ), "warn")
+
+
+def card_delete_all_confirmation(transaction_count: int) -> Card:
+    """Group 3: say how many transactions go, and that nothing can bring them back."""
+
+    return Card("warn", DELETE_ALL_CARD_TITLE, (
+        f"รายการ {transaction_count:,} รายการ เป้าหมายการออม ข้อเสนอแนะ รายงานปัญหา และข้อมูลที่ค้างอยู่จะถูกลบ",
+        "ไม่สามารถกู้คืนได้",
+    ), "warn", DELETE_ALL_FOOTNOTE)
+
+
+def card_batch_error(line_number: int, line_text: str, reason: str | None) -> Card:
+    """Group 10: nothing was saved; the title carries the offending line's number."""
+
+    return Card("ask", f"บรรทัดที่ {line_number} ยังไม่ชัดเจน",
+                (f'"{_short(line_text, 60)}"', _plain_reason(reason)), "confused",
+                "ระบบยังไม่ได้บันทึกรายการใด กรุณาแก้ไขบรรทัดนี้แล้วส่งใหม่")
+
+
+def card_feedback_success(rating: int) -> Card:
+    return Card("success", "ขอบคุณสำหรับข้อเสนอแนะ", (f"ได้รับคะแนน {rating} ดาวแล้ว",), "help")
+
+
+def card_problem_report_success(report_id: str) -> Card:
+    return Card("success", "บันทึกรายงานปัญหาแล้ว",
+                (f"รหัสอ้างอิง {format_problem_report_reference(report_id)}", "ขอบคุณที่ช่วยพัฒนาบริการ"), "help")
+
+
+def card_help_topic(topic: str) -> Card:
+    """Group 9: a help topic in at most three lines; the privacy topic has its own pose."""
+
+    return Card("info", HELP_TOPIC_CARD_TITLES[topic], HELP_TOPIC_CARD_LINES[topic],
+                "privacy" if topic == "privacy" else "help")
+
 
 
 def limit_line_text(text: str, limit: int = SAFE_LINE_TEXT_LIMIT) -> str:

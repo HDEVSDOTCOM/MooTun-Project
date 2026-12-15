@@ -377,9 +377,9 @@ def test_batch_saves_all_items_with_optional_header_and_clears_pending_state(cha
         ]
 
     reply_msg = line.messages[-1][-1]
-    assert reply_msg["type"] == "text"
+    assert reply_msg["type"] == "flex"
     reply_text = replies[-1][1]
-    assert len(reply_text) <= 5000
+    assert len(reply_text) <= 400
     assert "บันทึกครบ 3 รายการแล้ว" in reply_text
     assert "กะเพรา" in reply_text and "ชาไทย" in reply_text and "เงินเดือน" in reply_text
     assert "รวมรายรับ 20,000 บาท" in reply_text

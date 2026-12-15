@@ -378,7 +378,7 @@ def test_delete_receipt_isolation_still_existing_expired_and_no_pending_cleanup(
     # User A sends delete receipt for B's deleted row -> leaks nothing, says already deleted (same as unknown id).
     _webhook_post(client, _text_event("ev-foreign-del", f"ลบรายการ #{tx_b} แล้ว", user=A))
     foreign_reply = line.messages[-1][-1]
-    assert foreign_reply["type"] == "text" and foreign_reply["text"] == format_already_deleted()
+    assert foreign_reply["type"] == "flex" and foreign_reply["altText"] == format_already_deleted()
 
     _webhook_post(client, _text_event("ev-unknown-del", "ลบรายการ #999999999 แล้ว", user=A))
     assert line.messages[-1][-1] == foreign_reply
@@ -386,7 +386,7 @@ def test_delete_receipt_isolation_still_existing_expired_and_no_pending_cleanup(
     # User A sends delete receipt for A's own row that STILL EXISTS -> says not deleted.
     _webhook_post(client, _text_event("ev-not-deleted", f"ลบรายการ #{tx_a_still_here} แล้ว", user=A))
     not_deleted_reply = line.messages[-1][-1]
-    assert not_deleted_reply["type"] == "text" and not_deleted_reply["text"] == format_not_deleted()
+    assert not_deleted_reply["type"] == "flex" and not_deleted_reply["altText"] == format_not_deleted()
 
     # Put an EXPIRED pending_action and an EXPIRED pending_transaction on A, then send delete receipt:
     # strictly read-only means neither expired row is cleaned up or touched.
@@ -431,7 +431,7 @@ def test_delete_receipt_isolation_still_existing_expired_and_no_pending_cleanup(
 
     _webhook_post(client, _text_event("ev-expired-receipt", f"ลบรายการ #{tx_a_deleted} แล้ว", user=A))
     expired_reply = line.messages[-1][-1]
-    assert expired_reply["type"] == "text" and expired_reply["text"] == format_already_deleted()
+    assert expired_reply["type"] == "flex" and expired_reply["altText"] == format_already_deleted()
 
     with Session(engine) as session:
         # Neither expired pending_actions nor expired pending_transactions was deleted/cleaned up!
