@@ -147,7 +147,8 @@ with cached reply intact, finishes processing the remaining events in the batch,
 Chat cards copy the ref bot's layout (`plan/active/ref_gap_audit.md`, memory
 `match-the-ref-exactly`): `handle_text_message`/`handle_postback` return `str | Reply`
 (`replies.py`: text = altText, optional Flex card and quick replies). `flex.py` builds cards
-(pure JSON; visible amounts via `messages.format_amount`). The date line comes from
+(pure JSON; visible amounts via `messages.format_amount`: whole baht bare, otherwise two satang
+digits, like the Mini App's `฿1,250.50`). The date line comes from
 `messages.format_card_datetime(occurred_on, occurred_time)` ("1 พ.ย. 2569 22:42"; the time only
 when explicitly recorded, never inferred from `created_at`).
 

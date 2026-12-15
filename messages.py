@@ -134,13 +134,20 @@ class SavingsGoal(TypedDict):
 
 
 def format_amount(value: object) -> str:
-    """Format a baht amount with separators and only meaningful decimals."""
+    """Format a baht amount with separators: whole baht bare, otherwise both satang digits."""
 
     amount = _decimal(value)
     if amount == amount.to_integral_value():
         return f"{amount:,.0f}"
-    rendered = f"{amount:,.2f}".rstrip("0").rstrip(".")
-    return rendered
+    return f"{amount:,.2f}"
+
+
+def _format_percent(value: Decimal) -> str:
+    """A percentage keeps only its meaningful decimals (33.3, not 33.30)."""
+
+    if value == value.to_integral_value():
+        return f"{value:,.0f}"
+    return f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def buddhist_year(year: int) -> int:
@@ -470,7 +477,7 @@ def format_savings_goal(goal: Mapping[str, object]) -> str:
     lines = [
         f"🎯 {name}",
         f"ออมแล้ว {format_amount(saved)} จาก {format_amount(target)} บาท "
-        f"({format_amount(display_percent)}%)",
+        f"({_format_percent(display_percent)}%)",
     ]
     if remaining:
         lines.append(f"ยังขาดอีก {format_amount(remaining)} บาทจะถึงเป้าหมาย")
