@@ -1,10 +1,10 @@
 import {
   ApiError,
   type AccountItem, type AiConsent, type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
-  type MonthlySeries, type Onboarding, type Savings, type Summary, type TransactionItem,
+  type MonthlySeries, type Onboarding, type Savings, type SheetLink, type SheetState, type Summary, type TransactionItem,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
-import type { PreviewScenario } from "./mode";
+import { previewSheet, type PreviewScenario } from "./mode";
 
 // messages.AI_FREE_TIER_NOTICE: the longest text the AI step can show.
 const AI_FREE_TIER_NOTICE = "ตอนนี้เป็นบริการแบบฟรี ผู้ให้บริการอาจนำสิ่งที่ส่งไปพัฒนาบริการและให้คนเปิดอ่านได้ อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ (สำหรับอายุ 18 ปีขึ้นไป)";
@@ -207,6 +207,28 @@ function insights(scenario: PreviewScenario): Insights {
   };
 }
 
+export function previewSheetState(name: string): SheetState {
+  const base = { enabled: true, service_account_email: "mootun-sheets@mootun-example.iam.gserviceaccount.com" };
+  const link: SheetLink = {
+    status: "active", sheet_url: "https://docs.google.com/spreadsheets/d/example/edit", nickname: "น้องหมู",
+    linked_at: as_of, error: null, challenge: null,
+  };
+  switch (name) {
+    case "pending":
+      return { ...base, link: {
+        ...link, status: "pending", nickname: null, linked_at: null,
+        challenge: { tab: "MooTun-verify", code: "KTRWMB", expires_at: as_of, tries_left: 6 },
+      } };
+    case "active": return { ...base, link };
+    case "error":
+      return { ...base, link: {
+        ...link, status: "error",
+        error: "ระบบไม่มีสิทธิ์แก้ไขชีตนี้แล้ว กรุณาแชร์ชีตให้อีเมลของระบบในบทบาทผู้แก้ไข (Editor) อีกครั้ง",
+      } };
+    default: return { ...base, link: null };
+  }
+}
+
 export function previewRead(path: string, scenario: PreviewScenario = "full"): unknown {
   const [url, query] = path.split("?");
   const params = new URLSearchParams(query);
@@ -226,6 +248,7 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
         enabled: true, provider: "generativelanguage.googleapis.com", notice: AI_FREE_TIER_NOTICE,
         consented: scenario === "full" ? true : null, decided_at: scenario === "full" ? as_of : null,
       } satisfies AiConsent;
+    case "/api/me/sheet": return previewSheetState(previewSheet);
     case "/api/me/savings": return { goal: scenario === "full" ? goal : null, as_of } satisfies Savings;
     case "/api/me/analytics/monthly": return monthlyHistory(transactions, Number(params.get("months") ?? 6));
     case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense");

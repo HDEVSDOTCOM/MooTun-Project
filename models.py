@@ -330,6 +330,40 @@ class AiUsageMonthly(Base):
     call_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class SheetLink(Base):
+    """One user's link to a Google Sheet they own (Phase 7).
+
+    ``pending`` holds the code the user must type into the sheet; ``active`` and ``error`` are
+    proven links; ``closed`` is what Delete All leaves for a moment, without a LINE user ID, so
+    one last event can be sent. Several users may link the same spreadsheet.
+    """
+
+    __tablename__ = "sheet_links"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'active', 'error', 'closed')", name="ck_sheet_links_status"),
+        CheckConstraint("(line_user_id IS NULL) = (status = 'closed')", name="ck_sheet_links_owner"),
+        # An outbox row or a late response must never meet a newer link with a reused id.
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    line_user_id: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+    spreadsheet_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Shown in the sheet only when the user chose to turn it on.
+    nickname: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    challenge_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    verify_code: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    code_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The current error was already told in chat / in the Mini App.
+    chat_told: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    web_told: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class SavingsGoal(Base):
     __tablename__ = "savings_goals"
     __table_args__ = (

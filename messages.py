@@ -379,7 +379,7 @@ def format_delete_success(transaction: Mapping[str, object]) -> str:
     )
 
 
-def format_delete_all_confirmation_prompt(transaction_count: int) -> str:
+def format_delete_all_confirmation_prompt(transaction_count: int, *, sheet_linked: bool = False) -> str:
     """Warn before irreversibly erasing every piece of the user's data."""
 
     return limit_line_text(
@@ -387,7 +387,8 @@ def format_delete_all_confirmation_prompt(transaction_count: int) -> str:
         f"รายการ {transaction_count:,} รายการ เป้าหมายการออม ข้อเสนอแนะ รายงานปัญหา "
         "และข้อมูลที่ค้างอยู่จะถูกลบ "
         "และไม่สามารถกู้คืนได้\n"
-        "(ระบบยังเก็บบันทึกการทำงานบางส่วนไว้ เพื่อป้องกันข้อผิดพลาด)\n\n"
+        "(ระบบยังเก็บบันทึกการทำงานบางส่วนไว้ เพื่อป้องกันข้อผิดพลาด)\n"
+        f"{DELETE_ALL_SHEET_FOOTNOTE + chr(10) if sheet_linked else ''}\n"
         'พิมพ์ "ยืนยัน" เพื่อลบทั้งหมด หรือ "ยกเลิก" เพื่อไม่ลบ'
     )
 
@@ -915,13 +916,30 @@ def card_delete_confirmation(transaction: Mapping[str, object]) -> Card:
     ), "warn")
 
 
-def card_delete_all_confirmation(transaction_count: int) -> Card:
+# Phase 7: the user's own Google Sheet.
+SHEET_COMMANDS: Final = frozenset({"เชื่อมชีต", "เชื่อมชีท"})
+SHEET_LINK_BUTTON: Final = "เชื่อม Google Sheets"
+SHEET_LINK_CARD: Final = Card(
+    "info", "เชื่อม Google Sheets",
+    ("ระบบจะบันทึกรายการใหม่ลงในชีตของคุณโดยอัตโนมัติ", "กรุณาเชื่อมชีตในหน้าตั้งค่าของ Mini App"), "summary",
+    "ทุกคนที่เปิดชีตได้จะเห็นรายการทั้งหมดในชีตนั้น")
+DELETE_ALL_SHEET_FOOTNOTE: Final = "ระบบจะยกเลิกการเชื่อมชีตด้วย แต่แถวที่อยู่ใน Google Sheets จะไม่ถูกลบ กรุณาลบในชีตเอง"
+# Why sending to a linked sheet stopped, by the link's last_error; shown in the Mini App.
+SHEET_LINK_ERRORS: Final[dict[str, str]] = {
+    "denied": "ระบบไม่มีสิทธิ์แก้ไขชีตนี้แล้ว กรุณาแชร์ชีตให้อีเมลของระบบในบทบาทผู้แก้ไข (Editor) อีกครั้ง",
+    "missing": "ไม่พบชีตนี้แล้ว ชีตอาจถูกลบ กรุณากู้คืนชีต หรือยกเลิกการเชื่อมแล้วเชื่อมชีตใหม่",
+    "header": 'หัวตารางในแท็บ "MooTun" ไม่ตรงกับของระบบ กรุณาเปลี่ยนชื่อแท็บนั้น แล้วระบบจะสร้างแท็บใหม่ให้',
+    "write": "Google Sheets ไม่รับข้อมูลของระบบ ชีตอาจเต็ม กรุณาตรวจสอบชีต หรือเชื่อมชีตใหม่",
+}
+
+
+def card_delete_all_confirmation(transaction_count: int, *, sheet_linked: bool = False) -> Card:
     """Group 3: say how many transactions go, and that nothing can bring them back."""
 
     return Card("warn", DELETE_ALL_CARD_TITLE, (
         f"รายการ {transaction_count:,} รายการ เป้าหมายการออม ข้อเสนอแนะ รายงานปัญหา และข้อมูลที่ค้างอยู่จะถูกลบ",
         "ไม่สามารถกู้คืนได้",
-    ), "warn", DELETE_ALL_FOOTNOTE)
+    ), "warn", f"{DELETE_ALL_FOOTNOTE}\n{DELETE_ALL_SHEET_FOOTNOTE}" if sheet_linked else DELETE_ALL_FOOTNOTE)
 
 
 def card_batch_error(line_number: int, line_text: str, reason: str | None) -> Card:

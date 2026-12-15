@@ -36,6 +36,7 @@ from account_rules import (
 from category_style import DEFAULT_STYLE, HUE_KEYS, ICON_KEYS, CategoryStyles
 from database import init_db, session_scope
 from pilot_metrics import delete_events_for_user as delete_pilot_events_for_user
+import sheet_store
 from models import (
     Account,
     AiConsent,
@@ -174,6 +175,7 @@ class UserDataSummary:
     has_categories: bool = False
     has_accounts: bool = False
     has_onboarding: bool = False
+    has_sheet_link: bool = False
 
     @property
     def has_any_data(self) -> bool:
@@ -190,6 +192,7 @@ class UserDataSummary:
             or self.has_categories
             or self.has_accounts
             or self.has_onboarding
+            or self.has_sheet_link
         )
 
 
@@ -2729,6 +2732,8 @@ def execute_delete_all(
                 .where(model.line_user_id == user_id)
                 .execution_options(synchronize_session=False)
             )
+        # The rows already in the user's Google Sheet are theirs and stay.
+        sheet_store.remove_link(user_id, session=db)
         # The system-wide AiUsageMonthly counter holds no user ID and stays.
         clear_keywords(user_id, session=db)
         # Pseudonymous pilot telemetry (no-op when PILOT_SALT is unset).
@@ -2794,6 +2799,7 @@ def get_user_data_summary(
             or db.scalar(select(HiddenDefaultCategory.name).where(
                 HiddenDefaultCategory.line_user_id == user_id).limit(1)) is not None
         )
+        has_sheet_link = sheet_store.has_linked_sheet(user_id, session=db)
         has_ai_data = (
             db.get(AiConsent, user_id) is not None
             or db.get(AiUsage, user_id) is not None
@@ -2812,6 +2818,7 @@ def get_user_data_summary(
         has_categories=has_categories,
         has_accounts=has_accounts,
         has_onboarding=has_onboarding,
+        has_sheet_link=has_sheet_link,
     )
 
 
@@ -3264,6 +3271,7 @@ def purge_expired_records(
         .values(response_text=None, response_messages=None),
         execution_options=options,
     )
+    sheet_store.purge(current_time, session=session)
     return PurgeResult(
         webhook_events_deleted=events.rowcount,
         export_tokens_deleted=tokens.rowcount,

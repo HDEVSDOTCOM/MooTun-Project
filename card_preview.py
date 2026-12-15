@@ -152,6 +152,18 @@ def samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]
                                                      pose_url=pose("ai"), icons=icons))
 
     yield from _phase4_samples(liff_id=liff_id, base_url=base_url)
+    yield from _phase7_samples(liff_id=liff_id, base_url=base_url)
+
+
+def _phase7_samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]]:
+    """Google Sheets: the link command and the longer Delete All warning."""
+
+    link = notice_button(messages.SHEET_LINK_BUTTON, uri=f"https://liff.line.me/{liff_id}/settings?section=sheets")
+    confirm = (notice_button("ยืนยัน", text="ยืนยัน", style="danger"),
+               notice_button("ยกเลิก", text="ยกเลิก", style="secondary"))
+    yield "p7-link", card_reply(messages.SHEET_LINK_CARD, base_url=base_url, buttons=(link,))
+    yield "p7-delete-all-confirm", card_reply(
+        messages.card_delete_all_confirmation(1250, sheet_linked=True), base_url=base_url, buttons=confirm)
 
 
 def _phase4_samples(*, liff_id: str, base_url: str | None) -> Iterator[tuple[str, Reply]]:

@@ -29,6 +29,8 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 import ai_parser
+import sheets_api
+import webapp_sheets
 from account_rules import MAIN_ACCOUNT_NAME
 from dashboard import DashboardCategory, GoalProgress, account_card, batch_card, dashboard_carousel, recent_card
 from database import init_db, session_scope
@@ -108,6 +110,9 @@ from messages import (
     SAVINGS_EXAMPLE,
     SAVINGS_EXAMPLE_BUTTON,
     SAVINGS_TITLES,
+    SHEET_COMMANDS,
+    SHEET_LINK_BUTTON,
+    SHEET_LINK_CARD,
     card_feedback_success,
     card_help_topic,
     card_problem_report_success,
@@ -352,6 +357,7 @@ async def lifespan(application: FastAPI):
         run_retention_purge()
     application.state.webapp_config = WebAppConfig.from_environment()
     application.state.webapp_verify_cache = new_verify_cache()
+    await sheets_api.open_client()
     access_logger = logging.getLogger("uvicorn.access")
     access_filter = WebAccessLogFilter()
     access_logger.addFilter(access_filter)
@@ -361,12 +367,14 @@ async def lifespan(application: FastAPI):
             application.state.webapp_verify_client = client
             yield
     finally:
+        await sheets_api.close_client()
         application.state.webapp_verify_cache.clear()
         access_logger.removeFilter(access_filter)
 
 
 app = FastAPI(title="MooToon LINE Bot", lifespan=lifespan)
 register_webapp(app)
+app.include_router(webapp_sheets.router)
 
 
 def _account_route(owner: str, account_id: int | None, to_account_id: int | None, session: Session) -> str:
@@ -441,6 +449,15 @@ def _unknown_reply(reason: str | None = None) -> Reply:
     example = notice_button(UNKNOWN_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in=UNKNOWN_EXAMPLE)
     help_button = notice_button(HELP_COMMAND, text=HELP_COMMAND, style="secondary")
     return _card(card_unknown(reason), alt=format_unknown_message(reason), buttons=(example, help_button))
+
+
+def _sheet_link_reply() -> Reply:
+    """"เชื่อมชีต": the steps themselves live in the Mini App's settings."""
+
+    liff_id = _liff_id()
+    button = (notice_button(SHEET_LINK_BUTTON, uri=f"https://liff.line.me/{liff_id}/settings?section=sheets"),
+              ) if liff_id else ()
+    return _card(SHEET_LINK_CARD, buttons=button)
 
 
 def _confirm_buttons() -> tuple[dict, ...]:
@@ -792,6 +809,10 @@ def handle_text_message(
         return _dashboard_reply(line_user_id, event_time, session)
     if normalized_text == "ยอดบัญชี":
         return Reply("ยอดบัญชี", flex=account_card(account_balances(line_user_id, session=session), _liff_id()))
+
+    # Unknown text, as before, while the feature is not configured.
+    if normalized_text in SHEET_COMMANDS and sheets_api.client() is not None:
+        return _sheet_link_reply()
 
     # Export must not touch draft/action reads that can perform expiry cleanup.
     if normalized_text == "ส่งออกข้อมูล":
@@ -1357,8 +1378,9 @@ def handle_text_message(
         ):
             return _retry_reply()
         return _card(
-            card_delete_all_confirmation(summary.transaction_count),
-            alt=format_delete_all_confirmation_prompt(summary.transaction_count),
+            card_delete_all_confirmation(summary.transaction_count, sheet_linked=summary.has_sheet_link),
+            alt=format_delete_all_confirmation_prompt(
+                summary.transaction_count, sheet_linked=summary.has_sheet_link),
             buttons=_confirm_buttons(),
             quick_reply=confirm_quick_reply(),
         )

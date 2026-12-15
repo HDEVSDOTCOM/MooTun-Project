@@ -31,6 +31,13 @@ def _no_hosting_env(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_sheets_env(monkeypatch):
+    """A real service account in .env must never make a test call Google; Sheets tests use a fake."""
+
+    monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_JSON", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_ai_env(monkeypatch):
     """A real ANTHROPIC_API_KEY in .env must never make a test call the real API.
 

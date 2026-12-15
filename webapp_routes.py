@@ -896,6 +896,7 @@ def _apply_delete_all_start(owner: str) -> dict:
                     "version": current.version,
                     "transaction_count": summary.transaction_count,
                     "expires_at": expires_at.astimezone(timezone.utc).isoformat(),
+                    **({"sheet_linked": True} if summary.has_sheet_link else {}),
                 }
     except PendingActionConflictError:
         raise WebAppError(409, "CONFLICT") from None
