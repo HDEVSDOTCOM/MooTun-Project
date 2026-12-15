@@ -1,6 +1,7 @@
 """Phase 1G capability storage, live CSV downloads, and revocation guarantees."""
 
 import csv
+import json
 import io
 import secrets
 from datetime import date, datetime, timedelta, timezone
@@ -270,7 +271,7 @@ def test_nonproduction_missing_base_is_unavailable_and_mints_nothing(tmp_path, m
         with Session(engine) as session:
             add_transaction(USER, "expense", "50", "อาหาร", session=session)
             reply = app_module.handle_text_message(USER, "ส่งออกข้อมูล", NOW, session)
-            assert reply == format_export_unavailable()
+            assert reply.text == format_export_unavailable() and reply.flex is not None
             assert session.scalar(select(func.count(ExportToken.id))) == 0
     engine.dispose()
 
@@ -607,3 +608,31 @@ def test_unsent_cached_url_replays_without_remint_after_invalidation(export_clie
         assert session.scalar(select(func.count(ExportToken.id))) == int(invalidate == "expire")
         assert session.get(ProcessedWebhookEvent, "export").reply_sent is True
     assert client.get(url).status_code == 404
+
+
+def test_export_card_hides_the_raw_link_behind_a_button(tmp_path, monkeypatch):
+    engine = configure_database(f"sqlite:///{tmp_path / 'card.db'}")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", BASE_URL)
+    with TestClient(app_module.app):
+        with Session(engine) as session:
+            add_transaction(USER, "expense", "50", "อาหาร", session=session)
+            reply = app_module.handle_text_message(USER, "ส่งออกข้อมูล", NOW, session)
+    message, = reply.to_messages()
+    assert message["type"] == "flex" and BASE_URL not in message["altText"]
+    assert "10 นาที" in message["altText"]
+    buttons = [node for node in _walk(message["contents"]) if node.get("type") == "button"]
+    uri, = [button["action"]["uri"] for button in buttons]
+    assert uri.startswith(BASE_URL + "/export/")
+    assert BASE_URL not in json.dumps([n for n in _walk(message["contents"]) if n.get("type") == "text"])
+    engine.dispose()
+
+
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _walk(item)

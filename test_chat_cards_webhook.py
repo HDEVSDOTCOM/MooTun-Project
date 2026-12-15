@@ -288,7 +288,7 @@ def test_summary_redelivery_replays_original_carousel_after_ledger_changes(bot, 
 def test_summary_prefix_cannot_become_a_transaction_or_draft(bot):
     client, engine, line = bot
     assert _post(client, text("dash-prefix", "สรุป จ่ายค่าข้าว 50")).status_code == 200
-    assert _last(line)["type"] == "text"
+    assert _last(line)["type"] == "flex"
     assert not _only_tx(engine)
     with Session(engine) as session:
         assert session.get(PendingTransaction, "U-a") is None

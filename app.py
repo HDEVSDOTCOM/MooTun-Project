@@ -11,7 +11,7 @@ import re
 import threading
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from functools import cached_property
@@ -33,6 +33,7 @@ from account_rules import MAIN_ACCOUNT_NAME
 from dashboard import DashboardCategory, GoalProgress, account_card, dashboard_carousel
 from database import init_db, session_scope
 from flex import (
+    NOTICE_MAX_LINES,
     MonthTotal,
     ai_proposal_card,
     compose_card,
@@ -40,6 +41,7 @@ from flex import (
     deleted_card,
     direction_quick_reply,
     help_quick_reply,
+    notice_button,
     transaction_card,
 )
 from insights import advice, greeting
@@ -54,6 +56,18 @@ from media import icon_urls, media_url
 from pilot_metrics import record_event as record_pilot_event
 from messages import (
     AI_CANCELLED,
+    CANCEL_COMMAND,
+    CONFIRM_COMMAND,
+    Card,
+    DOWNLOAD_BUTTON,
+    EXPORT_NO_DATA_CARD,
+    EXPORT_READY_CARD,
+    EXPORT_UNAVAILABLE_CARD,
+    HELP_COMMAND,
+    UNKNOWN_EXAMPLE,
+    UNKNOWN_EXAMPLE_BUTTON,
+    RETRY_CARD,
+    card_unknown,
     AI_CONSENT_DECLINED,
     AI_CONSENT_GRANTED,
     AI_EXPIRED,
@@ -134,6 +148,7 @@ from parser import (
     parse_problem_report,
 )
 from postback import (
+    COMPOSE_KEYBOARD_DATA,
     AiCancel,
     AiConsent,
     AiSave,
@@ -149,6 +164,7 @@ from replies import (
     ai_consent_reply,
     ai_notice_reply,
     as_reply,
+    card_reply,
     onboarding_usage_reply,
     start_ready_reply,
     welcome_reply,
@@ -354,6 +370,35 @@ def _help_chips() -> tuple[dict, ...]:
     return help_quick_reply(_chat_icons())
 
 
+def _card(
+    card: Card,
+    *,
+    alt: str | None = None,
+    buttons: tuple[dict, ...] | list[dict] = (),
+    quick_reply: tuple[dict, ...] = (),
+    link: tuple[str, str] | None = None,
+    max_lines: int = NOTICE_MAX_LINES,
+) -> Reply:
+    """A ``messages.Card`` as a reply. ``alt`` keeps the plain wording for notifications and replay."""
+
+    return card_reply(card, base_url=_media_base_url(), alt=alt, buttons=buttons, quick_reply=quick_reply,
+                      link=link, max_lines=max_lines)
+
+
+def _retry_reply() -> Reply:
+    """Another message arrived at the same time; nothing was changed, so the user sends it again."""
+
+    return _card(RETRY_CARD, alt=PENDING_ACTION_RETRY_REPLY)
+
+
+def _unknown_reply(reason: str | None = None) -> Reply:
+    """Group 1: the bot could not read the message. The example button only fills in the keyboard."""
+
+    example = notice_button(UNKNOWN_EXAMPLE_BUTTON, data=COMPOSE_KEYBOARD_DATA, fill_in=UNKNOWN_EXAMPLE)
+    help_button = notice_button(HELP_COMMAND, text=HELP_COMMAND, style="secondary")
+    return _card(card_unknown(reason), alt=format_unknown_message(reason), buttons=(example, help_button))
+
+
 def _card_context(line_user_id: str, item: Any, session: Session) -> tuple[dict[str, Any], MonthTotal]:
     """Card fields plus this category's total for the Bangkok month of ``occurred_on``."""
 
@@ -537,7 +582,7 @@ class AiRequest:
     line_user_id: str
     text: str
     event_time: datetime
-    fallback: str
+    fallback: Reply
     category_map: dict[str, tuple[str, ...]]
     account_names: tuple[str, ...]
 
@@ -571,7 +616,7 @@ def _unresolved_reply(
     text: str,
     event_time: datetime,
     action: Any,
-    fallback: str,
+    fallback: Reply,
     session: Session,
 ) -> str | Reply | AiRequest:
     """The existing unresolved reply, or the AI path when every condition holds.
@@ -598,7 +643,7 @@ def _unresolved_reply(
         session=session,
     )
     if not reservation.allowed:
-        return Reply(fallback, then=_ai_notice(AI_LIMIT_NOTICE)) if reservation.notify_limit else fallback
+        return replace(fallback, then=_ai_notice(AI_LIMIT_NOTICE)) if reservation.notify_limit else fallback
     return AiRequest(line_user_id, text, event_time, fallback, _ai_category_map(line_user_id, session),
                      tuple(list_account_names(line_user_id, session=session).values()))
 
@@ -652,11 +697,13 @@ def handle_text_message(
         if isinstance(command, SimpleCommand) and command.kind == CommandKind.EXPORT:
             base_url = _export_base_url()
             if base_url is None:
-                return format_export_unavailable()
+                return _card(EXPORT_UNAVAILABLE_CARD, alt=format_export_unavailable())
             token = create_export_token(line_user_id, now=processing_time, session=session)
             if token is None:
-                return format_export_no_data()
-            return format_export_link(f"{base_url}/export/{token}")
+                return _card(EXPORT_NO_DATA_CARD, alt=format_export_no_data())
+            # The address lives only in the button; the card and its altText never show it.
+            download = notice_button(DOWNLOAD_BUTTON, uri=f"{base_url}/export/{token}")
+            return _card(EXPORT_READY_CARD, alt=format_export_link(), buttons=(download,))
 
     # Onboarding must avoid financial parsing and even lazy pending expiry reads.
     onboarding = parse_onboarding(text)
@@ -703,7 +750,7 @@ def handle_text_message(
                 session=session,
             )
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         return format_problem_report_success(saved_report.id)
 
     # Serialize category cascades with financial commands before any pending mutation.
@@ -715,7 +762,7 @@ def handle_text_message(
             session=session,
         )
     except PendingActionConflictError:
-        return PENDING_ACTION_RETRY_REPLY
+        return _retry_reply()
 
     action = action_result.action
     action_type = (
@@ -761,7 +808,7 @@ def handle_text_message(
                     session=session,
                 )
             except PendingActionConflictError:
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             if item is None:
                 return "ไม่พบรายการที่ต้องการลบ รายการอาจถูกลบไปแล้ว"
             undo = get_pending_action(line_user_id, now=_utc_now(), session=session).action
@@ -774,7 +821,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             return "ยกเลิกการลบแล้ว"
         if normalized_text == "เลิกทำ":
             return format_delete_not_confirmed_yet()
@@ -790,7 +837,7 @@ def handle_text_message(
                     session=session,
                 )
             except PendingActionConflictError:
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             return format_delete_all_success()
         if normalized_text == "ยกเลิก":
             if not delete_pending_action(
@@ -800,7 +847,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             return format_delete_all_cancelled()
         if normalized_text == "เลิกทำ":
             return format_undo_unavailable()
@@ -816,7 +863,7 @@ def handle_text_message(
                     session=session,
                 )
             except PendingActionConflictError:
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             if outcome.outcome == RestoreOutcome.ID_COLLISION:
                 return format_undo_id_collision()
             assert outcome.transaction is not None
@@ -828,7 +875,7 @@ def handle_text_message(
                 session,
             )
         if normalized_text == "ยืนยัน":
-            return format_unknown_message()
+            return _unknown_reply()
 
     if normalized_text == "เลิกทำ":
         return format_undo_unavailable()
@@ -840,7 +887,7 @@ def handle_text_message(
             session=session,
         )
     except PendingTransactionConflictError:
-        return PENDING_ACTION_RETRY_REPLY
+        return _retry_reply()
     if pending is not None and normalized_text == "ยกเลิก":
         if not delete_pending_transaction(
             line_user_id,
@@ -849,7 +896,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         return "ยกเลิกรายการที่ค้างอยู่แล้ว"
 
     lexicon = _ChatLexicon(line_user_id, session)
@@ -868,7 +915,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         if pending is not None and not delete_pending_transaction(
             line_user_id,
             pending.version,
@@ -876,7 +923,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         saved_items = [
             add_transaction(
                 line_user_id,
@@ -924,11 +971,11 @@ def handle_text_message(
                 session=session,
             )
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         return format_feedback_success(command.rating)
 
     if isinstance(command, UnresolvedEditCommand):
-        return format_unknown_message(command.reason)
+        return _unknown_reply(command.reason)
 
     if isinstance(command, PartialEditLatestCommand):
         if pending_delete_confirmation is not None and not invalidate_pending_action(
@@ -938,7 +985,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         item = update_latest_transaction_fields(
             line_user_id,
             amount=command.amount,
@@ -960,7 +1007,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         item = update_latest_transaction(
             line_user_id,
             command.transaction_type,
@@ -995,7 +1042,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             pending_delete_confirmation = None
         if not delete_pending_transaction(
             line_user_id,
@@ -1004,7 +1051,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
 
     if pending is not None and isinstance(
         command,
@@ -1029,7 +1076,7 @@ def handle_text_message(
                     now=_utc_now(),
                     session=session,
                 ):
-                    return PENDING_ACTION_RETRY_REPLY
+                    return _retry_reply()
                 pending_delete_confirmation = None
             if not delete_pending_transaction(
                 line_user_id,
@@ -1038,7 +1085,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             command = followup
             from_draft = True
         elif isinstance(followup, IncompleteCommand):
@@ -1055,7 +1102,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             return _pending_prompt(
                 amount=followup.amount,
                 description=followup.description,
@@ -1078,7 +1125,7 @@ def handle_text_message(
             now=processing_time,
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         record_pilot_event(session, line_user_id, "draft", at=event_time)
         return _pending_prompt(
             amount=command.amount,
@@ -1093,7 +1140,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         item = add_transaction(
             line_user_id,
             command.kind.value,
@@ -1124,7 +1171,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         goal = set_savings_goal(
             line_user_id,
             command.description or "เป้าหมายการออม",
@@ -1141,7 +1188,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         try:
             goal = add_savings_progress(
                 line_user_id,
@@ -1155,13 +1202,13 @@ def handle_text_message(
     if isinstance(command, UnresolvedCommand):
         if command.kind == CommandKind.AMBIGUOUS:
             record_pilot_event(session, line_user_id, "unresolved", at=event_time)
-            unresolved = format_unknown_message(command.reason)
+            unresolved = _unknown_reply(command.reason)
         else:
-            unresolved = format_unknown_message()
+            unresolved = _unknown_reply()
         return _unresolved_reply(line_user_id, text, event_time, action, unresolved, session)
 
     if not isinstance(command, SimpleCommand):
-        return format_unknown_message()
+        return _unknown_reply()
 
     if command.kind == CommandKind.HELP:
         return Reply(format_help_message(), quick_reply=_help_chips())
@@ -1183,7 +1230,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
         elif not create_pending_action(
             line_user_id,
             action_type="confirm_delete_all",
@@ -1191,7 +1238,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         return Reply(
             format_delete_all_confirmation_prompt(summary.transaction_count),
             quick_reply=confirm_quick_reply(),
@@ -1211,7 +1258,7 @@ def handle_text_message(
                 now=_utc_now(),
                 session=session,
             ):
-                return PENDING_ACTION_RETRY_REPLY
+                return _retry_reply()
             record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
             return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
         if pending_delete_confirmation is not None and not invalidate_pending_action(
@@ -1221,7 +1268,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         if item is None:
             return "ไม่มีรายการให้ลบ"
         if not create_pending_action(
@@ -1231,7 +1278,7 @@ def handle_text_message(
             now=_utc_now(),
             session=session,
         ):
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         record_pilot_event(session, line_user_id, "delete_latest", at=event_time)
         return Reply(format_delete_confirmation_prompt(_transaction_data(item, session)), quick_reply=confirm_quick_reply())
 
@@ -1241,7 +1288,7 @@ def handle_text_message(
             return format_no_savings_goal()
         return format_savings_goal(_goal_data(goal))
 
-    return format_unknown_message()
+    return _unknown_reply()
 
 
 def _safe_csv_text(value: str | None) -> str:
@@ -1365,7 +1412,7 @@ def handle_postback(
                 line_user_id, command.transaction_id, now=_utc_now(), session=session
             )
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         if result.outcome is DeleteOutcome.NOT_FOUND:
             return format_already_deleted()
         return _deleted_reply(line_user_id, result.transaction, result.action_id, session)
@@ -1374,7 +1421,7 @@ def handle_postback(
         try:
             state = get_pending_action(line_user_id, now=_utc_now(), session=session)
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         action = state.action
         if (
             action is None
@@ -1391,7 +1438,7 @@ def handle_postback(
                 session=session,
             )
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         if outcome.outcome == RestoreOutcome.ID_COLLISION:
             return format_undo_id_collision()
         assert outcome.transaction is not None
@@ -1418,7 +1465,7 @@ def handle_postback(
         try:
             saved = confirm_ai_proposal(line_user_id, command.action_id, now=_utc_now(), session=session)
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         if saved.outcome is not AiProposalOutcome.SAVED or saved.transaction is None:
             return _ai_notice(AI_EXPIRED)
         record_pilot_event(session, line_user_id, "save", at=event_time)
@@ -1434,7 +1481,7 @@ def handle_postback(
         try:
             cancelled = cancel_ai_proposal(line_user_id, command.action_id, now=_utc_now(), session=session)
         except PendingActionConflictError:
-            return PENDING_ACTION_RETRY_REPLY
+            return _retry_reply()
         return _ai_notice(AI_CANCELLED if cancelled is AiProposalOutcome.CANCELLED else AI_EXPIRED)
 
     raise TypeError(f"unsupported postback command: {command!r}")
