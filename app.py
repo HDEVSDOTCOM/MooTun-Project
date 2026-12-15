@@ -146,7 +146,7 @@ from postback import (
     Undo,
     parse_postback,
 )
-from replies import Reply, ai_consent_reply, ai_notice_reply, as_reply
+from replies import Reply, ai_consent_reply, ai_notice_reply, as_reply, start_ready_reply
 from repository import (
     ACCOUNT_OMITTED,
     AI_PROPOSAL_ACTION,
@@ -458,6 +458,9 @@ def _dashboard_reply(line_user_id: str, event_time: datetime, session: Session) 
 # the chat gets a fresh card. Nine digits at most keeps the id inside a 32-bit integer.
 EDIT_RECEIPT = re.compile(r"แก้รายการ #([1-9][0-9]{0,8}) แล้ว")
 DELETE_RECEIPT = re.compile(r"ลบรายการ #([1-9][0-9]{0,8}) แล้ว")
+# Sent the same way when the start page (/app/start) is finished. Must match START_RECEIPT in
+# frontend/src/routes/Start.tsx.
+START_RECEIPT = "ตั้งค่าหมูตุ๋นเสร็จแล้ว"
 
 
 def _edit_receipt_reply(line_user_id: str, transaction_id: int, session: Session) -> str | Reply:
@@ -629,6 +632,8 @@ def handle_text_message(
         return _delete_receipt_reply(
             line_user_id, int(delete_receipt.group(1)), processing_time, session
         )
+    if text.strip() == START_RECEIPT:
+        return start_ready_reply(base_url=_media_base_url())
 
     if normalized_text in MONTHLY_SUMMARY_PHRASES:
         return _dashboard_reply(line_user_id, event_time, session)

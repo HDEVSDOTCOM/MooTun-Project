@@ -25,7 +25,7 @@ def defaults():
     names = {kind: list(categories(kind)) for kind in ("expense", "income")}
     return {**names, "items": [
         {"id": None, "name": name, "transaction_type": kind, "icon": DEFAULT_STYLE[name][0],
-         "hue": DEFAULT_STYLE[name][1], "keywords": [], "is_default": True}
+         "hue": DEFAULT_STYLE[name][1], "keywords": [], "is_default": True, "hidden": False}
         for kind, values in names.items() for name in values
     ]}
 
@@ -51,7 +51,8 @@ def test_category_list_create_replay_and_owner_isolation(web):
     item = created.json()
     assert type(item["id"]) is int and item["id"] > 0
     assert item == {"id": item["id"], "name": "ร้านกาแฟ", "transaction_type": "expense",
-                    "icon": "coffee", "hue": "amber", "keywords": ["ลาเต้"], "is_default": False}
+                    "icon": "coffee", "hue": "amber", "keywords": ["ลาเต้"], "is_default": False,
+                    "hidden": False}
     replay = client.post(URL, headers=headers(), json=body)
     assert replay.status_code == 200 and replay.json() == item
     with Session(engine) as session:

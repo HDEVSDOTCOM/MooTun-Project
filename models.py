@@ -239,6 +239,35 @@ class PendingAction(Base):
     )
 
 
+class HiddenDefaultCategory(Base):
+    """A default category the owner does not want in the Mini App's pickers.
+
+    Pickers only: the rules, the AI and saved transactions never read this table.
+    Removed by Delete All.
+    """
+
+    __tablename__ = "hidden_default_categories"
+
+    # The primary key is the whole row, so a category can be hidden only once.
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    transaction_type: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+
+
+class OnboardingProfile(Base):
+    """Written when the user finishes the Mini App's start page (/app/start).
+
+    ``completed_at`` is the first time; ``source`` is the latest answer to "where did
+    you hear about MooTun", or NULL when skipped. Removed by Delete All.
+    """
+
+    __tablename__ = "onboarding_profiles"
+
+    line_user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AiConsent(Base):
     """The owner's opt-in decision for AI-assisted reading (Phase 4B).
 

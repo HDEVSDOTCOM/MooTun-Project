@@ -212,8 +212,12 @@ def notice_card(
     return card
 
 
-def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", style: str = "primary") -> dict:
-    """One footer button: a postback (``data``), link (``uri``) or message (``text``) action."""
+def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", style: str = "primary",
+                  fill_in: str = "") -> dict:
+    """One footer button: a postback (``data``), link (``uri``) or message (``text``) action.
+
+    ``fill_in`` makes a postback open the keyboard with that text typed in; it sends nothing.
+    """
 
     if uri:
         action = {"type": "uri", "label": label, "uri": uri}
@@ -221,6 +225,8 @@ def notice_button(label: str, *, data: str = "", uri: str = "", text: str = "", 
         action = {"type": "message", "label": label, "text": text}
     else:
         action = {"type": "postback", "label": label, "data": data}
+        if fill_in:
+            action |= {"inputOption": "openKeyboard", "fillInText": fill_in}
     return {"type": "button", "height": "sm", "style": "secondary" if style == "secondary" else "primary",
             "color": _BUTTON_COLORS[style], "action": action}
 
