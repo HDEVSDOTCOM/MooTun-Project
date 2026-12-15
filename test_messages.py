@@ -19,9 +19,10 @@ from messages import (
 )
 
 
-def test_format_amount_keeps_only_meaningful_decimals() -> None:
+def test_format_amount_is_bare_for_whole_baht_and_two_digits_for_satang() -> None:
     assert format_amount(1250) == "1,250"
-    assert format_amount("1250.50") == "1,250.5"
+    assert format_amount("1250.50") == "1,250.50"
+    assert format_amount("0.05") == "0.05"
     assert format_amount(None) == "0"
 
 
@@ -112,7 +113,7 @@ def test_recent_transactions_handles_empty_and_mixed_items() -> None:
         ]
     )
     assert "+500 บาท" in message
-    assert "−42.5 บาท" in message
+    assert "−42.50 บาท" in message
     assert "14 ก.ย. 69" in message
     assert "13 ก.ย. 69" in message
 
@@ -143,6 +144,13 @@ def test_savings_progress_is_bounded_and_handles_zero_target() -> None:
 
     zero_target = format_savings_goal({"name": "ยังไม่กำหนด", "target": 0, "saved": 0})
     assert "(0%)" in zero_target
+
+
+def test_savings_percentage_keeps_only_meaningful_decimals() -> None:
+    half = format_savings_goal({"name": "ซื้อหนังสือ", "target": 200, "saved": 101.5})
+    assert "ออมแล้ว 101.50 จาก 200 บาท (50.75%)" in half
+    tenth = format_savings_goal({"name": "ซื้อหนังสือ", "target": 200, "saved": 101})
+    assert "(50.5%)" in tenth
 
 
 def test_help_unknown_and_long_messages_are_safe() -> None:
