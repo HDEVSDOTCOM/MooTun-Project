@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DailyAnalytics } from "../api";
 import { monthGrid, spendingLevel } from "../calendar";
-import { baht, calendarDate, dayMonth, type YearMonth } from "../money";
+import { baht, calendarDate, dayLabel, dayMonth, type YearMonth } from "../money";
+import { Amount } from "./Amount";
 import { btnSecondary } from "./ui";
 
 const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -16,7 +17,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
 
   return (
     <div className="mt-4">
-      <table className="w-full table-fixed text-center text-sm" aria-label="ปฏิทินรายจ่ายรายวัน" aria-hidden={data ? undefined : true}>
+      <table className="w-full table-fixed text-center text-[min(0.875rem,4.4vw)]" aria-label="ปฏิทินรายจ่ายรายวัน" aria-hidden={data ? undefined : true}>
         <thead>
           <tr>{weekdays.map((name) => <th key={name} scope="col" className="pb-1 font-medium text-muted">{name}</th>)}</tr>
         </thead>
@@ -27,9 +28,9 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
                 const item = number === null ? null : data?.days[number - 1];
                 return (
                   <td key={column} className="p-px">
-                    {number !== null && !data && <span className="block min-h-11 rounded-lg bg-track" />}
+                    {number !== null && !data && <span className="block min-h-tap rounded-lg bg-track" />}
                     {item && (
-                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums transition-colors duration-100"
+                      <button type="button" className="spending-day min-h-tap w-full rounded-lg border border-line font-medium whitespace-nowrap tabular-nums transition-colors duration-100"
                         data-level={spendingLevel(item.expense_satang, max)}
                         aria-current={item.date === data?.today ? "date" : undefined}
                         aria-pressed={item.date === selected}
@@ -45,7 +46,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
           ))}
         </tbody>
       </table>
-      <div className="mt-3 flex items-center justify-end gap-1 text-xs text-muted" aria-hidden="true">
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-1 text-xs whitespace-nowrap text-muted" aria-hidden="true">
         <span className="me-1">จ่ายน้อย</span>
         {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} className="spending-day size-3.5 rounded-sm border border-line" />)}
         <span className="ms-1">จ่ายมาก</span>
@@ -54,10 +55,10 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
       <div className="mt-3 border-t border-line pt-3 text-sm" aria-live="polite">
         {day ? (
           <>
-            <p className="font-medium">{calendarDate(day.date)}</p>
-            <p className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
-              <span className="text-expense-ink">รายจ่าย {baht(day.expense_baht)}</span>
-              <span className="text-income-ink">รายรับ {baht(day.income_baht)}</span>
+            <p className="text-base font-semibold">{dayLabel(day.date, data!.today)}</p>
+            <p className="@container flex flex-wrap gap-x-3 gap-y-1">
+              <span className="text-expense-ink">รายจ่าย <Amount kind="expense" value={day.expense_baht} fit="0.875rem" /></span>
+              <span className="text-income-ink">รายรับ <Amount kind="income" value={day.income_baht} fit="0.875rem" /></span>
             </p>
             {hasTransactions && <Link to={`/transactions?date=${day.date}`} className={`${btnSecondary} mt-3`}>ดูรายการวันที่ {dayMonth(day.date)}</Link>}
           </>

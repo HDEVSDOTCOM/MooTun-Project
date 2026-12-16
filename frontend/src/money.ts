@@ -10,10 +10,14 @@ export function baht(value: string): string {
   return `${sign ? "−" : ""}฿${grouped}.${fraction}`;
 }
 
-export function signedBaht(value: string, kind: "balance" | "income" | "expense" | "transfer") {
+// expense and income are movements and always signed. A total is a standing figure: an account, a
+// goal or a table cell, signed only below zero.
+export type AmountKind = "balance" | "income" | "expense" | "transfer" | "total";
+
+export function signedBaht(value: string, kind: AmountKind) {
   const formatted = baht(value).replace(/^−/, "");
-  const negative = kind === "expense" || (kind === "balance" && isNegative(value));
-  const sign = negative ? "−" : kind === "transfer" ? "" : "+";
+  const negative = kind === "expense" || ((kind === "balance" || kind === "total") && isNegative(value));
+  const sign = negative ? "−" : kind === "transfer" || kind === "total" ? "" : "+";
   return { whole: `${sign}${formatted.slice(0, -3)}`, satang: formatted.slice(-3), negative };
 }
 
@@ -56,6 +60,14 @@ export function dayMonth(value: string): string {
 export function calendarDate(value: string): string {
   const [year] = value.split("-").map(Number);
   return `${dayMonth(value)} ${year + 543}`;
+}
+
+// The heading of a day: "วันนี้ · 13 ธ.ค.", "เมื่อวาน · 12 ธ.ค.", "11 ธ.ค.", or with its year when
+// that is not the year of `today`. Both are ISO dates on the Bangkok calendar.
+export function dayLabel(value: string, today: string): string {
+  if (value === today) return `วันนี้ · ${dayMonth(value)}`;
+  if (Date.parse(today) - Date.parse(value) === 86_400_000) return `เมื่อวาน · ${dayMonth(value)}`;
+  return value.slice(0, 4) === today.slice(0, 4) ? dayMonth(value) : calendarDate(value);
 }
 
 export function monthParam(yearCe: number, month: number): string {

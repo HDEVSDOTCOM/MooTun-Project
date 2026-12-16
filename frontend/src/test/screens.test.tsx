@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TransactionItem } from "../api";
 import { AddSheetProvider } from "../add_sheet";
 import { TabBar } from "../components/TabBar";
+import { amountText } from "./amount_text";
 
 const state = vi.hoisted(() => ({
   resource: { data: null as unknown, error: null as unknown, loading: false, retry: () => {} },
@@ -118,14 +119,16 @@ describe("Transactions", () => {
     renderAt(<Transactions />);
     expect(screen.getByText("รายจ่าย", { selector: "dt" }).classList.contains("text-expense-ink")).toBe(true);
     expect(screen.getByText("รายรับ", { selector: "dt" }).classList.contains("text-income-ink")).toBe(true);
-    expect(screen.getByText("฿1,910.00").classList.contains("text-expense-ink")).toBe(true);
-    expect(screen.getByText("฿20,000.00").classList.contains("text-income-ink")).toBe(true);
+    expect(screen.getByText(amountText("−฿1,910.00")).classList.contains("text-expense-ink")).toBe(true);
+    expect(screen.getByText(amountText("+฿20,000.00")).classList.contains("text-income-ink")).toBe(true);
     const dayExpense = screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿110.00");
     const dayIncome = screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายรับของวัน +฿900.00");
-    expect(dayExpense.classList.contains("text-expense-ink")).toBe(true);
-    expect(dayIncome.classList.contains("text-income-ink")).toBe(true);
-    expect(screen.getByText("−฿45.50").classList.contains("text-expense-ink")).toBe(true);
-    expect(screen.getByText("+฿900.00", { selector: "p" }).classList.contains("text-income-ink")).toBe(true);
+    expect(within(dayExpense).getByText(amountText("−฿110.00")).classList.contains("text-expense-ink")).toBe(true);
+    expect(within(dayIncome).getByText(amountText("+฿900.00")).classList.contains("text-income-ink")).toBe(true);
+    expect(screen.getByText(amountText("−฿45.50")).classList.contains("text-expense-ink")).toBe(true);
+    const income = screen.getAllByText(amountText("+฿900.00")); // The day's total, then the row.
+    expect(income).toHaveLength(2);
+    for (const amount of income) expect(amount.classList.contains("text-income-ink")).toBe(true);
     expect(screen.getByText((_, node) => node?.tagName === "SPAN" && node.textContent === "รายจ่ายของวัน −฿3.00")).toBeTruthy();
   });
 
@@ -252,7 +255,7 @@ describe("Savings", () => {
     };
     render(<Savings />);
     expect(screen.getByText("33%")).toBeTruthy();
-    expect(screen.getByText("฿1,000.00")).toBeTruthy();
+    expect(screen.getByText(amountText("฿1,000.00"))).toBeTruthy();
     expect(screen.getByText("กำหนด 31 ธ.ค. 2569")).toBeTruthy();
   });
 

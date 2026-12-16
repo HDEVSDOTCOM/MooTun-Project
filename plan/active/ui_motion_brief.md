@@ -29,7 +29,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 1 | Groundwork, touch and navigation | automatic | done 2026-12-16, Vitest 311 in 38 files; leftovers in the note below |
 | 2 | Never lose work | automatic | done 2026-12-16, Vitest 356 in 40 files; leftovers in the note below |
 | 3 | Steady data | automatic | done 2026-12-16, Vitest 381 in 42 files; numbers and leftovers in the note below |
-| 4 | One visual language, readable at any size | owner | not started |
+| 4 | One visual language, readable at any size | owner | done 2026-12-16, approved by the owner, Vitest 415 in 46 files; numbers and leftovers in the note below |
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
 | 6 | การออม and ตั้งค่า | owner | not started |
 | 7 | Motion | owner | not started |
@@ -42,6 +42,10 @@ Phase 2 leftovers: hiding was tested by simulating `document.hidden`; a real hid
 Phase 3 results (preview, 375x812, `&delay=1200`): layout shift on loading สรุป 0.134 -> 0.005 in each of three runs, on loading วิเคราะห์ 0.239 -> 0.005; page height during a calendar month change on วิเคราะห์ 2696 -> 2176 -> 2696 before, 2696 throughout now. At rest 60 full-page pictures (5 tabs, 3 widths, 2 themes, 2 scenarios) are identical to those before.
 
 Phase 3 leftovers: ตั้งค่า still shifts 0.066 on load, because the AI and Google Sheets cards only appear once the server says they are on (phase 6). The notice after adding savings pushes the goal card down 62 px (phase 6). The add sheet shrinking to its "saved" note is a jump of the sheet, not the page (phase 7). After the app was hidden, the add sheet shows its placeholder until the categories are read again; the draft is kept.
+
+Phase 4 results (preview, 375x812): satang 8.4 -> 12 px; hero amount at 130% 33.8 -> 38.7 px (36.4 at 100%) and tiles 17.5 -> 26 px; at 200% no word of a label, heading or button splits and no page scrolls sideways at 320 or 375 px, also with amounts of a billion baht. สรุป, การออม and ตั้งค่า are as tall as before at 100%; วิเคราะห์ grew 42 px (category icons). Layout shift on load 0.005 on the four tabs measured. Every changed colour pair passes (text from 5.27:1, shapes from 3.91:1).
+
+Phase 4 leftovers: large text was simulated with the root font size, not on a phone (phase 8). An amount of zero is signed too ("−฿0.00"), as สรุป already did. Amounts inside sentences ("ถึงวันนี้ใช้มากกว่าเดือนก่อน ฿2,692.25", the savings pace) are plain text. A name longer than three lines is cut in a row and shown whole in the edit sheet. An income bar under 4 px tall looks solid; its place beside the expense bar and the list below still tell it apart. The categories sheet in ตั้งค่า still shortens long names.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 
@@ -85,7 +89,7 @@ Never add: slides between tabs, counting numbers, looping mascots, scroll reveal
 4. **Privacy rule.** When the app hides, `session.tsx` drops every rendered money value. Never weaken it: no money or typed text in `localStorage` or `sessionStorage`. Memory-only drafts are the accepted pattern (`EditSheet.tsx` `open`, `Start.tsx` `drafts`), and they are forgotten when the sheet unmounts while the page is visible.
 5. **Duplicate rows.** Hiding the app does not cancel a write (`sendMe` has no signal), so an add whose answer was lost may already be saved. Phase 2 settled this in `AddSheet.tsx` `store()`; keep it. Settle the first payload with its own `request_id` before sending anything else.
 6. **Chart.js must stay lazy.** `comparisonCaption` lives in `CumulativeChart.tsx`, which imports the chart. Move it to a module without chart imports before using it on สรุป.
-7. **`Amount` sizing.** Its `fit` maths assumes satang at 0.6em. Change the size and the maths together.
+7. **`Amount` sizing.** Its `fit` maths uses the glyph widths of the bold face and the satang size. Change them together (AGENTS.md, "One look everywhere").
 8. **Insight advice is plain strings** shared with the chat card. Do not parse the text, and do not edit `insights.py`.
 9. **Links that must keep working:** `/analysis?section=categories` (rich menu), `/transactions?date=`, `?edit=`, `?ai=`, `/settings?section=ai` and `?section=sheets`. A query change with `replace` is not a page change.
 10. **Preview dates are fixed** at 13 December 2569 (`dev/fixtures.ts`). Pass "today" into date helpers and test them directly.

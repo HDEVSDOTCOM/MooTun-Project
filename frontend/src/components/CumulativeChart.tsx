@@ -1,9 +1,10 @@
 import { Line } from "react-chartjs-2";
 import type { DailyAnalytics } from "../api";
 import { cumulativeSatang } from "../calendar";
-import { chartColors } from "../charts";
+import { chartColors, chartFontSize } from "../charts";
 import { baht, monthLabel } from "../money";
 import { useResolvedTheme } from "../theme";
+import { Amount } from "./Amount";
 import { Card, CardTitle, Empty, Skeleton, SkeletonRows } from "./ui";
 
 function thaiMonth(month: string) {
@@ -62,7 +63,7 @@ function Comparison({ data }: { data: DailyAnalytics }) {
                 animation: false,
                 maintainAspectRatio: false,
                 scales: {
-                  x: { grid: { display: false }, ticks: { color: colors.muted, maxRotation: 0, maxTicksLimit: 6 } },
+                  x: { grid: { display: false }, ticks: { color: colors.muted, font: { size: chartFontSize() }, maxRotation: 0, maxTicksLimit: 6 } },
                   y: { beginAtZero: true, ticks: { display: false }, grid: { color: colors.line }, border: { display: false } },
                 },
                 // The chart uses integer satang only for geometry. Amounts below are API strings.
@@ -76,10 +77,10 @@ function Comparison({ data }: { data: DailyAnalytics }) {
         </>
       )}
       <p className="mt-4 border-t border-line pt-3 text-sm font-medium">{comparisonCaption(data)}</p>
-      <table className="mt-2 w-full text-sm tabular-nums" aria-label={`ยอดรายจ่ายสะสมถึงวันที่ ${comparison.as_of_day} ของแต่ละเดือน`}>
+      <table className="mt-2 w-full text-sm" aria-label={`ยอดรายจ่ายสะสมถึงวันที่ ${comparison.as_of_day} ของแต่ละเดือน`}>
         <tbody>
-          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{month}</th><td className="text-end">{baht(comparison.current_expense_baht)}</td></tr>
-          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{previous}</th><td className="text-end">{baht(comparison.previous_expense_baht)}</td></tr>
+          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{month}</th><td className="w-[62%] text-end"><span className="@container block"><Amount kind="total" value={comparison.current_expense_baht} fit="0.875rem" /></span></td></tr>
+          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{previous}</th><td className="text-end"><span className="@container block"><Amount kind="total" value={comparison.previous_expense_baht} fit="0.875rem" /></span></td></tr>
         </tbody>
       </table>
     </>

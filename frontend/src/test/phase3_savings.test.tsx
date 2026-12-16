@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Savings as SavingsData, SavingsGoal } from "../api";
 import { Savings } from "../routes/Savings";
+import { amountText } from "./amount_text";
 
 const resource = vi.hoisted(() => ({ data: null as SavingsData | null, error: null, loading: false, retry: vi.fn() }));
 vi.mock("../session", () => ({
@@ -50,9 +51,9 @@ describe("Phase 3 savings goal card", () => {
     showGoal(baseGoal);
     const card = within(screen.getByRole("heading", { name: baseGoal.title }).closest("section")!);
     expect(card.getByText("ไม่มีกำหนด")).toBeTruthy();
-    expect(card.getByText("฿500.00")).toBeTruthy();
-    expect(card.getByText("฿1,500.00")).toBeTruthy();
-    expect(card.getByText("฿2,000.00")).toBeTruthy();
+    expect(card.getByText(amountText("฿500.00"))).toBeTruthy();
+    expect(card.getByText(amountText("฿1,500.00"))).toBeTruthy();
+    expect(card.getByText(amountText("฿2,000.00"))).toBeTruthy();
     expect(card.queryByText(/ออมเดือนละ/)).toBeNull();
     expect(progressBar().value).toBe(2500);
     expect(progressBar().max).toBe(10_000);
@@ -72,8 +73,8 @@ describe("Phase 3 savings goal card", () => {
     showGoal({ ...baseGoal, saved_baht: "2050.02", remaining_baht: "0.00", progress_percent: "100.00", deadline: "2026-12-01" });
     expect(screen.getByText("ถึงเป้าหมายแล้ว")).toBeTruthy();
     expect(screen.getByText("100%")).toBeTruthy();
-    expect(screen.getByText("฿0.00")).toBeTruthy();
-    expect(screen.getByText("฿2,050.02")).toBeTruthy();
+    expect(screen.getByText(amountText("฿0.00"))).toBeTruthy();
+    expect(screen.getByText(amountText("฿2,050.02"))).toBeTruthy();
     expect(progressBar().value).toBe(progressBar().max);
     expect(screen.queryByText(/เลยกำหนดแล้ว|ออมเดือนละ/)).toBeNull();
   });

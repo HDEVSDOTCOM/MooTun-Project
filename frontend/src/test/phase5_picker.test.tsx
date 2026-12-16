@@ -138,7 +138,7 @@ describe("user category styles outside the pickers", () => {
 
   it("draws a transaction row with the user's icon and hue token", () => {
     const { container } = render(
-      <CategoryLookupProvider><ul><TransactionRow item={row} categoryStyle /></ul></CategoryLookupProvider>,
+      <CategoryLookupProvider><ul><TransactionRow item={row} /></ul></CategoryLookupProvider>,
     );
     const icon = container.querySelector<HTMLElement>("li span[aria-hidden='true']")!;
     expect(icon.getAttribute("style")).toContain("--color-hue-amber");
@@ -148,7 +148,7 @@ describe("user category styles outside the pickers", () => {
   it("falls back to the name when no category of that type has it", () => {
     const income: TransactionItem = { ...row, id: 11, transaction_type: "income", category: "กาแฟ" };
     const { container } = render(
-      <CategoryLookupProvider><ul><TransactionRow item={income} categoryStyle /></ul></CategoryLookupProvider>,
+      <CategoryLookupProvider><ul><TransactionRow item={income} /></ul></CategoryLookupProvider>,
     );
     // Only an expense "กาแฟ" exists; the name-only fallback still finds it for display.
     const icon = container.querySelector<HTMLElement>("li span[aria-hidden='true']")!;
@@ -168,7 +168,7 @@ describe("user category styles outside the pickers", () => {
   });
 
   it("draws the defaults exactly as before without a categories provider", () => {
-    const { container } = render(<ul><TransactionRow item={{ ...row, category: "อาหาร" }} categoryStyle /></ul>);
+    const { container } = render(<ul><TransactionRow item={{ ...row, category: "อาหาร" }} /></ul>);
     const icon = container.querySelector<HTMLElement>("li span[aria-hidden='true']")!;
     expect(icon.getAttribute("style")).toContain("--color-food");
     expect(icon.querySelector("path")?.getAttribute("d")).toBe(iconPath("food"));

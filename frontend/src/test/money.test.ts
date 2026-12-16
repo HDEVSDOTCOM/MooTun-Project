@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bangkokMonth, baht, calendarDate, isNegative, monthLabel, monthParam, percentWidth, shiftMonth } from "../money";
+import { bangkokMonth, baht, calendarDate, dayLabel, isNegative, monthLabel, monthParam, percentWidth, shiftMonth } from "../money";
 
 describe("baht", () => {
   it("groups exact decimal strings without float conversion", () => {
@@ -43,6 +43,19 @@ describe("months", () => {
   it("uses Bangkok time for the fallback month", () => {
     expect(bangkokMonth(new Date("2026-01-31T18:00:00Z"))).toEqual({ yearCe: 2026, month: 2 });
     expect(bangkokMonth(new Date("2026-01-31T16:59:59Z"))).toEqual({ yearCe: 2026, month: 1 });
+  });
+
+  it("names today and yesterday in a day's heading, and gives other days their date", () => {
+    const today = "2026-12-13";
+    expect(dayLabel("2026-12-13", today)).toBe("วันนี้ · 13 ธ.ค.");
+    expect(dayLabel("2026-12-12", today)).toBe("เมื่อวาน · 12 ธ.ค.");
+    expect(dayLabel("2026-12-11", today)).toBe("11 ธ.ค.");
+    expect(dayLabel("2026-11-13", today)).toBe("13 พ.ย.");
+    expect(dayLabel("2026-12-14", today)).toBe("14 ธ.ค."); // Ahead of today: never "yesterday".
+    // Across a month and a year; an older year is named.
+    expect(dayLabel("2026-02-28", "2026-03-01")).toBe("เมื่อวาน · 28 ก.พ.");
+    expect(dayLabel("2025-12-31", "2026-01-01")).toBe("เมื่อวาน · 31 ธ.ค.");
+    expect(dayLabel("2025-12-30", "2026-01-01")).toBe("30 ธ.ค. 2568");
   });
 
   it("clamps percent geometry", () => {

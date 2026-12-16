@@ -109,6 +109,12 @@
   --text-4xl: 2.25rem;
   --text-4xl--line-height: 1.6;
 
+  /* Sizes that follow the phone's font size only up to a share of the screen: at 200% the text needs
+     the room more than the space around it does. At the normal font size they are 20, 44 and 36px. */
+  --spacing-gutter: min(1.25rem, 6.25vw);
+  --spacing-tap: min(2.75rem, 14vw);
+  --spacing-icon: min(2.25rem, 12vw);
+
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -201,8 +207,12 @@
 }
 
 :root {
-  --tab-bar-height: 3.5rem;
-  --tab-action-rise: 0.875rem;
+  /* Five labels on one line each: they grow with the font size as far as the narrowest tab allows. */
+  --tab-label: min(0.75rem, max(12px, 3.85vw));
+  --tab-bar-height: min(3.5rem, 18vw);
+  --tab-action: min(2.75rem, max(44px, 12.5vw));
+  --tab-action-column: min(3.25rem, max(52px, 14vw));
+  --tab-action-rise: min(0.875rem, 4.5vw);
 }
 
 html,
@@ -217,7 +227,9 @@ body {
 
 body {
   margin: 0;
-  overflow-wrap: anywhere;
+  /* A word breaks only when it is alone on its line and still too long. Text a user typed gets
+     wrap-anywhere where it shares a row, so that it can also make way for what is beside it. */
+  overflow-wrap: break-word;
 }
 
 :focus-visible {
@@ -265,7 +277,7 @@ textarea {
 }
 
 @media (max-width: 360px) {
-  .spending-calendar-card { padding-inline: 0.75rem; }
+  .spending-calendar-card { padding-inline: min(0.75rem, 3.75vw); }
 }
 
 /* Relative spending intensity; mixing against each theme's own surface keeps text legible. */

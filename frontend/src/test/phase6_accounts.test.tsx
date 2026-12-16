@@ -5,6 +5,7 @@ import { transactionAccountRoute } from "../accounts";
 import { AddSheet } from "../components/AddSheet";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { AccountsSheet } from "../components/AccountsSheet";
+import { amountText } from "./amount_text";
 
 const send = vi.hoisted(() => vi.fn());
 vi.mock("../api", async (original) => ({
@@ -81,7 +82,7 @@ it("shows debt in red with its label and creates a signed opening balance from t
   render(<AccountsSheet onClose={() => {}} />);
   const row = screen.getByRole("button", { name: /บัตรเครดิต/ });
   expect(within(row).getByText("หนี้ · เก็บถาวร").classList.contains("text-expense-ink")).toBe(true);
-  expect(within(row).getByText("−฿725.00")).toBeTruthy();
+  expect(within(row).getByText(amountText("−฿725.00"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "เพิ่มบัญชี" }));
   fireEvent.change(screen.getByLabelText("ชื่อบัญชี"), { target: { value: "บัตรใหม่" } });
   fireEvent.change(screen.getByLabelText("ประเภทบัญชี"), { target: { value: "debt" } });

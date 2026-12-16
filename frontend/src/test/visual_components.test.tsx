@@ -20,7 +20,7 @@ describe("financial components", () => {
     expect(amount.classList.contains("font-bold")).toBe(true);
     if (color) expect(amount.classList.contains(color)).toBe(true);
     expect(amount.lastElementChild?.textContent).toBe(value.slice(-3));
-    expect(amount.lastElementChild?.classList.contains("text-[0.6em]")).toBe(true);
+    expect(amount.lastElementChild?.classList.contains("text-[max(0.6em,0.75rem,12px)]")).toBe(true);
   });
 
   it("uses the Other SVG and token for an unknown category", () => {

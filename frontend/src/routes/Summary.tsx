@@ -4,13 +4,13 @@ import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { Accounts, CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import { AccountLine } from "../components/AccountsSheet";
 import pigRecord from "../assets/pig-record.webp";
-import { Amount } from "../components/Amount";
+import { Amount, amountRem } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
 import { Checklist, checklistFinished } from "../components/Checklist";
 import { InsightCard, InsightCardSkeleton } from "../components/InsightCard";
-import { ShareBar } from "../components/ShareBar";
+import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
 import { SheetStoppedNotice } from "../components/SheetStoppedNotice";
 import { Shortcuts } from "../components/Shortcuts";
 import { StreakChip } from "../components/StreakChip";
@@ -95,9 +95,9 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
       {accounts.error && <InlineError message="โหลดยอดบัญชีไม่สำเร็จ" onRetry={accounts.retry} />}
       {accounts.loading && <SkeletonRows rows={1} height="h-[4.3rem]" icon className="-my-2" />}
       {accounts.data && (
-        <ul className="-my-2 divide-y divide-line">
+        <ul className="@container -my-2 divide-y divide-line">
           {accounts.data.items?.filter((item) => !item.archived).map((item) => (
-            <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-2.5 py-3">
+            <li key={item.id ?? "main"} className="flex min-h-14 flex-wrap items-center gap-x-2.5 py-3">
               <AccountLine item={item} />
             </li>
           ))}
@@ -107,10 +107,14 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
   );
 }
 
+// The same size in both tiles; only an amount that needs more room than the tile has goes below it.
+const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)";
+
 function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
   const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
     : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
+  const room = Math.max(amountRem(data.expense_baht, "expense"), amountRem(data.income_baht, "income"));
   return (
     <HeroCard tab="summary" className="rise" style={step(0)} busy={busy}>
       <div className="flex items-start justify-between gap-3">
@@ -121,18 +125,20 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
         <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
       <p className="@container mt-2">
-        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, 12cqi"
+        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, max(12cqi, 1.86rem)" inset="1rem"
           className={`inline-block text-3xl leading-[1.6] ${tone}`} />
       </p>
       <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
-      <div className="grid grid-cols-2 gap-2">
+      {/* Side by side while both amounts fit at 1rem with the tile's padding, else one above the other. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--tile)),1fr))] gap-2"
+        style={{ "--tile": `${room + 1.25}rem` } as CSSProperties}>
         <InsetTile>
           <p className="text-sm font-semibold text-expense-ink">รายจ่าย</p>
-          <Amount kind="expense" value={data.expense_baht} fit="1.25rem, 16cqi" className="text-base" />
+          <Amount kind="expense" value={data.expense_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
         <InsetTile>
           <p className="text-sm font-semibold text-income-ink">รายรับ</p>
-          <Amount kind="income" value={data.income_baht} fit="1.25rem, 16cqi" className="text-base" />
+          <Amount kind="income" value={data.income_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
       </div>
       <p className="mt-3 text-xs">
@@ -147,13 +153,8 @@ function TopCategories({ data }: { data: SummaryData }) {
   const { data: totals, error, loading, refreshing, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
     <Card className="rise" style={step(1)} busy={loading || refreshing}>
-      <CardTitle><span className="text-expense-ink">รายจ่ายตามหมวด</span></CardTitle>
-      {loading && (
-        <>
-          <Skeleton className="h-2.5" />
-          <SkeletonRows rows={6} height="h-[2.6rem]" icon className="mt-4 space-y-3" />
-        </>
-      )}
+      <CardTitle>รายจ่ายตามหมวด</CardTitle>
+      {loading && <ShareBarSkeleton />}
       {error && <InlineError onRetry={retry} />}
       {totals && totals.items.length === 0 && (
         <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="บันทึกได้ในแท็บรายการ หรือพิมพ์ “ข้าว 50” ในแชต"
@@ -180,7 +181,7 @@ function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accoun
       {data && data.items.length > 0 && (
         <ul className="-my-2 divide-y divide-line">
           {data.items.map((item) => (
-            <TransactionRow key={transactionKey(item)} item={item} categoryStyle
+            <TransactionRow key={transactionKey(item)} item={item}
               accountRoute={transactionAccountRoute(item, accounts)} onSelect={() => onSelect(item.id)} />
           ))}
         </ul>

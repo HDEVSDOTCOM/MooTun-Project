@@ -359,25 +359,25 @@ function Wizard({ onboarding }: { onboarding: Onboarding }) {
 
       {step === "done" ? (
         <div key={step} className="rise flex flex-1 flex-col items-center justify-center pb-6 text-center">
-          <img src={page.pig} alt="" width={176} height={176} className="size-44 select-none" />
+          <img src={page.pig} alt="" width={176} height={176} className="size-[min(11rem,55vw)] select-none" />
           <h1 ref={heading} tabIndex={-1} className="mt-5 text-2xl font-semibold text-balance text-brand outline-none!">{page.title}</h1>
           <p className="mt-1 text-ink-2">{page.text}</p>
         </div>
       ) : (
         <div key={step} className="rise flex-1 pb-6">
-          <div className="mb-5 flex items-end justify-between gap-3 border-b border-line">
-            <div className="min-w-0 flex-1 pb-4">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-x-3 border-b border-line">
+            <div className="min-w-0 flex-[1_1_8rem] pb-4">
               <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold text-balance text-brand outline-none!">{page.title}</h1>
               {page.text && <p className="mt-1 text-sm text-ink-2">{page.text}</p>}
             </div>
-            <img src={page.pig} alt="" width={96} height={96} className="size-24 shrink-0 select-none" />
+            <img src={page.pig} alt="" width={96} height={96} className="ms-auto size-[min(6rem,30vw)] shrink-0 select-none" />
           </div>
           <fieldset disabled={sending} className="min-w-0">{body}</fieldset>
         </div>
       )}
 
       {/* The fade tells that the list goes on under the buttons. */}
-      <div className="sticky bottom-0 -mx-5 space-y-1 bg-canvas px-5 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-canvas before:to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 -mx-gutter space-y-1 bg-canvas px-gutter pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-canvas before:to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {(failed || other) && <div className="pb-2"><InlineError message={other ?? "บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง"} /></div>}
         <button type="submit" disabled={sending || !ready} className={`${btnPrimary} min-h-12 w-full`}>
           {sending ? "กำลังบันทึก…" : step !== "done" ? "ถัดไป" : canSendToChat() ? "บันทึกในแชต" : "ไปหน้าสรุป"}

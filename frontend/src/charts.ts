@@ -28,13 +28,22 @@ export function chartColors() {
   };
 }
 
+// The canvas has its own text: it follows the phone's font size, up to what 12 months leave room for.
+export function chartFontSize(): number {
+  const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return Math.min(18, Math.max(12, root * 0.75));
+}
+
 // Satang only sizes bars. Every label and tooltip uses the API's decimal strings.
 export function barData(series: MonthlySeries, colors = chartColors()) {
   return {
     labels: series.items.map((row) => monthLabel(row.month, row.year_be)),
     datasets: [
+      // Solid against outlined: the red and the green are equally dark, so colour alone does not tell
+      // them apart for everyone. The legend in Analysis.tsx draws the same two marks.
       { label: "รายจ่าย", data: series.items.map((row) => row.expense_satang), backgroundColor: colors.expense, borderRadius: 4 },
-      { label: "รายรับ", data: series.items.map((row) => row.income_satang), backgroundColor: colors.income, borderRadius: 4 },
+      { label: "รายรับ", data: series.items.map((row) => row.income_satang), backgroundColor: colors.card,
+        borderColor: colors.income, borderWidth: 2, borderSkipped: false as const, borderRadius: 4 },
     ],
   };
 }

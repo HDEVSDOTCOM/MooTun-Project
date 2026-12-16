@@ -31,7 +31,7 @@ export function TabBar() {
       aria-label="เมนูหลัก"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className={`mx-auto grid max-w-xl ${canAdd ? "grid-cols-[repeat(2,minmax(0,1.5fr))_3.25rem_repeat(3,minmax(0,1fr))]" : "grid-cols-5"}`}>
+      <ul className={`mx-auto grid max-w-xl ${canAdd ? "grid-cols-[repeat(2,minmax(0,1.5fr))_var(--tab-action-column)_repeat(3,minmax(0,1fr))]" : "grid-cols-5"}`}>
         {TABS.map((tab, index) => (
           <Fragment key={tab.path}>
             {canAdd && index === 2 && (
@@ -41,7 +41,7 @@ export function TabBar() {
                   aria-label="เพิ่มรายการ"
                   aria-haspopup="dialog"
                   onClick={() => open()}
-                  className="absolute inset-x-0 -top-[var(--tab-action-rise)] mx-auto grid size-11 place-items-center rounded-full bg-brand text-on-brand shadow-action ring-2 ring-card transition-[scale,filter] duration-100 hover:brightness-95 active:scale-[0.96]"
+                  className="absolute inset-x-0 -top-[var(--tab-action-rise)] mx-auto grid size-[var(--tab-action)] place-items-center rounded-full bg-brand text-on-brand shadow-action ring-2 ring-card transition-[scale,filter] duration-100 hover:brightness-95 active:scale-[0.96]"
                 >
                   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
                     strokeLinecap="round" aria-hidden="true">
@@ -55,7 +55,7 @@ export function TabBar() {
                 to={`/${tab.path}`}
                 state={TO_TOP}
                 className={({ isActive }) =>
-                  `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors duration-100 active:bg-track ${isActive ? "font-medium text-brand" : "text-muted"}`
+                  `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 rounded-lg text-[length:var(--tab-label)] whitespace-nowrap transition-colors duration-100 active:bg-track ${isActive ? "font-medium text-brand" : "text-muted"}`
                 }
               >
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"

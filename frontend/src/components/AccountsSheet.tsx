@@ -4,8 +4,8 @@ import { normalizeAmount } from "../amount";
 import { ApiError, createRequestId, sendMe, type AccountBody, type AccountItem } from "../api";
 import { HUE_KEYS, ICON_KEYS, isHueKey, isIconKey } from "../category_style";
 import { useBumpDataVersion } from "../data_version";
-import { baht, isNegative } from "../money";
 import { useSession } from "../session";
+import { Amount } from "./Amount";
 import { HUE_LABELS, ICON_LABELS } from "./CategoriesSheet";
 import { CategoryIcon } from "./CategoryIcon";
 import { BottomSheetDialog, FieldHint, type FieldError } from "./TransactionSheetFields";
@@ -14,19 +14,16 @@ import { btnDanger, btnGhost, btnPrimary, btnSecondary, InlineError, inputBase, 
 export function AccountLine({ item }: { item: AccountItem }) {
   const look = isIconKey(item.icon) && isHueKey(item.hue) ? { icon: item.icon, hue: item.hue } : null;
   const debt = item.kind === "debt";
-  const negative = isNegative(item.balance_baht);
   return (
     <>
       <CategoryIcon category="" look={look} />
-      <div className="min-w-0 flex-1">
-        <p className="break-words font-semibold">{item.name}</p>
+      <div className="min-w-0 flex-[1_1_4.5rem]">
+        <p className="wrap-anywhere font-semibold">{item.name}</p>
         <p className={`text-xs ${debt ? "text-expense-ink" : "text-muted"}`}>
           {ACCOUNT_KINDS[item.kind]}{item.archived && " · เก็บถาวร"}
         </p>
       </div>
-      <span className={`max-w-[52%] break-words text-end text-sm font-bold tabular-nums ${debt || negative ? "text-expense-ink" : "text-ink"}`}>
-        {baht(item.balance_baht)}
-      </span>
+      <Amount kind="total" value={item.balance_baht} fit="0.875rem" className={`ms-auto text-end text-sm @max-[13.2rem]:w-full ${debt ? "text-expense-ink" : ""}`} />
     </>
   );
 }
@@ -62,11 +59,11 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
             {accounts.loading && <Skeleton className="h-28" />}
             {/* Not tappable while read again: the editor sends the whole account back, so opening it
                 on the old values would undo the change just saved. */}
-            <ul inert={accounts.refreshing} aria-busy={accounts.refreshing || undefined} className="divide-y divide-line">
+            <ul inert={accounts.refreshing} aria-busy={accounts.refreshing || undefined} className="@container divide-y divide-line">
               {accounts.data?.items?.map((item) => (
                 <li key={item.id ?? "main"}>
                   <button type="button" onClick={() => setEditing(item)}
-                    className="flex min-h-14 w-full items-center gap-2.5 rounded-lg py-3 text-left transition-colors duration-100 hover:bg-inset active:bg-track">
+                    className="flex min-h-14 w-full items-center flex-wrap gap-x-2.5 rounded-lg py-3 text-left transition-colors duration-100 hover:bg-inset active:bg-track">
                     <AccountLine item={item} />
                   </button>
                 </li>
