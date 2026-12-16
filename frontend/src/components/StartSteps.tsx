@@ -34,10 +34,12 @@ export function CategoryStep({ data, hidden, onChange }: {
     <>
       <Segmented label="ประเภท" value={kind} onChange={setKind} options={transactionOptions} />
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><Star />หมวดหมู่แนะนำ</p>
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        {items.map((item) => (
-          <CategoryTile key={item.name} item={item} on={!hidden[kind].includes(item.name)} onToggle={() => toggle(item.name)} />
-        ))}
+      <div className="@container mt-3">
+        <div className="grid grid-cols-2 gap-2.5 @max-[14.5rem]:grid-cols-1">
+          {items.map((item) => (
+            <CategoryTile key={item.name} item={item} on={!hidden[kind].includes(item.name)} onToggle={() => toggle(item.name)} />
+          ))}
+        </div>
       </div>
     </>
   );

@@ -44,14 +44,14 @@ function Layout() {
 
   if (pathname === "/start") {
     return (
-      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-gutter pt-[max(1rem,env(safe-area-inset-top))]">
         <Main className="flex flex-1 flex-col" />
       </div>
     );
   }
   return (
     <>
-      <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto min-h-dvh max-w-xl px-gutter pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
         <Header />
         <AiProposalLink />
         <Main name={name} />

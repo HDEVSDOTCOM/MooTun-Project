@@ -18,12 +18,12 @@ export function AccountLine({ item }: { item: AccountItem }) {
     <>
       <CategoryIcon category="" look={look} />
       <div className="min-w-0 flex-1">
-        <p className="break-words font-semibold">{item.name}</p>
+        <p className="wrap-anywhere font-semibold">{item.name}</p>
         <p className={`text-xs ${debt ? "text-expense-ink" : "text-muted"}`}>
           {ACCOUNT_KINDS[item.kind]}{item.archived && " · เก็บถาวร"}
         </p>
       </div>
-      <Amount kind="total" value={item.balance_baht} className={`text-sm ${debt ? "text-expense-ink" : ""}`} />
+      <Amount kind="total" value={item.balance_baht} className={`text-end text-sm @max-[12.5rem]:w-full ${debt ? "text-expense-ink" : ""}`} />
     </>
   );
 }
@@ -59,11 +59,11 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
             {accounts.loading && <Skeleton className="h-28" />}
             {/* Not tappable while read again: the editor sends the whole account back, so opening it
                 on the old values would undo the change just saved. */}
-            <ul inert={accounts.refreshing} aria-busy={accounts.refreshing || undefined} className="divide-y divide-line">
+            <ul inert={accounts.refreshing} aria-busy={accounts.refreshing || undefined} className="@container divide-y divide-line">
               {accounts.data?.items?.map((item) => (
                 <li key={item.id ?? "main"}>
                   <button type="button" onClick={() => setEditing(item)}
-                    className="flex min-h-14 w-full items-center gap-2.5 rounded-lg py-3 text-left transition-colors duration-100 hover:bg-inset active:bg-track">
+                    className="flex min-h-14 w-full items-center gap-x-2.5 rounded-lg py-3 text-left @max-[12.5rem]:flex-wrap transition-colors duration-100 hover:bg-inset active:bg-track">
                     <AccountLine item={item} />
                   </button>
                 </li>

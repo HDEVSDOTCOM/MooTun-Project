@@ -32,7 +32,7 @@ export function ShareBar({ totals }: { totals: CategoryTotals }) {
             <CategoryIcon category={item.category} type={totals.type} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="text-sm font-semibold">{item.category}</span>
+                <span className="min-w-0 wrap-anywhere text-sm font-semibold">{item.category}</span>
                 <Amount value={item.amount_baht} kind={totals.type} className="ms-auto text-sm" />
               </div>
               <div className="flex items-center gap-2">

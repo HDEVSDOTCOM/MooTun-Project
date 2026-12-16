@@ -144,7 +144,7 @@ function Goal({
   const overdue = !done && goal.deadline !== null && goal.deadline < today;
   return (
     <Card busy={busy}>
-      <div className="mb-5 flex items-start gap-3">
+      <div className="mb-5 flex flex-wrap items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-income-soft text-income-ink">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5">
             <circle cx="12" cy="12" r="9" />
@@ -152,9 +152,9 @@ function Goal({
             <circle cx="12" cy="12" r="1" />
           </svg>
         </span>
-        <div className="min-w-0 [overflow-wrap:anywhere]">
+        <div className="min-w-0 flex-[1_1_9rem]">
           <p className="text-xs font-medium text-muted">เป้าหมายการออม</p>
-          <h2 className="text-lg font-semibold">{goal.title}</h2>
+          <h2 className="wrap-anywhere text-lg font-semibold">{goal.title}</h2>
         </div>
       </div>
 
@@ -165,20 +165,23 @@ function Goal({
       {/* Numeric attribute only: native progress is styled through theme tokens, not inline CSS. */}
       <progress className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม" max={10_000} value={Number(progress)} />
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 [overflow-wrap:anywhere]">
+      <div className="@container mt-4">
+      {/* One below the other once an amount of five digits no longer fits in half of the card. */}
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @max-[14.5rem]:grid-cols-1">
         <div>
           <dt className="text-sm text-muted">ออมแล้ว</dt>
           <dd><Amount kind="total" value={goal.saved_baht} className="text-lg text-income-ink" /></dd>
         </div>
-        <div className="border-s border-line ps-3">
+        <div className="border-line @min-[14.5rem]:border-s @min-[14.5rem]:ps-3">
           <dt className="text-sm text-muted">เหลือ</dt>
           <dd><Amount kind="total" value={goal.remaining_baht} className="text-lg" /></dd>
         </div>
-        <div className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted @min-[14.5rem]:col-span-2">
           <dt>ยอดเป้าหมาย</dt>
           <dd><Amount kind="total" value={goal.target_baht} /></dd>
         </div>
       </dl>
+      </div>
 
       {(done || pace) && (
         <p className={`mt-4 rounded-xl px-3 py-2 text-sm font-medium ${done ? "bg-income-soft text-income-ink" : overdue ? "bg-expense-soft text-negative" : "bg-inset text-ink"}`}>

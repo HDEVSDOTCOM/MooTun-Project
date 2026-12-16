@@ -15,7 +15,7 @@ const icons = {
 function Icon({ name }: { name: keyof typeof icons }) {
   const { tone, path } = icons[name];
   return <span aria-hidden="true" className={`grid size-7 shrink-0 place-items-center rounded-full ${tone}`}>
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="size-9/14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       <path d={path} />
     </svg>
   </span>;
@@ -26,14 +26,14 @@ export function Shortcuts() {
   const { available, sending, statusMessage, errorMessage, handleExport } = useCsvExport();
   const title = useId();
   return (
-    <section className="space-y-2" aria-labelledby={title}>
+    <section className="@container space-y-2" aria-labelledby={title}>
       <h2 id={title} className="font-semibold text-ink">ทางลัด</h2>
-      <div className={`grid gap-2 ${available ? "grid-cols-4" : "grid-cols-3"}`}>
+      <div className={`grid gap-2 @max-[12rem]:grid-cols-1 ${available ? "grid-cols-4 @max-[17rem]:grid-cols-2" : "grid-cols-3"}`}>
         <button className={tile} type="button" onClick={() => open({ type: "expense" })}>
-          <Icon name="expense" /> บันทึกรายจ่าย
+          <Icon name="expense" /> <span>บันทึก<span className="whitespace-nowrap">รายจ่าย</span></span>
         </button>
         <button className={tile} type="button" onClick={() => open({ type: "income" })}>
-          <Icon name="income" /> บันทึกรายรับ
+          <Icon name="income" /> <span>บันทึก<span className="whitespace-nowrap">รายรับ</span></span>
         </button>
         <Link className={tile} to="/savings"><Icon name="savings" /> ออม</Link>
         {available && <button className={tile} type="button" disabled={sending} onClick={() => void handleExport()}>

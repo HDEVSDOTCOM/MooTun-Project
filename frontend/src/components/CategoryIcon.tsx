@@ -47,10 +47,10 @@ export function CategoryIcon({ category, type, look }: {
   return (
     <span
       aria-hidden="true"
-      className="grid size-9 shrink-0 place-items-center rounded-xl"
+      className="grid size-icon shrink-0 place-items-center rounded-xl"
       style={{ color: style.color, backgroundColor: style.soft }}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg className="size-5/9" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d={iconPath(style.icon)} />
       </svg>

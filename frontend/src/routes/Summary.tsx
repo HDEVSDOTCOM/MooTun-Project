@@ -95,9 +95,9 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
       {accounts.error && <InlineError message="โหลดยอดบัญชีไม่สำเร็จ" onRetry={accounts.retry} />}
       {accounts.loading && <SkeletonRows rows={1} height="h-[4.3rem]" icon className="-my-2" />}
       {accounts.data && (
-        <ul className="-my-2 divide-y divide-line">
+        <ul className="@container -my-2 divide-y divide-line">
           {accounts.data.items?.filter((item) => !item.archived).map((item) => (
-            <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-2.5 py-3">
+            <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-x-2.5 py-3 @max-[12.5rem]:flex-wrap">
               <AccountLine item={item} />
             </li>
           ))}

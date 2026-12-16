@@ -91,7 +91,8 @@ function MonthlyHistory() {
   const empty = data !== null && averages === null;
   return (
     <Card busy={loading || refreshing}>
-      <CardTitle>ประวัติรายรับรายจ่าย</CardTitle>
+      {/* A break between two words, not in the middle of รายจ่าย. */}
+      <CardTitle>ประวัติ<span className="whitespace-nowrap">รายรับ</span><span className="whitespace-nowrap">รายจ่าย</span></CardTitle>
       <Segmented label="ช่วงเวลา" value={range} onChange={setRange}
         options={[{ value: "3", label: "3 เดือน" }, { value: "6", label: "6 เดือน" }, { value: "12", label: "12 เดือน" }]} />
       <div className="mt-5">
@@ -136,7 +137,7 @@ function MonthlyHistory() {
                 }}
               />
             </div>
-            <div className="mt-3 flex gap-5 text-sm">
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm whitespace-nowrap">
               <span className="flex items-center gap-2 text-expense-ink"><i className="size-2.5 rounded-full bg-expense" />รายจ่าย</span>
               <span className="flex items-center gap-2 text-income-ink"><i className="size-2.5 rounded-full bg-income" />รายรับ</span>
             </div>
@@ -144,13 +145,13 @@ function MonthlyHistory() {
               // Label and amount on one row each, so a five-digit average never splits at 320px.
               <div className="mt-4 border-t border-dashed border-line pt-3">
                 <dl>
-                  <div className="flex items-baseline justify-between gap-3 py-1 text-expense-ink">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-expense-ink">
                     <dt className="text-sm">รายจ่ายเฉลี่ย/เดือน</dt>
-                    <dd><Amount kind="expense" value={averages.expense} className="text-lg" /></dd>
+                    <dd className="ms-auto"><Amount kind="expense" value={averages.expense} className="text-lg" /></dd>
                   </div>
-                  <div className="flex items-baseline justify-between gap-3 py-1 text-income-ink">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-income-ink">
                     <dt className="text-sm">รายรับเฉลี่ย/เดือน</dt>
-                    <dd><Amount kind="income" value={averages.income} className="text-lg" /></dd>
+                    <dd className="ms-auto"><Amount kind="income" value={averages.income} className="text-lg" /></dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
@@ -166,9 +167,9 @@ function MonthlyHistory() {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
-                    <div className="flex items-baseline justify-between gap-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                       <span>{monthLabel(row.month, row.year_be)}</span>
-                      <span><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} /></span>
+                      <span className="ms-auto"><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} /></span>
                     </div>
                     <p className="flex flex-wrap gap-x-3 text-sm">
                       <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} /></span>
@@ -212,9 +213,9 @@ function CategoryBreakdown() {
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (
           <>
-            <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3">
+            <div className="@container flex flex-wrap items-baseline justify-between gap-x-3 border-b border-dashed border-line pb-3">
               <span className="text-sm text-muted">รวม</span>
-              <Amount kind={kind} value={data.total_baht} className="text-2xl" />
+              <Amount kind={kind} value={data.total_baht} fit="1.5rem" className="ms-auto leading-[1.6]" />
             </div>
             <div className="mt-4"><ShareBar totals={data} /></div>
           </>

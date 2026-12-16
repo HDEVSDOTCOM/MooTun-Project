@@ -17,7 +17,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
 
   return (
     <div className="mt-4">
-      <table className="w-full table-fixed text-center text-sm" aria-label="ปฏิทินรายจ่ายรายวัน" aria-hidden={data ? undefined : true}>
+      <table className="w-full table-fixed text-center text-[min(0.875rem,4.4vw)]" aria-label="ปฏิทินรายจ่ายรายวัน" aria-hidden={data ? undefined : true}>
         <thead>
           <tr>{weekdays.map((name) => <th key={name} scope="col" className="pb-1 font-medium text-muted">{name}</th>)}</tr>
         </thead>
@@ -28,9 +28,9 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
                 const item = number === null ? null : data?.days[number - 1];
                 return (
                   <td key={column} className="p-px">
-                    {number !== null && !data && <span className="block min-h-11 rounded-lg bg-track" />}
+                    {number !== null && !data && <span className="block min-h-tap rounded-lg bg-track" />}
                     {item && (
-                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums transition-colors duration-100"
+                      <button type="button" className="spending-day min-h-tap w-full rounded-lg border border-line font-medium whitespace-nowrap tabular-nums transition-colors duration-100"
                         data-level={spendingLevel(item.expense_satang, max)}
                         aria-current={item.date === data?.today ? "date" : undefined}
                         aria-pressed={item.date === selected}
@@ -46,7 +46,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
           ))}
         </tbody>
       </table>
-      <div className="mt-3 flex items-center justify-end gap-1 text-xs text-muted" aria-hidden="true">
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-1 text-xs whitespace-nowrap text-muted" aria-hidden="true">
         <span className="me-1">จ่ายน้อย</span>
         {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} className="spending-day size-3.5 rounded-sm border border-line" />)}
         <span className="ms-1">จ่ายมาก</span>

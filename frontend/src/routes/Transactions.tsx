@@ -54,14 +54,14 @@ function MonthTotals({ month }: { month: string }) {
   return (
     // Rows, not two columns: a five-digit amount stays whole at 320px. The month is the picker's.
     <dl aria-busy={expense.loading || expense.refreshing || income.loading || income.refreshing || undefined}
-      className="rounded-2xl border border-line bg-card px-5 py-2">
-      <div className="flex items-baseline justify-between gap-3 py-1">
+      className="rounded-2xl border border-line bg-card px-gutter py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1">
         <dt className="text-sm text-expense-ink">รายจ่าย</dt>
-        <dd>{amount(expense.data, "expense")}</dd>
+        <dd className="ms-auto">{amount(expense.data, "expense")}</dd>
       </div>
-      <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-line py-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-dashed border-line py-1">
         <dt className="text-sm text-income-ink">รายรับ</dt>
-        <dd>{amount(income.data, "income")}</dd>
+        <dd className="ms-auto">{amount(income.data, "income")}</dd>
       </div>
     </dl>
   );

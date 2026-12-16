@@ -13,7 +13,7 @@ export function HeroCard({ tab, children, className = "", style, busy }: {
   style?: CSSProperties;
   busy?: boolean;
 }) {
-  return <section style={style} aria-busy={busy || undefined} className={`rounded-3xl p-4 shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
+  return <section style={style} aria-busy={busy || undefined} className={`rounded-3xl p-[min(1rem,5vw)] shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
 }
 
 export function InsetTile({ children }: { children: ReactNode }) {

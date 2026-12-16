@@ -161,7 +161,7 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
           aria-labelledby={titleId}
           inert={asking}
           onFocus={(event) => { lastFocus.current = event.target; }}
-          className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-card px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
+          className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-card px-gutter pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
         >
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none">
@@ -196,10 +196,10 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
               role="alertdialog"
               aria-modal="true"
               aria-labelledby={questionId}
-              className="rounded-t-2xl bg-card px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
+              className="rounded-t-2xl bg-card px-gutter pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
             >
               <p id={questionId} className="font-medium">ละทิ้งข้อมูลที่กรอกไว้หรือไม่</p>
-              <div className="mt-4 flex gap-3">
+              <div className="mt-4 flex flex-wrap gap-3">
                 <button ref={keepRef} type="button" onClick={() => setAsked(false)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
                 <button type="button" onClick={onClose} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
               </div>
@@ -353,7 +353,7 @@ export function TransactionFormFields({
       </div>
 
       <div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <label htmlFor={ids.date} className="text-sm text-muted">วันที่</label>
           {/* Shortcuts for the two days people record most. They keep a 44px target without
               adding height to the label row. */}
