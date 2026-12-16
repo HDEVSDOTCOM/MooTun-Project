@@ -1,4 +1,5 @@
 import { previewMode, previewScenario } from "./dev/mode";
+import { previewFailRead, previewWait, previewWriteOk } from "./dev/switches";
 
 export type ErrorCode =
   | "UNAUTHORIZED"
@@ -395,7 +396,8 @@ function toError(response: Response, body: unknown): ApiError {
 export async function getMe<T>(path: string, token: string, signal: AbortSignal): Promise<T> {
   if (import.meta.env.DEV && previewMode) {
     const { previewRead } = await import("./dev/fixtures");
-    signal.throwIfAborted();
+    await previewWait(signal);
+    if (previewFailRead) throw new ApiError(503, "DATA_UNAVAILABLE");
     return previewRead(path, previewScenario) as T;
   }
   const response = await fetch(path, {
@@ -418,6 +420,14 @@ export async function sendMe<T = TransactionItem>(
   body?: WriteBody,
 ): Promise<T | null> {
   if (import.meta.env.DEV && previewMode) {
+    if (previewWriteOk) {
+      const { previewWrite } = await import("./dev/fixtures");
+      const write = previewWrite(method, path, body, previewScenario);
+      if (write) {
+        await previewWait();
+        return write() as T | null;
+      }
+    }
     throw new ApiError(409, "CONFLICT", undefined, "โหมดตัวอย่างไม่บันทึกข้อมูล");
   }
   const hasBody = body !== undefined;
