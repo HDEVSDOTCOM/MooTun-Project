@@ -345,17 +345,20 @@ function AddForm({ categories, values, sending, fieldError, errorMessage, onChan
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <TransactionFormFields
-        {...fieldProps(values, onChange)}
-        onKindChange={(next) => {
-          if (next !== kind) onChange({ kind: next, category: defaultCategory(categories, next) });
-        }}
-        categories={options}
-        lookup={lookup}
-        fieldError={fieldError}
-        accounts={accounts}
-        autoFocusAmount
-      />
+      {/* Nothing can be typed while a save is on its way: it would be lost when the sheet closes. */}
+      <div inert={sending} className="space-y-4">
+        <TransactionFormFields
+          {...fieldProps(values, onChange)}
+          onKindChange={(next) => {
+            if (next !== kind) onChange({ kind: next, category: defaultCategory(categories, next) });
+          }}
+          categories={options}
+          lookup={lookup}
+          fieldError={fieldError}
+          accounts={accounts}
+          autoFocusAmount
+        />
+      </div>
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
@@ -365,7 +368,7 @@ function AddForm({ categories, values, sending, fieldError, errorMessage, onChan
           disabled={sending}
           className={`${btnPrimary} min-h-12 w-full`}
         >
-          บันทึก
+          {sending ? "กำลังบันทึก…" : "บันทึก"}
         </button>
       </div>
     </form>

@@ -194,11 +194,13 @@ describe("EditSheet", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("needs a second tap within 3 seconds to delete", async () => {
+  it("needs a second tap within 6 seconds to delete", async () => {
     vi.useFakeTimers();
     renderSheet();
     fireEvent.click(screen.getByRole("button", { name: "ลบรายการนี้" }));
-    act(() => vi.advanceTimersByTime(3000));
+    act(() => vi.advanceTimersByTime(5900));
+    expect(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(100));
     expect(screen.getByRole("button", { name: "ลบรายการนี้" })).toBeTruthy();
     expect(state.send).not.toHaveBeenCalled();
 
@@ -375,6 +377,41 @@ describe("EditSheet review follow-ups", () => {
     renderSheet();
     expect(options()).toEqual(["อาหาร", "เดินทาง", "อื่นๆ"]);
     expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("อื่นๆ");
+  });
+});
+
+describe("EditSheet while a write is on its way", () => {
+  let answer: (failed: boolean) => void;
+  beforeEach(() => {
+    state.send = vi.fn(() => new Promise((resolve, reject) => {
+      answer = (failed) => (failed ? reject(new ApiError(503, "DATA_UNAVAILABLE")) : resolve(ITEM));
+    }));
+  });
+
+  it("says that it is saving, keeps the fields still, and returns to บันทึก when it fails", async () => {
+    renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
+    expect((screen.getByRole("button", { name: "กำลังบันทึก…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "ลบรายการนี้" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByLabelText("จำนวนเงิน").closest("[inert]")).not.toBeNull();
+    await act(async () => answer(true));
+    expect((screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByLabelText("จำนวนเงิน").closest("[inert]")).toBeNull();
+  });
+
+  it("says that it is deleting until the answer comes, longer than the second tap has", async () => {
+    vi.useFakeTimers();
+    renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: "ลบรายการนี้" }));
+    act(() => vi.advanceTimersByTime(500));
+    fireEvent.click(screen.getByRole("button", { name: "แตะอีกครั้งเพื่อลบ" }));
+    act(() => vi.advanceTimersByTime(7000));
+    const button = screen.getByRole("button", { name: "กำลังลบ…" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.classList.contains("bg-expense-ink")).toBe(true);
+    expect(screen.getByRole("button", { name: "บันทึก" })).toBeTruthy();
+    await act(async () => answer(false));
+    expect(screen.getByRole("status").textContent).toContain("ลบเรียบร้อยแล้ว");
   });
 });
 
@@ -589,7 +626,9 @@ describe("AddSheet", () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(state.send).toHaveBeenCalledOnce();
-    expect((screen.getByRole("button", { name: "บันทึก" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "กำลังบันทึก…" }) as HTMLButtonElement).disabled).toBe(true);
+    // What is being saved cannot be changed under it.
+    expect(screen.getByLabelText("จำนวนเงิน").closest("[inert]")).not.toBeNull();
 
     await act(async () => {
       release(ITEM);

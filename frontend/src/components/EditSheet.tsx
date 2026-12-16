@@ -38,7 +38,7 @@ export function deleteReceipt(id: number): string {
 
 const DONE_MS = 800;
 const DELETE_NOTICE_MS = 1600;
-const ARM_MS = 3000;
+const ARM_MS = 6000;
 // A second touch this soon after arming is a double tap, not a confirmation.
 const CONFIRM_AFTER_MS = 400;
 const DELETE_UNDO_NOTE = "สามารถกู้คืนได้โดยพิมพ์ “เลิกทำ” ในแชตภายใน 10 นาที";
@@ -209,7 +209,7 @@ function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone 
     if (open?.id === item.id) open.form = { start, now: values };
   }, [item.id, start, values]);
 
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<Method | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
@@ -242,7 +242,7 @@ function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone 
   const run = async (method: Method, title: string, normalizedAmount?: string) => {
     if (!token || busy.current) return;
     busy.current = true;
-    setSending(true);
+    setSending(method);
     setFieldError(null);
     setErrorMessage(null);
     const body: EditBody | undefined = method === "PATCH"
@@ -266,7 +266,7 @@ function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone 
       later(() => onDone(method), note ? DELETE_NOTICE_MS : DONE_MS);
     } catch (error) {
       busy.current = false;
-      setSending(false);
+      setSending(null);
       setArmed(false);
       if (error instanceof ApiError && error.status === 401) requireAuth();
       else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
@@ -322,40 +322,43 @@ function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone 
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <TransactionFormFields
-        {...fieldProps(values, change)}
-        onKindChange={(next) => {
-          // Back to the original type restores the original category, legacy ones included.
-          if (next !== kind) change({ kind: next, category: startingCategory(categories, next, item) });
-        }}
-        categories={options}
-        lookup={lookup}
-        fieldError={fieldError}
-        accounts={accounts}
-        originalSource={item.account_id}
-        originalDestination={item.to_account_id}
-      />
+      {/* Nothing can be typed while a write is on its way: it would be lost when the sheet closes. */}
+      <div inert={sending !== null} className="space-y-4">
+        <TransactionFormFields
+          {...fieldProps(values, change)}
+          onKindChange={(next) => {
+            // Back to the original type restores the original category, legacy ones included.
+            if (next !== kind) change({ kind: next, category: startingCategory(categories, next, item) });
+          }}
+          categories={options}
+          lookup={lookup}
+          fieldError={fieldError}
+          accounts={accounts}
+          originalSource={item.account_id}
+          originalDestination={item.to_account_id}
+        />
+      </div>
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
       <div className="space-y-2 pt-2">
         <button
           type="submit"
-          disabled={sending}
+          disabled={sending !== null}
           className={`${btnPrimary} min-h-12 w-full`}
         >
-          บันทึก
+          {sending === "PATCH" ? "กำลังบันทึก…" : "บันทึก"}
         </button>
         <button
           type="button"
           onClick={remove}
-          disabled={sending}
+          disabled={sending !== null}
           aria-live="polite"
           className={`min-h-11 w-full rounded-[10px] text-sm font-medium transition-colors duration-150 disabled:opacity-60 ${
-            armed ? "bg-expense-ink text-on-expense" : "text-expense-ink"
+            armed || sending === "DELETE" ? "bg-expense-ink text-on-expense" : "text-expense-ink"
           }`}
         >
-          {armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}
+          {sending === "DELETE" ? "กำลังลบ…" : armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}
         </button>
       </div>
     </form>
