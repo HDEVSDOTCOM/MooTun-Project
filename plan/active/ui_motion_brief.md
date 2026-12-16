@@ -1,0 +1,102 @@
+# MooTun UI and motion refresh: shared brief
+
+Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh reads this file first and cites it by section number. It comes from a read-only audit of the five Mini App tabs on commit `602641d`.
+
+## 1. Owner decisions (2026-12-16)
+
+| Topic | Decision |
+|---|---|
+| Hero cards | Use the plum hero on วิเคราะห์ and the mint hero on การออม (both already exist in `HeroCard.tsx`) |
+| Block order | May change on สรุป, วิเคราะห์ and ตั้งค่า. This replaces "keep block order" in `ux_refresh_design_brief.md` §1 |
+| ตั้งค่า | Group the 11 cards and fold the chat command list. No feature is removed |
+| Expense red | Stays on amounts and รายจ่าย labels. Headings go back to the normal ink colour; category charts use category colours |
+| "คงเหลือเดือนนี้" | Becomes "สุทธิเดือนนี้" in the Mini App, and "สุทธิ" in the chat summary card and its altText. The welcome pictures and `WELCOME_CARDS` keep their wording for now |
+| Merge gate | Phases that change how the app looks stop for the owner's approval. Phases that change behaviour only merge by themselves once every check passes |
+
+## 2. Must keep
+
+- Five tabs, the raised + in the centre, and the edit and delete flow (two taps to delete, undo by chat)
+- Thai copy in the formal voice of `AGENTS.md` ("Chat copy"), and the LINE Mini App context
+- Cocoa/plum dark theme, brand pink, and the difference between brand pink and expense red
+- System, light and dark theme choice; pig mascot and insight card
+- No API, database, migration or new package. The only Python edits are the wording in Phase 5
+- It is a tool people open for a few seconds, many times a day. Never a landing page
+
+## 3. Phases
+
+| # | Phase | Gate | Status |
+|---|---|---|---|
+| 1 | Groundwork, touch and navigation | automatic | not started |
+| 2 | Never lose work | automatic | not started |
+| 3 | Steady data | automatic | not started |
+| 4 | One visual language, readable at any size | owner | not started |
+| 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
+| 6 | การออม and ตั้งค่า | owner | not started |
+| 7 | Motion | owner | not started |
+| 8 | Unseen screens and real phones | owner, on devices | not started |
+
+Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
+
+## 4. Measured facts (preview, 375x812 unless noted)
+
+| Fact | Value |
+|---|---|
+| Tests before Phase 1 | Vitest 281 passed in 33 files |
+| Scroll after switching tab | stays at 900 px in 7 of 7 switches; the new tab opens mid-page |
+| No pressed state | 5 tabs, +, 3 shortcut tiles, calendar days, checklist rows, account rows |
+| Month change on วิเคราะห์ | page height 2696 -> 2176 -> 2696 px; the comparison card unmounts |
+| Layout shift on สรุป load | 0.128, caused by the insight block arriving late |
+| Page heights | สรุป 1991, วิเคราะห์ 2696, รายการ 2289, การออม 870, ตั้งค่า 4237 px |
+| Satang text | 8.4 px in 11 places on สรุป |
+| Root font +30% | "การออม" tab label wraps; hero tile amounts shrink 20 -> 17.5 px. At 200% Thai words split inside a syllable |
+| Contrast | every text token pair checked passes 4.5:1 (lowest 4.52); red and green bars differ only 1.12:1 in luminance |
+| Calendar cell at 320 px | 34 x 44 px |
+
+## 5. Motion values (approved thesis)
+
+Thesis: motion only confirms a touch or shows which value changed; it never decorates and never makes the user wait.
+
+| Moment | Value |
+|---|---|
+| Press on +, shortcut tiles, buttons | scale 0.96-0.98, 100 ms |
+| Press on tabs, calendar days, list rows | colour only, 100 ms, no scale |
+| Sheet enter | keep 320 ms `--ease-out`; backdrop 200 ms |
+| Sheet exit | 180 ms ease-in, translate and backdrop fade |
+| Hold after a successful save | 500 ms (was 800), then exit. A delete with the undo note keeps 1600 ms |
+| Savings bar, old -> new | 500 ms ease-out, only when the same goal's saved amount grew |
+| Hero amount | 180 ms cross-fade, only when the number changed for the same month |
+| Goal reached | the celebrating pig appears once, 300 ms, no loop |
+
+Never add: slides between tabs, counting numbers, looping mascots, scroll reveals, staggered lists, charts that redraw on every visit. `prefers-reduced-motion` turns all of it off and the result still appears.
+
+## 6. Traps found in this code
+
+1. **Tailwind 4 press scale.** `active:scale-*` sets the CSS `scale` property, but `ui.tsx`, `MonthPicker.tsx` and the rating stars list `transform` in `transition-[...]`, so the press snaps. Name `scale` in the list.
+2. **`useMe` drops data on every refetch** (`session.tsx`). Many screens render `{loading && <Skeleton/>}` and `{data && ...}` side by side, so keeping old data while `loading` stays true would show both. `useCategories` already keeps its last good list: follow that idea.
+3. **Remount keys.** `Summary.tsx` and `Transactions.tsx` use `key={...revision}` after an edit, which remounts the card and throws the old data away.
+4. **Privacy rule.** When the app hides, `session.tsx` drops every rendered money value. Never weaken it: no money or typed text in `localStorage` or `sessionStorage`. Memory-only drafts are the accepted pattern (`EditSheet.tsx` `open`, `Start.tsx` `drafts`), and they are forgotten when the sheet unmounts while the page is visible.
+5. **Duplicate rows.** Hiding the app does not cancel a write (`sendMe` has no signal), so an add whose answer was lost may already be saved. Today changed values get a new `request_id`, which would add a second row. Settle the first payload with its own `request_id` before sending anything else.
+6. **Chart.js must stay lazy.** `comparisonCaption` lives in `CumulativeChart.tsx`, which imports the chart. Move it to a module without chart imports before using it on สรุป.
+7. **`Amount` sizing.** Its `fit` maths assumes satang at 0.6em. Change the size and the maths together.
+8. **Insight advice is plain strings** shared with the chat card. Do not parse the text, and do not edit `insights.py`.
+9. **Links that must keep working:** `/analysis?section=categories` (rich menu), `/transactions?date=`, `?edit=`, `?ai=`, `/settings?section=ai` and `?section=sheets`. A query change with `replace` is not a page change.
+10. **Preview dates are fixed** at 13 December 2569 (`dev/fixtures.ts`). Pass "today" into date helpers and test them directly.
+11. **CSP** is `style-src 'self'`: no `<style>` tags or inline style attributes in HTML. React's `style` prop is fine.
+12. **`BrowserRouter`** has no `<ScrollRestoration>`; it needs a small hook.
+
+## 7. How every phase works
+
+1. **Start.** Read `AGENTS.md` and this file, then look at the real code before planning. `git status` must be clean. Create the branch named in the prompt. Record the baseline: `npm test --prefix frontend` and `npm run build --prefix frontend`, plus `pytest -q` when Python changes.
+2. **Skills.** `genjutsu:cast` is the main skill and §5 is its validated thesis, so treat its thesis and preview gates as answered, do not propose `bunshin`, and skip its feedback link. `design-motion-principles` is the reviewer: audit mode with `--terminal`, weighted Emil first, Jakub second, Jhey only for the goal-reached moment. Use `motion-design` only for a moment that §5 does not cover. No skill may install a package, write a report into the repo or overrule this file. If a skill is missing, say so and carry on.
+3. **Build in parts.** One commit per lettered part, tests with it. Change a test only when the prompt changes that behaviour, and say which and why. Never delete or loosen a test to get a pass.
+4. **Check by looking.** Use the `miniapp` preview at 320, 375 and 768 px in light and dark, plus 375 px with the root font at 130%. Read the console. Measure what the prompt asks for and report the number. Preview writes never leave the browser.
+5. **Before merging.** Tests and build pass, the count is not below baseline, and Chart.js is still outside the main bundle. Run `code-review` on the branch diff and fix what is real.
+6. **Gate.** "Automatic" phases then merge and push. "Owner" phases first show before and after pictures of each changed screen, light and dark, and ask with `AskUserQuestion` (approve, change, or stop). Without a clear approval, do not merge.
+7. **Finish.** Update the status in §3 with the date, the test count and anything left over, update `AGENTS.md` where behaviour changed, then commit, merge and push by the owner's global git rule. Confirm the GitHub checks are green.
+8. **Stop and ask** in Thai when a decision is not covered here, when a test outside the phase breaks, or when the work would need an API, database or package change.
+
+## 8. Known limits
+
+- The add and edit sheets were read in code, not opened, during the audit.
+- Nothing was tested inside LINE on a real iPhone or Android phone. Phase 8 does that.
+- Left out on purpose: the streak appears both as a chip and as an insight line, because the insight text is shared with the chat (§6.8).
