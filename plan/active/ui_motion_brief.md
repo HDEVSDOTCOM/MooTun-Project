@@ -28,7 +28,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 |---|---|---|---|
 | 1 | Groundwork, touch and navigation | automatic | done 2026-12-16, Vitest 311 in 38 files; leftovers in the note below |
 | 2 | Never lose work | automatic | done 2026-12-16, Vitest 356 in 40 files; leftovers in the note below |
-| 3 | Steady data | automatic | done 2026-12-16, Vitest 380 in 42 files; numbers and leftovers in the note below |
+| 3 | Steady data | automatic | done 2026-12-16, Vitest 381 in 42 files; numbers and leftovers in the note below |
 | 4 | One visual language, readable at any size | owner | not started |
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
 | 6 | การออม and ตั้งค่า | owner | not started |
@@ -41,7 +41,7 @@ Phase 2 leftovers: hiding was tested by simulating `document.hidden`; a real hid
 
 Phase 3 results (preview, 375x812, `&delay=1200`): layout shift on loading สรุป 0.134 -> 0.005 in each of three runs, on loading วิเคราะห์ 0.239 -> 0.005; page height during a calendar month change on วิเคราะห์ 2696 -> 2176 -> 2696 before, 2696 throughout now. At rest 60 full-page pictures (5 tabs, 3 widths, 2 themes, 2 scenarios) are identical to those before.
 
-Phase 3 leftovers: ตั้งค่า still shifts 0.066 on load, because the AI and Google Sheets cards only appear once the server says they are on (phase 6). The notice after adding savings pushes the goal card down 62 px (phase 6). The add sheet shrinking to its "saved" note is a jump of the sheet, not the page (phase 7). If the summary cannot be read after a save, the hero keeps the old totals without a word, as before. After the app was hidden, the add sheet shows its placeholder until the categories are read again; the draft is kept.
+Phase 3 leftovers: ตั้งค่า still shifts 0.066 on load, because the AI and Google Sheets cards only appear once the server says they are on (phase 6). The notice after adding savings pushes the goal card down 62 px (phase 6). The add sheet shrinking to its "saved" note is a jump of the sheet, not the page (phase 7). After the app was hidden, the add sheet shows its placeholder until the categories are read again; the draft is kept.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 

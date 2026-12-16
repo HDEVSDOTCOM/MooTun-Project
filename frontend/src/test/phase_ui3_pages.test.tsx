@@ -131,7 +131,8 @@ it.each([
   held = [];
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 3000 });
 
-  expect([...reads].sort()).toEqual([...expected].sort());
+  // The reads start in an effect, which can run after the sheet is gone from the screen.
+  await waitFor(() => expect([...reads].sort()).toEqual([...expected].sort()));
   expect(text()).toContain(before);
   expect(text()).not.toContain(after);
   expect(skeletons()).toBe(0);
@@ -146,6 +147,27 @@ it.each([
   expect(reads).toHaveLength(expected.length);
 });
 
+it("shows an error instead of the old totals when the summary cannot be read after a save", async () => {
+  await start("/summary");
+  const hero = () => screen.queryByText("คงเหลือเดือนนี้")?.closest("section") ?? null;
+  expect(hero()!.textContent).toContain("฿17,383.50");
+  fireEvent.click(screen.getByText(ROW.name).closest("button")!);
+  const sheet = screen.getByRole("dialog", { name: "แก้ไขรายการ" });
+  fireEvent.change(await within(sheet).findByLabelText("จำนวนเงิน"), { target: { value: "99" } });
+  let down = true;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => down && path === "/api/me/summary"
+    ? Response.json({ code: "DATA_UNAVAILABLE" }, { status: 503 }) : server(path, init)));
+  fireEvent.click(within(sheet).getByRole("button", { name: "บันทึก" }));
+  const alert = await screen.findByRole("alert", undefined, { timeout: 3000 });
+  expect(hero()).toBeNull();
+  expect(text()).not.toContain("฿17,383.50");
+
+  down = false;
+  fireEvent.click(within(alert).getByRole("button", { name: "ลองอีกครั้ง" }));
+  await waitFor(() => expect(hero()?.textContent).toContain("฿17,350.00"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("keeps the goal card and the form in place while added savings load", async () => {
   await start("/savings");
   const card = screen.getByRole("heading", { name: "เงินเก็บไปเที่ยวเชียงใหม่" }).closest("section")!;
@@ -156,7 +178,7 @@ it("keeps the goal card and the form in place while added savings load", async (
   fireEvent.click(button("เพิ่มเงินออม"));
   await screen.findByText("เพิ่มเงินออมเรียบร้อยแล้ว");
 
-  expect(reads).toEqual(["/api/me/savings"]);
+  await waitFor(() => expect(reads).toEqual(["/api/me/savings"]));
   expect(text()).toContain("฿4,650.50");
   expect(skeletons()).toBe(0);
   expect(card.getAttribute("aria-busy")).toBe("true");
@@ -230,7 +252,7 @@ it("keeps the calendar and the comparison card in place while another month load
   held = [];
   fireEvent.click(button("เดือนปฏิทินรายจ่าย: เดือนก่อนหน้า"));
 
-  expect(reads).toEqual(["/api/me/analytics/daily?month=2026-11"]);
+  await waitFor(() => expect(reads).toEqual(["/api/me/analytics/daily?month=2026-11"]));
   expect(screen.getByRole("heading", { name: "รายจ่ายสะสมเทียบเดือนก่อน" }).closest("section")).toBe(comparison);
   for (const card of [comparison, calendar]) {
     expect(card.getAttribute("aria-busy")).toBe("true");

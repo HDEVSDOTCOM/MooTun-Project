@@ -85,7 +85,8 @@ comes back is kept in memory only, never in `localStorage`/`sessionStorage`:
 - The add sheet (`AddSheet.tsx`) stays mounted above the pages and draws nothing while hidden; the
   edit sheet keeps its values in the module variable `open`. A draft is forgotten on save, on an
   accepted discard, on closing while visible, and (add sheet) when the LINE sign-in is lost. An AI
-  proposal is not read again.
+  proposal is not read again. The categories are: back in the app, the sheet shows its placeholder
+  until they arrive, then the draft.
 - **One entry makes one row.** An add whose answer never arrived keeps its payload and `request_id`
   in `sent`; `store()` resends exactly that pair before anything else, then PATCHes the row if the
   values changed since. Never mint a new `request_id` while a pair is unsettled, and never let an
@@ -95,8 +96,8 @@ Steady data: every read goes through `useMe(path, version)` (`session.tsx`), whi
 - Reading the same path again keeps the last `data` and sets `refreshing`; `loading` is true only when
   there is nothing to show, never beside `data`. Another path, session or token returns no data from
   its very first render, so a number cannot appear under a month, filter or range it was not read for.
-  A failed read leaves only the error. Hiding the app or losing the sign-in drops everything, and late
-  or overtaken answers are ignored. Pages keep no copy of a previous answer and need no check for one.
+  A failed read leaves only the error, also in the สรุป hero (`summaryError`). Hiding the app or
+  losing the sign-in drops everything, and late or overtaken answers are ignored. Pages keep no copy of a previous answer and need no check for one.
 - After a write that moves money, call `useBumpDataVersion()` once. Never add a `retry()` of the same
   read or a `key` that remounts a card. A save reads each path on the open tab once, and no other tab's.
 - While `refreshing`, numbers are not dimmed, blurred or covered: the region only says so with

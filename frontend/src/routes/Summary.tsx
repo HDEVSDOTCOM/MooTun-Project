@@ -40,7 +40,10 @@ export function Summary() {
   return (
     <div className="space-y-6">
       <SheetStoppedNotice />
-      {summary ? <Totals data={summary} busy={summaryRefreshing} /> : summaryError && <InlineError onRetry={reload} />}
+      {/* As on the other cards, no old totals beside an error: they would pass for current ones. */}
+      {!summaryError ? summary && <Totals data={summary} busy={summaryRefreshing} />
+        : summaryRefreshing ? <Skeleton className="h-[17.3rem] rounded-3xl" />
+          : <InlineError onRetry={summary ? refreshSummary : reload} />}
       <FromPig insights={insights} tipsExpected={tipsExpected(summary)} />
       <Shortcuts />
       <AccountsSection accounts={accounts} />
