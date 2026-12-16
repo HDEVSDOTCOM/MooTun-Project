@@ -9,6 +9,7 @@ import {
   type SavingsGoalBody,
   type SavingsProgressBody,
 } from "../api";
+import pigCelebrate from "../assets/pig-celebrate.webp";
 import pigSavings from "../assets/pig-savings.webp";
 import { Amount, amountRem } from "../components/Amount";
 import { EmptyState } from "../components/EmptyState";
@@ -51,8 +52,10 @@ export function Savings() {
     retry();
   };
 
-  const handleProgressSaved = () => {
+  const handleProgressSaved = (saved: SavingsGoal | null) => {
     justSaved.current = true;
+    // On its way before the goal is read again, so the pig is there when the bar gets to the end.
+    if (saved && isDone(saved)) new Image().src = pigCelebrate;
     // A goal notice above the form stays: taking it away would move the button just tapped.
     setProgressSaved(true);
     retry();
@@ -116,10 +119,14 @@ export function Savings() {
   );
 }
 
+function isDone(goal: SavingsGoal): boolean {
+  return goal.remaining_baht === "0.00";
+}
+
 // Ten thousand steps for the bar. Floor so the display never rounds up to 100%.
 // Savings can be stored up to BIGINT satang, so parse the exact decimal strings as BigInts.
 function goalProgress(goal: SavingsGoal): bigint {
-  if (goal.remaining_baht === "0.00") return 10_000n;
+  if (isDone(goal)) return 10_000n;
   const saved = BigInt(goal.saved_baht.replace(".", ""));
   const target = BigInt(goal.target_baht.replace(".", ""));
   return saved * 10_000n / target;
@@ -128,7 +135,7 @@ function goalProgress(goal: SavingsGoal): bigint {
 // What it takes to meet the deadline: the rest split over the months left, this one included.
 // A deadline in April leaves December to March; rounded up to the satang so it is enough.
 export function pacePlan(goal: SavingsGoal, today = bangkokToday()): string | null {
-  if (!goal.deadline || goal.remaining_baht === "0.00") return null;
+  if (!goal.deadline || isDone(goal)) return null;
   const remaining = toSatang(goal.remaining_baht);
   if (goal.deadline < today) return `เลยกำหนดแล้ว ยังขาด ${baht(goal.remaining_baht)}`;
   const [year, month] = goal.deadline.split("-").map(Number);
@@ -153,9 +160,9 @@ function Goal({
   justSaved: RefObject<boolean>;
   onToggleEdit: () => void;
 }) {
-  const done = goal.remaining_baht === "0.00";
+  const done = isDone(goal);
   const progress = goalProgress(goal);
-  const bar = useGoalGrowth(goal, Number(progress), justSaved);
+  const { bar, reached } = useGoalGrowth(goal, Number(progress), justSaved);
   const today = bangkokToday();
   const pace = pacePlan(goal, today);
   const overdue = !done && goal.deadline !== null && goal.deadline < today;
@@ -165,7 +172,12 @@ function Goal({
       <div className="flex items-start justify-between gap-3">
         {/* Up to 200 characters: the rest of a very long name is in the goal's form. */}
         <h2 className="line-clamp-3 min-w-0 wrap-anywhere text-lg font-semibold">{goal.title}</h2>
-        <img src={pigSavings} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
+        <span className="relative -mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none">
+          {/* A reached goal has the celebrating pig. It arrives once, when the bar has filled up. */}
+          <img src={done && reached !== "soon" ? pigCelebrate : pigSavings} alt="" width={68} height={68}
+            className={reached === "now" ? "pig-arrive" : undefined} />
+          {reached === "now" && <img src={pigSavings} alt="" width={68} height={68} className="fade-away absolute inset-0" />}
+        </span>
       </div>
 
       <dl>
@@ -397,7 +409,7 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
   hasGoal: boolean;
   saved: boolean;
   onEdit: () => void;
-  onSaved: () => void;
+  onSaved: (goal: SavingsGoal | null) => void;
 }) {
   const { token, requireAuth } = useSession();
   const amountId = useId();
@@ -439,7 +451,7 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
       busy.current = false;
       setSending(false);
       setAmount("");
-      onSaved();
+      onSaved(updated.goal);
     } catch (error) {
       busy.current = false;
       setSending(false);

@@ -28,6 +28,8 @@ function motion(allowed: boolean) {
 }
 const bar = () => screen.getByRole<HTMLProgressElement>("progressbar").value;
 const pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const pigs = () => [...document.querySelectorAll("img")].map((image) => /pig-(\w+)/.exec(image.src)![1]);
+const celebration = () => document.querySelector(".pig-arrive");
 
 let view: ReturnType<typeof render>;
 const read = (goal: SavingsGoal) => { // The page reads the goal again.
@@ -124,6 +126,53 @@ describe("the savings bar", () => {
   });
 });
 
+describe("reaching the goal", () => {
+  const open = (goal: SavingsGoal) => { state.goal = goal; view = render(<Savings />); };
+
+  it("brings the celebrating pig once, after the bar has filled up", async () => {
+    open(saved(1500));
+    await save(saved(2000));
+    expect(screen.getByText("ถึงเป้าหมายแล้ว")).toBeTruthy(); // Nobody waits for the pig to know.
+    expect(pigs()).toEqual(["savings"]);
+    await pass(520);
+    expect(bar()).toBe(10_000);
+    expect(pigs()).toEqual(["celebrate", "savings"]); // The old one fades out over it.
+    const pig = celebration();
+    await pass(5000);
+    expect(celebration()).toBe(pig);
+
+    read({ ...saved(2000) });
+    expect(celebration()).toBeNull();
+    expect(pigs()).toEqual(["celebrate"]);
+    await save(saved(2100));
+    await pass(600);
+    expect(celebration()).toBeNull();
+    expect(pigs()).toEqual(["celebrate"]);
+  });
+
+  it("shows the same pig still when a reached goal is opened, or a lower target reaches it", async () => {
+    open(saved(2000));
+    await pass(1000);
+    expect(pigs()).toEqual(["celebrate"]);
+    expect(celebration()).toBeNull();
+    cleanup();
+
+    open(saved(1500));
+    read({ ...saved(1500), target_baht: "1000.00", remaining_baht: "0.00" });
+    await pass(1000);
+    expect(pigs()).toEqual(["celebrate"]);
+    expect(celebration()).toBeNull();
+  });
+
+  it("shows it still and at once with reduced motion", async () => {
+    motion(false);
+    open(saved(1500));
+    await save(saved(2000));
+    expect(pigs()).toEqual(["celebrate"]);
+    expect(celebration()).toBeNull();
+  });
+});
+
 describe("the hero's amount", () => {
   const hero = (month: string, value: string) => <p><HeroAmount month={month} kind="balance" value={value} look={() => "bg-card"} /></p>;
   const amounts = () => [...document.querySelectorAll("p > span")].map((node) => node.textContent);
@@ -159,7 +208,7 @@ it("turns every animation off for reduced motion, and lists only transform and o
   const css = readFileSync("src/index.css", "utf8");
   expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\* \{\s*animation: none !important;\s*transition: none !important;/);
   const frames = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
-  expect(frames.map(([, name]) => name).sort()).toEqual(["backdrop-in", "backdrop-out", "fade-away", "rise-in", "sheet-in", "sheet-out"]);
+  expect(frames.map(([, name]) => name).sort()).toEqual(["backdrop-in", "backdrop-out", "fade-away", "pig-arrive", "rise-in", "sheet-in", "sheet-out"]);
   for (const [, name, body] of frames) {
     const properties = [...body.matchAll(/([\w-]+):/g)].map(([, property]) => property);
     expect(properties.every((property) => ["transform", "opacity"].includes(property)), name).toBe(true);
