@@ -47,7 +47,7 @@ it("POSTs explicit null for a blank time", async () => {
   expect(state.send).toHaveBeenCalledWith("POST", "/api/me/transactions", "tok", expect.objectContaining({ occurred_time: null }));
 });
 
-it("POSTs a valid time and changes the request ID only when the time changes", async () => {
+it("POSTs a valid time and keeps asking for an unanswered save, also after the time changes", async () => {
   state.send.mockRejectedValue(new Error("network"));
   add();
   const submit = async () => {
@@ -60,12 +60,17 @@ it("POSTs a valid time and changes the request ID only when the time changes", a
   fireEvent.change(timeInput(), { target: { value: "14:30" } });
   await submit();
   expect(state.send).toHaveBeenCalledTimes(3);
-  const [first, retry, changed] = state.send.mock.calls.map((call) => call[3] as AddTransactionBody);
+  const [first, retry, afterChange] = state.send.mock.calls.map((call) => call[3] as AddTransactionBody);
   expect(first.occurred_time).toBe("00:00");
   expect(first.request_id).toMatch(/^[0-9a-f]{32}$/);
   expect(retry).toEqual(first);
-  expect(changed.occurred_time).toBe("14:30");
-  expect(changed.request_id).not.toBe(first.request_id);
+  // The first save may have gone through, so nothing else is sent before it is settled.
+  expect(afterChange).toEqual(first);
+
+  state.send.mockResolvedValue(item);
+  fireEvent.click(saveButton());
+  await screen.findByText("บันทึกเรียบร้อยแล้ว");
+  expect(state.send).toHaveBeenLastCalledWith("PATCH", "/api/me/transactions/7", "tok", expect.objectContaining({ occurred_time: "14:30" }));
 });
 
 it("prefills the stored time in EditSheet and PATCHes null when cleared", async () => {

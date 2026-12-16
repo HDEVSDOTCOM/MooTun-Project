@@ -133,6 +133,32 @@ describe("Savings forms", () => {
     expect(screen.getByRole("alert").textContent).toBe("รูปแบบวันครบกำหนดไม่ถูกต้อง");
   });
 
+  it.each([
+    ["ตั้งเป้าหมาย", false], ["บันทึกเป้าหมาย", true], ["เพิ่มเงินออม", true],
+  ])("says กำลังบันทึก… on %s until the answer comes", async (label, hasGoal) => {
+    const goal = { title: "หนังสือ", target_baht: "1500.00", saved_baht: "500.00", remaining_baht: "1000.00",
+      progress_percent: "33.33", deadline: null };
+    const data = { goal: hasGoal ? goal : null, as_of: "2026-01-03T12:00:00+07:00" };
+    state.resource = { data, error: null, loading: false, retry: vi.fn() };
+    let answer = (_: unknown) => {};
+    state.send.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<Savings />);
+    if (label === "บันทึกเป้าหมาย") fireEvent.click(screen.getByRole("button", { name: "แก้ไขเป้าหมาย" }));
+    if (!hasGoal) {
+      fireEvent.change(screen.getByLabelText("ชื่อเป้าหมาย"), { target: { value: "หนังสือ" } });
+      fireEvent.change(screen.getByLabelText("ยอดเป้าหมาย (บาท)"), { target: { value: "1500" } });
+    }
+    if (label === "เพิ่มเงินออม") {
+      fireEvent.change(screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)"), { target: { value: "100" } });
+    }
+    const button = screen.getByRole("button", { name: label }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.textContent).toBe("กำลังบันทึก…");
+    expect(button.disabled).toBe(true);
+    await act(async () => answer(data));
+    expect(screen.queryByText("กำลังบันทึก…")).toBeNull();
+  });
+
   it("reuses request_id on identical progress retry, mints a new one on change, and refreshes on success", async () => {
     const retry = vi.fn();
     state.resource = {

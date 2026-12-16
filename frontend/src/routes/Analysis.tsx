@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
@@ -8,7 +7,7 @@ import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
-import { useScrollTarget } from "../scroll";
+import { useKept, useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
 import { useDataVersion } from "../add_sheet";
 import { transactionColors, useResolvedTheme } from "../theme";
@@ -35,7 +34,7 @@ export function Analysis() {
 function DailySpending() {
   const { summary } = useSession();
   const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
-  const [selectedMonth, setSelectedMonth] = useState<YearMonth | null>(null);
+  const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
   const month = selectedMonth ?? latest;
   const monthKey = monthParam(month.yearCe, month.month);
   const { data, loading, error, retry } = useDaily(monthKey);
@@ -72,7 +71,7 @@ export function monthBalance(row: MonthlySeries["items"][number]): string {
 function MonthlyHistory() {
   const theme = useResolvedTheme();
   const colors = chartColors();
-  const [range, setRange] = useState<Range>("6");
+  const [range, setRange] = useKept<Range>("range", "6");
   const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
   const averages = data ? monthlyAverages(data) : null;
   const empty = data !== null && averages === null;
@@ -176,10 +175,9 @@ function MonthlyHistory() {
 
 function CategoryBreakdown() {
   const { summary } = useSession();
-  const [month, setMonth] = useState<YearMonth>(() =>
-    summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth(),
-  );
-  const [kind, setKind] = useState<Kind>("expense");
+  const [pickedMonth, setMonth] = useKept<YearMonth | null>("category month", null);
+  const month = pickedMonth ?? (summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth());
+  const [kind, setKind] = useKept<Kind>("category type", "expense");
   const { data: totals, error, loading, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),

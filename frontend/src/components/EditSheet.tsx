@@ -10,12 +10,16 @@ import {
   bangkokToday,
   BottomSheetDialog,
   CONFLICT_HINT,
+  errorAfter,
   FALLBACK_FIELD_HINT,
+  fieldProps,
+  sameValues,
   SheetDone,
   TransactionFormFields,
   validateTime,
   type FieldError,
   type Kind,
+  type SheetValues,
 } from "./TransactionSheetFields";
 import { btnPrimary, btnSecondary, InlineError, Skeleton } from "./ui";
 
@@ -34,7 +38,7 @@ export function deleteReceipt(id: number): string {
 
 const DONE_MS = 800;
 const DELETE_NOTICE_MS = 1600;
-const ARM_MS = 3000;
+const ARM_MS = 6000;
 // A second touch this soon after arming is a double tap, not a confirmation.
 const CONFIRM_AFTER_MS = 400;
 const DELETE_UNDO_NOTE = "สามารถกู้คืนได้โดยพิมพ์ “เลิกทำ” ในแชตภายใน 10 นาที";
@@ -57,20 +61,34 @@ function startingCategory(categories: Categories, kind: Kind, original: Transact
     : visibleCategories(categories, kind).at(-1) ?? "";
 }
 
-interface Draft {
-  kind: Kind;
-  amount: string;
-  category: string;
-  description: string;
-  date: string;
-  time: string;
-  source: number | null;
-  destination: number | null | undefined;
+function storedValues(categories: Categories, item: TransactionItem): SheetValues {
+  return {
+    kind: item.transaction_type,
+    amount: item.amount_baht,
+    category: startingCategory(categories, item.transaction_type, item),
+    description: item.description ?? "",
+    date: item.occurred_on,
+    time: item.occurred_time ?? "",
+    source: item.account_id ?? null,
+    destination: item.to_account_id ?? undefined,
+  };
 }
 
 // Hiding the app drops every rendered value (session.tsx), which unmounts this sheet.
-// Remember which sheet was open and what was typed, in memory only, until it closes.
-let open: { id: number; fromChat: boolean; draft: Draft | null } | null = null;
+// Remember which sheet was open, what it opened with and what was typed, in memory only, until it
+// closes.
+interface Open {
+  id: number;
+  fromChat: boolean;
+  form: { start: SheetValues; now: SheetValues } | null;
+}
+let open: Open | null = null;
+
+// What was typed into the remembered sheet, if anything was. An untouched one takes the row as it
+// is now.
+function typedInto(id: number): Open["form"] {
+  return open?.id === id && open.form && !sameValues(open.form.start, open.form.now) ? open.form : null;
+}
 
 export const rememberedEdit = Object.assign(
   (): { id: number; fromChat: boolean } | null => (open ? { id: open.id, fromChat: open.fromChat } : null),
@@ -89,18 +107,24 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const categories = useCategories();
   const [gone, setGone] = useState(false);
   const busy = useRef(false);
+  // A save or delete ended without an answer: the row may have changed after all.
+  const unknown = useRef(false);
   useState(() => {
-    if (open?.id !== id) open = { id, fromChat, draft: null };
+    if (open?.id !== id) open = { id, fromChat, form: null };
   });
+
+  // Read before the form is there, because the row loads again after the app was hidden.
+  const [unsaved, setUnsaved] = useState(() => typedInto(id) !== null);
 
   const close = () => {
     if (busy.current) return;
     rememberedEdit.forget();
+    if (unknown.current) onChanged();
     onClose();
   };
 
   useEffect(() => {
-    if (open?.id !== id) open = { id, fromChat, draft: null };
+    if (open?.id !== id) open = { id, fromChat, form: null };
   }, [id, fromChat]);
 
   const finish = async (method: Method) => {
@@ -115,8 +139,9 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
     onClose();
   };
 
+  const deleted = gone || item.error?.code === "NOT_FOUND";
   let body: ReactNode;
-  if (gone || item.error?.code === "NOT_FOUND") {
+  if (deleted) {
     body = (
       <div className="py-6 text-center">
         <p className="font-medium">รายการนี้ถูกลบไปแล้ว</p>
@@ -138,6 +163,8 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
         categories={categories.data}
         fromChat={fromChat}
         busy={busy}
+        unknown={unknown}
+        onUnsaved={setUnsaved}
         onGone={() => setGone(true)}
         onDone={(method) => void finish(method)}
       />
@@ -153,6 +180,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   return (
     <BottomSheetDialog
       title="แก้ไขรายการ"
+      unsaved={unsaved && !deleted}
       onClose={close}
       onUnmount={() => {
         // Hiding the app unmounts the sheet to be reopened; any other unmount ends it.
@@ -169,30 +197,24 @@ interface FormProps {
   categories: Categories;
   fromChat: boolean;
   busy: { current: boolean };
+  unknown: { current: boolean };
+  onUnsaved: (unsaved: boolean) => void;
   onGone: () => void;
   onDone: (method: Method) => void;
 }
 
-function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProps) {
+function EditForm({ item, categories, fromChat, busy, unknown, onUnsaved, onGone, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
   const accounts = useAccountChoices();
-  const [saved] = useState(() => (open?.id === item.id ? open.draft : null));
-  const [kind, setKind] = useState<Kind>(saved?.kind ?? item.transaction_type);
-  const [amount, setAmount] = useState(saved?.amount ?? item.amount_baht);
-  const [category, setCategory] = useState(
-    () => saved?.category ?? startingCategory(categories, item.transaction_type, item),
-  );
-  const [description, setDescription] = useState(saved?.description ?? item.description ?? "");
-  const [date, setDate] = useState(saved?.date ?? item.occurred_on);
-  const [time, setTime] = useState(saved?.time ?? item.occurred_time ?? "");
-  const [source, setSource] = useState(saved ? saved.source : item.account_id ?? null);
-  const [destination, setDestination] = useState(saved ? saved.destination : item.to_account_id ?? undefined);
+  const [start] = useState(() => typedInto(item.id)?.start ?? storedValues(categories, item));
+  const [values, setValues] = useState(() => typedInto(item.id)?.now ?? start);
+  const { kind, amount, category, description, date, time, source, destination } = values;
 
   useEffect(() => {
-    if (open?.id === item.id) open.draft = { kind, amount, category, description, date, time, source, destination };
-  }, [item.id, kind, amount, category, description, date, time, source, destination]);
+    if (open?.id === item.id) open.form = { start, now: values };
+  }, [item.id, start, values]);
 
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<Method | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
@@ -200,6 +222,10 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   const armTimer = useRef<number | undefined>(undefined);
   const [done, setDone] = useState<{ title: string; note?: string } | null>(null);
   const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    onUnsaved(!sending && !done && !sameValues(start, values));
+  }, [onUnsaved, sending, done, start, values]);
 
   useEffect(() => () => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
@@ -213,18 +239,15 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   const options = categoryOptions(categories, kind, item);
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
-  const switchKind = (next: Kind) => {
-    if (next === kind) return;
-    setKind(next);
-    // Back to the original type restores the original category, legacy ones included.
-    setCategory(startingCategory(categories, next, item));
-    setFieldError(null);
+  const change = (next: Partial<SheetValues>) => {
+    setValues({ ...values, ...next });
+    setFieldError(errorAfter(fieldError, next));
   };
 
   const run = async (method: Method, title: string, normalizedAmount?: string) => {
     if (!token || busy.current) return;
     busy.current = true;
-    setSending(true);
+    setSending(method);
     setFieldError(null);
     setErrorMessage(null);
     const body: EditBody | undefined = method === "PATCH"
@@ -248,7 +271,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
       later(() => onDone(method), note ? DELETE_NOTICE_MS : DONE_MS);
     } catch (error) {
       busy.current = false;
-      setSending(false);
+      setSending(null);
       setArmed(false);
       if (error instanceof ApiError && error.status === 401) requireAuth();
       else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
@@ -260,6 +283,7 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
       } else if (error instanceof ApiError && error.code === "CONFLICT") {
         setErrorMessage(error.detail ?? CONFLICT_HINT);
       } else {
+        unknown.current = true;
         setErrorMessage("");
       }
     }
@@ -304,66 +328,43 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <TransactionFormFields
-        kind={kind}
-        amount={amount}
-        category={category}
-        categories={options}
-        lookup={lookup}
-        description={description}
-        date={date}
-        time={time}
-        fieldError={fieldError}
-        accounts={accounts}
-        source={source}
-        destination={destination}
-        originalSource={item.account_id}
-        originalDestination={item.to_account_id}
-        onSourceChange={(next) => { setSource(next); setFieldError(null); }}
-        onDestinationChange={(next) => { setDestination(next); setFieldError(null); }}
-        onKindChange={switchKind}
-        onAmountChange={(next) => {
-          setAmount(next);
-          if (fieldError?.field === "amount_baht") setFieldError(null);
-        }}
-        onCategoryChange={(next) => {
-          setCategory(next);
-          if (fieldError?.field === "category") setFieldError(null);
-        }}
-        onDescriptionChange={(next) => {
-          setDescription(next);
-          if (fieldError?.field === "description") setFieldError(null);
-        }}
-        onDateChange={(next) => {
-          setDate(next);
-          if (fieldError?.field === "occurred_on") setFieldError(null);
-        }}
-        onTimeChange={(next) => {
-          setTime(next);
-          if (fieldError?.field === "occurred_time") setFieldError(null);
-        }}
-      />
+      {/* Nothing can be typed while a write is on its way: it would be lost when the sheet closes. */}
+      <div inert={sending !== null} className="space-y-4">
+        <TransactionFormFields
+          {...fieldProps(values, change)}
+          onKindChange={(next) => {
+            // Back to the original type restores the original category, legacy ones included.
+            if (next !== kind) change({ kind: next, category: startingCategory(categories, next, item) });
+          }}
+          categories={options}
+          lookup={lookup}
+          fieldError={fieldError}
+          accounts={accounts}
+          originalSource={item.account_id}
+          originalDestination={item.to_account_id}
+        />
+      </div>
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
       <div className="space-y-2 pt-2">
         <button
           type="submit"
-          disabled={sending}
+          disabled={sending !== null}
           className={`${btnPrimary} min-h-12 w-full`}
         >
-          บันทึก
+          {sending === "PATCH" ? "กำลังบันทึก…" : "บันทึก"}
         </button>
         <button
           type="button"
           onClick={remove}
-          disabled={sending}
+          disabled={sending !== null}
           aria-live="polite"
           className={`min-h-11 w-full rounded-[10px] text-sm font-medium transition-colors duration-150 disabled:opacity-60 ${
-            armed ? "bg-expense-ink text-on-expense" : "text-expense-ink"
+            armed || sending === "DELETE" ? "bg-expense-ink text-on-expense" : "text-expense-ink"
           }`}
         >
-          {armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}
+          {sending === "DELETE" ? "กำลังลบ…" : armed ? "แตะอีกครั้งเพื่อลบ" : "ลบรายการนี้"}
         </button>
       </div>
     </form>

@@ -369,7 +369,7 @@ function GoalForm({
           disabled={sending}
           className={`${btnPrimary} flex-1`}
         >
-          {goal ? "บันทึกเป้าหมาย" : "ตั้งเป้าหมาย"}
+          {sending ? "กำลังบันทึก…" : goal ? "บันทึกเป้าหมาย" : "ตั้งเป้าหมาย"}
         </button>
       </div>
     </form>
@@ -467,7 +467,7 @@ function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputR
         disabled={!hasGoal || sending}
         className={`${btnPrimary} w-full`}
       >
-        เพิ่มเงินออม
+        {sending ? "กำลังบันทึก…" : "เพิ่มเงินออม"}
       </button>
     </form>
   );
