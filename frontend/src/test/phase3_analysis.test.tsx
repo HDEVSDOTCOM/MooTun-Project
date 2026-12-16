@@ -48,7 +48,7 @@ it.each([[true, "auto"], [false, "smooth"]] as const)("navigates to a prior-mont
   fireEvent.click(day);
   expect(day.getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByText("รายจ่าย ฿690.00")).toBeTruthy();
-  const link = screen.getByRole("link", { name: "ดูรายการวันนี้" });
+  const link = screen.getByRole("link", { name: "ดูรายการวันที่ 29 พ.ย." });
   expect(link.getAttribute("href")).toBe("/app/transactions?date=2026-11-29");
   fireEvent.click(link);
   const row = await screen.findByText("รองเท้าไปเรียน");
@@ -75,7 +75,7 @@ it("gives an empty month all day buttons but no transaction link or drawn chart"
   expect(days.every((button) => button.getAttribute("data-level") === "0")).toBe(true);
   fireEvent.click(days[0]);
   expect(screen.getByText("รายจ่าย ฿0.00")).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "ดูรายการวันนี้" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^ดูรายการ/ })).toBeNull();
   expect(screen.getByText("ยังไม่มีรายจ่ายให้เปรียบเทียบ")).toBeTruthy();
   expect(chart.line).not.toHaveBeenCalled();
 });
