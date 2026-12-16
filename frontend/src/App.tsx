@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
 import { AiProposalLink } from "./ai_proposal_link";
@@ -90,19 +90,34 @@ function Main({ className, name }: { className?: string; name?: string }) {
   );
 }
 
+// Connecting takes a second or two. When LINE or the server never answers, placeholders alone would
+// leave no way on.
+const SLOW_CONNECTION_MS = 8000;
+
+function Connecting({ message }: { message: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), SLOW_CONNECTION_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <p role="status" className={slow ? "text-sm text-ink-2" : "sr-only"}>
+        {slow ? "ใช้เวลาเชื่อมต่อนานกว่าปกติ กรุณารอสักครู่ หรือลองอีกครั้ง" : message}
+      </p>
+      {/* The whole page again: a LINE SDK that hangs cannot be started a second time. */}
+      {slow && <button type="button" onClick={() => window.location.reload()} className={btnSecondary}>ลองอีกครั้ง</button>}
+      <Skeleton className="h-48 rounded-2xl" />
+      <Skeleton className="h-40 rounded-2xl" />
+    </div>
+  );
+}
+
 function Screen() {
   const { phase, message, detail, canLogin, login, reload } = useSession();
   useReturnToPlace(phase === "ready");
 
-  if (phase === "connecting") {
-    return (
-      <div className="space-y-6" aria-busy="true">
-        <p role="status" className="sr-only">{message}</p>
-        <Skeleton className="h-48 rounded-2xl" />
-        <Skeleton className="h-40 rounded-2xl" />
-      </div>
-    );
-  }
+  if (phase === "connecting") return <Connecting message={message} />;
 
   if (phase !== "ready") {
     return (

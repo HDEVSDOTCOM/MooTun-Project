@@ -35,6 +35,7 @@ import {
   InlineError,
   inputBase,
   noticeGood,
+  radioArrows,
   Segmented,
   Skeleton,
   transactionOptions,
@@ -173,7 +174,7 @@ function CategoryList({ categories, kind, status, onKindChange, onOpen }: {
             {item.is_default ? (
               <div className="flex min-h-14 items-center gap-3 py-2">
                 <CategoryIcon category={item.name} type={kind} look={null} />
-                <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere font-medium">{item.name}</span>
                 <span className="shrink-0 rounded-full bg-track px-2 py-0.5 text-xs text-ink-2">ตั้งต้น</span>
               </div>
             ) : (
@@ -185,7 +186,7 @@ function CategoryList({ categories, kind, status, onKindChange, onOpen }: {
               >
                 <CategoryIcon category={item.name} type={kind} look={lookOf(item)} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{item.name}</span>
+                  <span className="block wrap-anywhere font-medium">{item.name}</span>
                   {item.keywords.length > 0 && (
                     <span className="block truncate text-xs text-muted">{item.keywords.join(" · ")}</span>
                   )}
@@ -381,6 +382,15 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
     }
   };
 
+  const pickIcon = (key: IconKey) => {
+    form.change({ icon: key });
+    clearField("icon");
+  };
+  const pickHue = (key: HueKey) => {
+    form.change({ hue: key });
+    clearField("hue");
+  };
+
   const look: CategoryLook = { icon, hue };
   const nameError = errorFor("name");
   const keywordError = errorFor("keywords");
@@ -390,7 +400,7 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
       <div className="flex items-center gap-3 rounded-xl bg-track p-3">
         <CategoryIcon category={name.trim() || "หมวดใหม่"} type={kind} look={look} />
         <div className="min-w-0">
-          <p className="truncate font-medium">{name.trim() || "หมวดใหม่"}</p>
+          <p className="wrap-anywhere font-medium">{name.trim() || "หมวดใหม่"}</p>
           <p className="text-xs text-ink-2">{kind === "expense" ? "รายจ่าย" : "รายรับ"}</p>
         </div>
       </div>
@@ -417,7 +427,7 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
       <div>
         <p className="text-sm text-muted">ไอคอน</p>
         <div role="radiogroup" aria-label="ไอคอน" className="mt-2 grid grid-cols-5 gap-2">
-          {ICON_KEYS.map((key) => {
+          {ICON_KEYS.map((key, index) => {
             const selected = icon === key;
             return (
               <button
@@ -427,11 +437,10 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
                 aria-checked={selected}
                 aria-label={ICON_LABELS[key]}
                 disabled={sending}
-                onClick={() => {
-                  form.change({ icon: key });
-                  clearField("icon");
-                }}
-                className={`grid min-h-11 aspect-square place-items-center rounded-xl border-2 transition-colors duration-150 ${
+                tabIndex={selected ? 0 : -1}
+                onClick={() => pickIcon(key)}
+                onKeyDown={(event) => radioArrows(event, index, ICON_KEYS.length, (next) => pickIcon(ICON_KEYS[next]))}
+                className={`grid min-h-tap aspect-square place-items-center rounded-xl border-2 transition-colors duration-150 ${
                   selected ? "border-brand" : "border-transparent"
                 }`}
                 style={{ color: `var(--color-hue-${hue})`, backgroundColor: `var(--color-hue-${hue}-soft)` }}
@@ -450,7 +459,7 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
       <div>
         <p className="text-sm text-muted">สี</p>
         <div role="radiogroup" aria-label="สี" className="mt-2 grid grid-cols-5 gap-2">
-          {HUE_KEYS.map((key) => {
+          {HUE_KEYS.map((key, index) => {
             const selected = hue === key;
             return (
               <button
@@ -460,10 +469,9 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
                 aria-checked={selected}
                 aria-label={HUE_LABELS[key]}
                 disabled={sending}
-                onClick={() => {
-                  form.change({ hue: key });
-                  clearField("hue");
-                }}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => pickHue(key)}
+                onKeyDown={(event) => radioArrows(event, index, HUE_KEYS.length, (next) => pickHue(HUE_KEYS[next]))}
                 className={`grid min-h-11 place-items-center rounded-full border-2 transition-colors duration-150 ${
                   selected ? "border-brand" : "border-transparent"
                 }`}
@@ -525,13 +533,16 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
         {keywords.length > 0 && (
           <ul aria-label="คำที่ใช้จับคู่" className="mt-2 flex flex-wrap gap-2">
             {keywords.map((word) => (
-              <li key={word} className="flex min-w-0 max-w-full items-center rounded-full bg-track pl-3 text-sm">
-                <span className="min-w-0 truncate">{word}</span>
+              <li key={word} className="flex min-w-0 max-w-full items-center rounded-[1.375rem] bg-track pl-3 text-sm">
+                <span className="min-w-0 wrap-anywhere">{word}</span>
                 <button
                   type="button"
                   aria-label={`ลบคำ ${word}`}
                   disabled={sending}
-                  onClick={() => {
+                  onClick={(event) => {
+                    // The button goes with its word: on to the next one, or the one before the last.
+                    const row = event.currentTarget.closest("li");
+                    (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector("button")?.focus();
                     form.change({ keywords: keywords.filter((existing) => existing !== word) });
                     clearField("keywords");
                   }}

@@ -151,7 +151,7 @@ const AI_CONSENT_PATH = "/api/me/ai-consent";
 
 function AiConsentPart() {
   const { token, signal, requireAuth } = useSession();
-  const { data, loading } = useMe<AiConsent>(AI_CONSENT_PATH);
+  const { data, error, loading, retry } = useMe<AiConsent>(AI_CONSENT_PATH);
   const [saved, setSaved] = useState<{ data: AiConsent; signal: typeof signal } | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -161,11 +161,21 @@ function AiConsentPart() {
   const section = useRef<HTMLDivElement>(null);
   const consent = saved && saved.signal === signal ? saved.data : data;
   const shown = consent?.enabled === true;
+  // Without an answer the part says so, so that neither it nor the chat's link to it goes missing.
+  const unread = !consent && error !== null;
   // The chat consent card's "อ่านรายละเอียด" opens /settings?section=ai.
   const linked = new URLSearchParams(window.location.search).get("section") === "ai";
-  useScrollTarget(linked ? "ai" : null, shown, () => section.current?.scrollIntoView?.({ block: "start" }));
+  useScrollTarget(linked ? "ai" : null, shown || unread, () => section.current?.scrollIntoView?.({ block: "start" }));
   // Its place is held while the server is asked whether there is an AI to offer.
   if (loading && !consent) return <div className={settingsPart}><Skeleton className="h-[18.5rem] max-[350px]:h-[22.5rem]" /></div>;
+  if (unread) {
+    return (
+      <div ref={section} className={`scroll-mt-4 ${settingsPart}`}>
+        <h3 className="mb-2 font-semibold">ให้ AI ช่วยอ่านข้อความ</h3>
+        <InlineError onRetry={retry} />
+      </div>
+    );
+  }
   if (consent?.enabled !== true) return null;
   const checked = consent.consented === true;
 

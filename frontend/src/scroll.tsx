@@ -5,7 +5,7 @@
 //   position and the choices made on the page
 // - a linked day or section (?date=, ?section=) wins over all of them, also when its data is late
 import {
-  createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 
@@ -38,7 +38,12 @@ export function useKept<T>(name: string, initial: T): [T, (next: T) => void] {
   const kept = useContext(VisitContext)?.kept;
   const [value, setValue] = useState<T>(() => (kept?.has(name) ? kept.get(name) as T : initial));
   useEffect(() => { kept?.set(name, value); }, [kept, name, value]);
-  return [value, setValue];
+  // Written at once as well: the component can be gone in the very render that the change asks for.
+  const change = useCallback((next: T) => {
+    kept?.set(name, next);
+    setValue(() => next);
+  }, [kept, name]);
+  return [value, change];
 }
 
 // Link state of the tab bar: land at the top, also on the tab that is already open.

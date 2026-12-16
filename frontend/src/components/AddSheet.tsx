@@ -26,6 +26,7 @@ import {
   SAVED_HOLD_MS,
   SheetDone,
   TransactionFormFields,
+  useShowRefusal,
   validateTime,
   type FieldError,
   type Kind,
@@ -314,6 +315,8 @@ function AddForm({ categories, values, sending, fieldError, errorMessage, onChan
   // An AI proposal can arrive in a category the user hid; keep it selectable.
   const options = kind === "transfer" || visible.includes(category) ? visible : [category, ...visible];
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, fieldError);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -345,7 +348,7 @@ function AddForm({ categories, values, sending, fieldError, errorMessage, onChan
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form ref={form} onSubmit={submit} noValidate className="space-y-4">
       {/* Nothing can be typed while a save is on its way: it would be lost when the sheet closes. */}
       <div inert={sending} className="space-y-4">
         <TransactionFormFields

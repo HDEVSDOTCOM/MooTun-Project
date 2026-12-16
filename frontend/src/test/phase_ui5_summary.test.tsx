@@ -76,6 +76,8 @@ it("holds the line's place while it is read, and does without it when that fails
   const before = card.querySelectorAll("p").length;
   expect(card.querySelectorAll(".animate-pulse")).toHaveLength(1);
   expect(card.getAttribute("aria-busy")).toBe("true");
+  // The read starts in an effect, which a busy machine can run a moment after the card is there.
+  await waitFor(() => expect(answer).toBeTypeOf("function"));
   await act(async () => answer(Response.json({ code: "DATA_UNAVAILABLE" }, { status: 503 })));
   await waitFor(() => expect(card.querySelector(".animate-pulse")).toBeNull());
   await waitFor(() => expect(document.querySelector("main [aria-busy]")).toBeNull());

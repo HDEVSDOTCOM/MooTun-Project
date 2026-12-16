@@ -18,6 +18,8 @@ import {
   CONFLICT_HINT,
   FALLBACK_FIELD_HINT,
   FieldHint,
+  refusal,
+  useShowRefusal,
   type FieldError,
 } from "../components/TransactionSheetFields";
 import { btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood, Skeleton } from "../components/ui";
@@ -240,6 +242,8 @@ function GoalForm({
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const busy = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, fieldError);
 
   useEffect(() => {
     setTitle(goal?.title ?? "");
@@ -305,11 +309,11 @@ function GoalForm({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
+    <form ref={form} onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
       <div>
         <label htmlFor={ids.title} className="text-sm text-muted">ชื่อเป้าหมาย</label>
         <input
-          id={ids.title}
+          {...refusal(ids.title, messageFor("title"))}
           value={title}
           maxLength={MAX_SAVINGS_TITLE}
           placeholder="เช่น ซื้อหนังสือ ทริปญี่ปุ่น"
@@ -317,16 +321,15 @@ function GoalForm({
             setTitle(event.target.value);
             if (fieldError?.field === "title") setFieldError(null);
           }}
-          aria-invalid={fieldError?.field === "title"}
           className={`mt-1 ${input}${invalid("title")}`}
         />
-        <FieldHint message={messageFor("title")} />
+        <FieldHint id={`${ids.title}-hint`} message={messageFor("title")} />
       </div>
 
       <div>
         <label htmlFor={ids.target} className="text-sm text-muted">ยอดเป้าหมาย (บาท)</label>
         <input
-          id={ids.target}
+          {...refusal(ids.target, messageFor("target_baht"))}
           inputMode="decimal"
           autoComplete="off"
           value={target}
@@ -335,10 +338,9 @@ function GoalForm({
             setTarget(event.target.value);
             if (fieldError?.field === "target_baht") setFieldError(null);
           }}
-          aria-invalid={fieldError?.field === "target_baht"}
           className={`mt-1 ${input}${invalid("target_baht")}`}
         />
-        <FieldHint message={messageFor("target_baht")} />
+        <FieldHint id={`${ids.target}-hint`} message={messageFor("target_baht")} />
       </div>
 
       <div>
@@ -362,7 +364,7 @@ function GoalForm({
             {deadline ? calendarDate(deadline) : "ไม่กำหนดวันครบกำหนด"}
           </span>
           <input
-            id={ids.deadline}
+            {...refusal(ids.deadline, messageFor("deadline"))}
             type="date"
             value={deadline}
             min="2000-01-01"
@@ -373,11 +375,10 @@ function GoalForm({
             onClick={(event) => {
               try { event.currentTarget.showPicker(); } catch { /* not supported: native focus */ }
             }}
-            aria-invalid={fieldError?.field === "deadline"}
             className="absolute inset-0 block h-full w-full min-w-0 appearance-none opacity-0"
           />
         </div>
-        <FieldHint message={messageFor("deadline")} />
+        <FieldHint id={`${ids.deadline}-hint`} message={messageFor("deadline")} />
       </div>
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
@@ -420,6 +421,9 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
   const busy = useRef(false);
   // Reuse the same request_id when retrying identical amounts; mint a fresh id if amount changes.
   const pendingRequest = useRef<{ signature: string; id: string } | null>(null);
+  const amountError = fieldError?.field === "amount_baht" ? fieldError.message : null;
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, fieldError);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -470,7 +474,7 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
+    <form ref={form} onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
       {/* The notice takes the place of this note, so the button just tapped stays where it was. */}
       <div className="grid *:col-start-1 *:row-start-1">
         <p className={`text-sm text-muted ${saved ? "invisible" : ""}`}>ยอดออมแยกจากรายรับรายจ่ายของเดือน</p>
@@ -479,7 +483,7 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
       <div>
         <label htmlFor={amountId} className="text-sm text-muted">จำนวนเงินที่ต้องการออม (บาท)</label>
         <input
-          id={amountId}
+          {...refusal(amountId, amountError)}
           inputMode="decimal"
           autoComplete="off"
           disabled={!hasGoal || sending}
@@ -490,10 +494,9 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
             onEdit();
             if (fieldError?.field === "amount_baht") setFieldError(null);
           }}
-          aria-invalid={fieldError?.field === "amount_baht"}
           className={`mt-1 ${inputBase}${fieldError?.field === "amount_baht" ? " border-negative" : ""}`}
         />
-        <FieldHint message={fieldError?.field === "amount_baht" ? fieldError.message : null} />
+        <FieldHint id={`${amountId}-hint`} message={amountError} />
       </div>
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}

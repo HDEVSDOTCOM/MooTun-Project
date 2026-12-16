@@ -210,7 +210,8 @@ function AccountEditor({ editing, item, busy, onUnsaved, onCancel, onDone }: {
         </div>
         <div className="flex items-end gap-2">
           <div className="mb-1"><CategoryIcon category="" look={isIconKey(icon) && isHueKey(hue) ? { icon, hue } : null} /></div>
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          {/* One below the other when a large font leaves no room for the colour names. */}
+          <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))] gap-2">
             <div className="min-w-0">
               <label htmlFor={`${id}-icon`} className="text-sm text-muted">ไอคอน</label>
               <select {...props("icon")} className={input("icon")} value={icon} onChange={(event) => change({ icon: event.target.value }, "icon")}>
