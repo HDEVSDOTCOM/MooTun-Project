@@ -5,7 +5,7 @@ import { findCategoryLook, type CategoryLookup } from "../category_lookup";
 import { CategoryIcon } from "./CategoryIcon";
 import { calendarDate } from "../money";
 import { transactionColors } from "../theme";
-import { inputBase, Segmented, transactionEntryOptions } from "./ui";
+import { btnDanger, btnPrimary, inputBase, Segmented, transactionEntryOptions } from "./ui";
 
 export type Kind = TransactionItem["transaction_type"];
 
@@ -48,6 +48,12 @@ export interface SheetValues {
   destination: number | null | undefined;
 }
 
+export function sameValues(a: SheetValues, b: SheetValues): boolean {
+  return (Object.keys(a) as (keyof SheetValues)[]).every((key) => a[key] === b[key]
+    // A destination picked before switching away from a transfer is not part of the entry.
+    || (key === "destination" && a.kind !== "transfer" && b.kind !== "transfer"));
+}
+
 const API_FIELDS: Partial<Record<keyof SheetValues, string>> = {
   amount: "amount_baht", category: "category", description: "description", date: "occurred_on", time: "occurred_time",
 };
@@ -79,16 +85,25 @@ interface DialogProps {
   title: string;
   onClose: () => void;
   onUnmount?: () => void;
+  // Something typed here would be lost: ask before closing.
+  unsaved?: boolean;
   children: ReactNode;
 }
 
-export function BottomSheetDialog({ title, onClose, onUnmount, children }: DialogProps) {
+export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, children }: DialogProps) {
   const titleId = useId();
+  const questionId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
+  const questionRef = useRef<HTMLDivElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const [asked, setAsked] = useState(false);
+  const asking = asked && unsaved;
+  const requestClose = () => (unsaved ? setAsked(true) : onClose());
+  const onEscapeRef = useRef(requestClose);
   const onUnmountRef = useRef(onUnmount);
-  onCloseRef.current = onClose;
+  onEscapeRef.current = asking ? () => setAsked(false) : requestClose;
   onUnmountRef.current = onUnmount;
   // Read during the first render: by the time effects run, a field inside may have taken focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -99,10 +114,11 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
-      if (event.key !== "Tab" || !dialogRef.current) return;
+      if (event.key === "Escape") onEscapeRef.current();
+      const area = questionRef.current ?? dialogRef.current;
+      if (event.key !== "Tab" || !area) return;
       // Keep Tab inside the sheet: the page behind it is inert while it is open.
-      const nodes = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      const nodes = Array.from(area.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (nodes.length === 0) return;
       const first = nodes[0];
       const last = nodes[nodes.length - 1];
@@ -126,42 +142,70 @@ export function BottomSheetDialog({ title, onClose, onUnmount, children }: Dialo
     };
   }, [opener]);
 
+  useEffect(() => {
+    if (!asking) return;
+    // Away from the field, so the phone's keyboard makes room for the question.
+    keepRef.current?.focus();
+    return () => (lastFocus.current ?? titleRef.current)?.focus();
+  }, [asking]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
-      <div aria-hidden="true" onClick={onClose} className="sheet-backdrop absolute inset-0 bg-scrim" />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
-      >
-        <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" />
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิด"
-            className="grid size-11 place-items-center rounded-[10px] text-muted transition-colors duration-150 hover:text-ink"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              aria-hidden="true"
+      {/* Taps beside the question do nothing: a double tap must not answer it. */}
+      <div aria-hidden="true" onClick={asking ? undefined : requestClose} className="sheet-backdrop absolute inset-0 bg-scrim" />
+      <div className="sheet relative w-full max-w-xl">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          inert={asking}
+          onFocus={(event) => { lastFocus.current = event.target; }}
+          className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-card px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
+        >
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none">
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label="ปิด"
+              className="grid size-11 place-items-center rounded-[10px] text-muted transition-colors duration-150 hover:text-ink"
             >
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          {children}
         </div>
-        {children}
+        {asking && (
+          <div className="sheet-backdrop absolute inset-0 flex flex-col justify-end rounded-t-2xl bg-scrim">
+            <div
+              ref={questionRef}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby={questionId}
+              className="rounded-t-2xl bg-card px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
+            >
+              <p id={questionId} className="font-medium">ละทิ้งข้อมูลที่กรอกไว้หรือไม่</p>
+              <div className="mt-4 flex gap-3">
+                <button ref={keepRef} type="button" onClick={() => setAsked(false)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
+                <button type="button" onClick={onClose} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -384,13 +428,16 @@ function AccountSelect({ label, value, accounts, original, message, onChange, op
   const items = accounts.data?.items ?? [];
   const main = items.find((row) => row.is_main);
   const options = items.filter((row) => !row.is_main && (!row.archived || row.id === original));
+  // Main keeps the spelling the row came with (null or its id), so going back to it is no change.
+  const mainId = original !== undefined && original === main?.id ? original : null;
   const selected = value === undefined ? "" : value === null || value === main?.id ? "main" : String(value);
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="text-sm text-muted">{label}</label>
       <select id={id} aria-invalid={Boolean(message)} className={`mt-1 min-w-0 ${inputBase}`}
         disabled={accounts.loading} value={selected}
-        onChange={(event) => onChange(event.target.value === "main" ? null : event.target.value ? Number(event.target.value) : undefined)}>
+        onChange={(event) => onChange(event.target.value === "main" ? mainId
+          : event.target.value ? Number(event.target.value) : undefined)}>
         {optionalChoice && <option value="">เลือกบัญชี</option>}
         <option value="main">{MAIN_ACCOUNT_NAME}</option>
         {selected && selected !== "main" && !options.some((row) => String(row.id) === selected)

@@ -397,7 +397,90 @@ describe("a save whose answer never arrived", () => {
     await saveAndLose("answer lost");
     expect(screen.queryByText("ข้าวมันไก่")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
+    fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
     const list = await screen.findByText("ข้าวมันไก่");
     expect(within(list.closest("li")!).getByText(/80\.00/)).toBeTruthy();
+  });
+});
+
+describe("closing the add sheet", () => {
+  const question = () => screen.queryByRole("alertdialog", { name: "ละทิ้งข้อมูลที่กรอกไว้หรือไม่" });
+  const close = () => fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
+  const confirmation = vi.fn();
+  beforeEach(() => vi.stubGlobal("confirm", confirmation));
+  afterEach(() => expect(confirmation).not.toHaveBeenCalled());
+
+  it("closes an untouched sheet at once and asks about a changed one", async () => {
+    await start();
+    await openSheet();
+    // Looking around and coming back to the same choices changes nothing.
+    fireEvent.click(kind("โอน"));
+    type("บัญชีปลายทาง", "2");
+    fireEvent.click(kind("รายจ่าย"));
+    close();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await openSheet();
+    type("รายละเอียด", "ข้าวมันไก่");
+    close();
+    expect(question()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "กรอกต่อ" }));
+    expect(field("รายละเอียด").value).toBe("ข้าวมันไก่");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Discarded for good: neither the next sheet nor a return to the app brings it back.
+    await hide();
+    await show();
+    await screen.findByText("หนังสือเรียน");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await openSheet();
+    expect(field("รายละเอียด").value).toBe("");
+    expect(writes).toEqual([]);
+  });
+
+  it("compares with the proposal's own values, also after the app was hidden", async () => {
+    await start(`/app/transactions?ai=${PROPOSAL}`);
+    await screen.findByLabelText("จำนวนเงิน");
+    await hide();
+    await back();
+    type("จำนวนเงิน", "200");
+    await hide();
+    await back();
+    close();
+    expect(question()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "กรอกต่อ" }));
+    type("จำนวนเงิน", "150.50");
+    close();
+    expect(question()).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not ask once the save went through", async () => {
+    await start();
+    await openSheet();
+    type("จำนวนเงิน", "80");
+    await saveTap();
+    await screen.findByText("บันทึกเรียบร้อยแล้ว");
+    close();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(question()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 2000 });
+  });
+
+  it("drops the question when the awaited answer arrives under it", async () => {
+    await start();
+    await openSheet();
+    type("จำนวนเงิน", "80");
+    fates = ["held"];
+    await saveTap();
+    await hide();
+    await back();
+    close();
+    expect(question()).toBeTruthy();
+    await act(async () => release());
+    expect(question()).toBeNull();
+    expect(screen.getByText("บันทึกเรียบร้อยแล้ว")).toBeTruthy();
   });
 });

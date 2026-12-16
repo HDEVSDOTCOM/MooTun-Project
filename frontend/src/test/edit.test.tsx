@@ -363,6 +363,7 @@ describe("EditSheet review follow-ups", () => {
     renderSheet();
     fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "70" } });
     fireEvent.click(screen.getAllByRole("button", { name: "ปิด" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
     expect(rememberedEdit()).toBeNull();
     cleanup();
     renderSheet();
@@ -374,6 +375,134 @@ describe("EditSheet review follow-ups", () => {
     renderSheet();
     expect(options()).toEqual(["อาหาร", "เดินทาง", "อื่นๆ"]);
     expect((screen.getByLabelText("หมวด") as HTMLSelectElement).value).toBe("อื่นๆ");
+  });
+});
+
+describe("EditSheet closed by accident", () => {
+  const question = () => screen.queryByRole("alertdialog", { name: "ละทิ้งข้อมูลที่กรอกไว้หรือไม่" });
+  const amount = () => screen.getByLabelText("จำนวนเงิน") as HTMLInputElement;
+  const backdrop = () => screen.getByRole("dialog").parentElement!.parentElement!.firstElementChild!;
+  const ways = {
+    X: () => fireEvent.click(screen.getAllByRole("button", { name: "ปิด" })[0]),
+    Escape: () => fireEvent.keyDown(window, { key: "Escape" }),
+    backdrop: () => fireEvent.click(backdrop()),
+  };
+  // Hiding the app takes the page and its sheet away; the page opens it again afterwards.
+  const hideAndShow = () => {
+    hidden(true);
+    cleanup();
+    hidden(false);
+    return renderSheet();
+  };
+
+  it.each(["X", "Escape", "backdrop"] as const)("asks on %s only when something was changed", (way) => {
+    const untouched = renderSheet();
+    ways[way]();
+    expect(question()).toBeNull();
+    expect(untouched.onClose).toHaveBeenCalledOnce();
+    cleanup();
+
+    const { onClose } = renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    ways[way]();
+    expect(question()).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(amount().value).toBe("70");
+    fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(rememberedEdit()).toBeNull();
+  });
+
+  it("goes back to the field and the values with กรอกต่อ, and does not count a value typed back", () => {
+    const { onClose } = renderSheet();
+    amount().focus();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    ways.Escape();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "กรอกต่อ" }));
+    expect(screen.getByRole("dialog").hasAttribute("inert")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "กรอกต่อ" }));
+    expect(question()).toBeNull();
+    expect(screen.getByRole("dialog").hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(amount());
+    expect(amount().value).toBe("70");
+
+    fireEvent.change(amount(), { target: { value: "50.00" } });
+    ways.X();
+    expect(question()).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Tab on the two answers, takes Escape as กรอกต่อ and ignores taps beside them", () => {
+    const { onClose } = renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    ways.backdrop();
+    ways.backdrop(); // the second half of a double tap
+    expect(question()).toBeTruthy();
+    const keep = screen.getByRole("button", { name: "กรอกต่อ" });
+    const discard = screen.getByRole("button", { name: "ละทิ้ง" });
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(discard);
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(keep);
+    ways.Escape();
+    expect(question()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("still knows after hiding what was typed, and what the sheet opened with", () => {
+    renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    const { onClose } = hideAndShow();
+    expect(amount().value).toBe("70");
+    ways.X();
+    expect(question()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "กรอกต่อ" }));
+    fireEvent.change(amount(), { target: { value: "50.00" } });
+    ways.X();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks while the row is still loading again, and takes the new row into an untouched sheet", () => {
+    renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    state.item = null;
+    hideAndShow();
+    ways.X();
+    expect(question()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
+    cleanup();
+
+    state.item = ITEM;
+    renderSheet();
+    state.item = { ...ITEM, amount_baht: "60.00" }; // edited in the chat meanwhile
+    const { onClose } = hideAndShow();
+    expect(amount().value).toBe("60.00");
+    ways.X();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("never asks while saving, after a save or about a row that is gone", async () => {
+    let answer = (_: TransactionItem) => {};
+    state.send = vi.fn(() => new Promise<TransactionItem>((resolve) => { answer = resolve; }));
+    const { onClose } = renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    await act(async () => { fireEvent.submit(amount().closest("form")!); });
+    ways.X();
+    expect(question()).toBeNull();
+    await act(async () => answer(ITEM));
+    expect(screen.getByRole("status").textContent).toContain("บันทึกเรียบร้อยแล้ว");
+    ways.Escape();
+    expect(question()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled(); // it closes by itself after the confirmation
+    cleanup();
+
+    state.send = vi.fn(async () => { throw new ApiError(404, "NOT_FOUND"); });
+    const gone = renderSheet();
+    fireEvent.change(amount(), { target: { value: "70" } });
+    await act(async () => { fireEvent.submit(amount().closest("form")!); });
+    ways.X();
+    expect(question()).toBeNull();
+    expect(gone.onClose).toHaveBeenCalledOnce();
   });
 });
 

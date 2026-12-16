@@ -13,6 +13,7 @@ import {
   errorAfter,
   FALLBACK_FIELD_HINT,
   fieldProps,
+  sameValues,
   SheetDone,
   TransactionFormFields,
   validateTime,
@@ -74,8 +75,20 @@ function storedValues(categories: Categories, item: TransactionItem): SheetValue
 }
 
 // Hiding the app drops every rendered value (session.tsx), which unmounts this sheet.
-// Remember which sheet was open and what was typed, in memory only, until it closes.
-let open: { id: number; fromChat: boolean; draft: SheetValues | null } | null = null;
+// Remember which sheet was open, what it opened with and what was typed, in memory only, until it
+// closes.
+interface Open {
+  id: number;
+  fromChat: boolean;
+  form: { start: SheetValues; now: SheetValues } | null;
+}
+let open: Open | null = null;
+
+// What was typed into the remembered sheet, if anything was. An untouched one takes the row as it
+// is now.
+function typedInto(id: number): Open["form"] {
+  return open?.id === id && open.form && !sameValues(open.form.start, open.form.now) ? open.form : null;
+}
 
 export const rememberedEdit = Object.assign(
   (): { id: number; fromChat: boolean } | null => (open ? { id: open.id, fromChat: open.fromChat } : null),
@@ -95,8 +108,11 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const [gone, setGone] = useState(false);
   const busy = useRef(false);
   useState(() => {
-    if (open?.id !== id) open = { id, fromChat, draft: null };
+    if (open?.id !== id) open = { id, fromChat, form: null };
   });
+
+  // Read before the form is there, because the row loads again after the app was hidden.
+  const [unsaved, setUnsaved] = useState(() => typedInto(id) !== null);
 
   const close = () => {
     if (busy.current) return;
@@ -105,7 +121,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   };
 
   useEffect(() => {
-    if (open?.id !== id) open = { id, fromChat, draft: null };
+    if (open?.id !== id) open = { id, fromChat, form: null };
   }, [id, fromChat]);
 
   const finish = async (method: Method) => {
@@ -120,8 +136,9 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
     onClose();
   };
 
+  const deleted = gone || item.error?.code === "NOT_FOUND";
   let body: ReactNode;
-  if (gone || item.error?.code === "NOT_FOUND") {
+  if (deleted) {
     body = (
       <div className="py-6 text-center">
         <p className="font-medium">รายการนี้ถูกลบไปแล้ว</p>
@@ -143,6 +160,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
         categories={categories.data}
         fromChat={fromChat}
         busy={busy}
+        onUnsaved={setUnsaved}
         onGone={() => setGone(true)}
         onDone={(method) => void finish(method)}
       />
@@ -158,6 +176,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   return (
     <BottomSheetDialog
       title="แก้ไขรายการ"
+      unsaved={unsaved && !deleted}
       onClose={close}
       onUnmount={() => {
         // Hiding the app unmounts the sheet to be reopened; any other unmount ends it.
@@ -174,20 +193,21 @@ interface FormProps {
   categories: Categories;
   fromChat: boolean;
   busy: { current: boolean };
+  onUnsaved: (unsaved: boolean) => void;
   onGone: () => void;
   onDone: (method: Method) => void;
 }
 
-function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProps) {
+function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
   const accounts = useAccountChoices();
-  const [values, setValues] = useState<SheetValues>(
-    () => (open?.id === item.id && open.draft) || storedValues(categories, item));
+  const [start] = useState(() => typedInto(item.id)?.start ?? storedValues(categories, item));
+  const [values, setValues] = useState(() => typedInto(item.id)?.now ?? start);
   const { kind, amount, category, description, date, time, source, destination } = values;
 
   useEffect(() => {
-    if (open?.id === item.id) open.draft = values;
-  }, [item.id, values]);
+    if (open?.id === item.id) open.form = { start, now: values };
+  }, [item.id, start, values]);
 
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -197,6 +217,10 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   const armTimer = useRef<number | undefined>(undefined);
   const [done, setDone] = useState<{ title: string; note?: string } | null>(null);
   const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    onUnsaved(!sending && !done && !sameValues(start, values));
+  }, [onUnsaved, sending, done, start, values]);
 
   useEffect(() => () => {
     timers.current.forEach((timer) => window.clearTimeout(timer));

@@ -22,6 +22,7 @@ import {
   fieldProps,
   isTransactionTime,
   MAX_TRANSACTION_DESCRIPTION,
+  sameValues,
   SheetDone,
   TransactionFormFields,
   validateTime,
@@ -79,6 +80,8 @@ interface Props {
 export function AddSheet({ initialType = "expense", prefill, shown = true, onClose, onSaved }: Props) {
   const { token, requireAuth } = useSession();
   const categories = useCategories();
+  // What the sheet opened with, a proposal's values included, and what it holds now.
+  const [start, setStart] = useState<SheetValues | null>(null);
   const [values, setValues] = useState<SheetValues | null>(null);
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -91,7 +94,11 @@ export function AddSheet({ initialType = "expense", prefill, shown = true, onClo
   const latest = useRef(values);
   latest.current = values;
 
-  if (!values && categories.data) setValues(startingValues(categories.data, initialType, prefill));
+  if (!start && categories.data) {
+    const opening = startingValues(categories.data, initialType, prefill);
+    setStart(opening);
+    setValues(opening);
+  }
 
   useEffect(() => {
     mounted.current = true;
@@ -212,6 +219,8 @@ export function AddSheet({ initialType = "expense", prefill, shown = true, onClo
 
   if (!shown) return null;
 
+  const unsaved = start !== null && values !== null && !sending && !saved && !sameValues(start, values);
+
   let body: ReactNode;
   if (saved) {
     body = <SheetDone title="บันทึกเรียบร้อยแล้ว" />;
@@ -245,7 +254,7 @@ export function AddSheet({ initialType = "expense", prefill, shown = true, onClo
   }
 
   return (
-    <BottomSheetDialog title="เพิ่มรายการ" onClose={close}>
+    <BottomSheetDialog title="เพิ่มรายการ" unsaved={unsaved} onClose={close}>
       {body}
     </BottomSheetDialog>
   );
