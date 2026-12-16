@@ -1,5 +1,6 @@
 import liff from "@line/liff";
 import { AI_PROPOSAL_SEARCH } from "./ai_proposal_query";
+import { previewTripFund } from "./dev/switches";
 
 let initialization: Promise<void> | null = null;
 let initialized = false;
@@ -31,6 +32,7 @@ export function isInitialized(): boolean {
 // TripFund, the group trip app on the same LINE bot. Null until config.json has loaded,
 // and when the server has no TripFund linked.
 export function tripFundUrl(): string | null {
+  if (import.meta.env.DEV && previewTripFund) return "https://liff.line.me/preview";
   return tripFundLiffId ? `https://liff.line.me/${encodeURIComponent(tripFundLiffId)}` : null;
 }
 

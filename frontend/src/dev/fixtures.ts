@@ -1,12 +1,14 @@
 import {
   ApiError,
-  type AccountItem, type AddTransactionBody, type AiConsent, type Categories, type CategoryItem, type CategoryTotals,
+  type AccountBody, type AccountItem, type AddTransactionBody, type AiConsent, type Categories, type CategoryCreateBody,
+  type CategoryItem, type CategoryTotals, type CategoryUpdateBody,
   type DailyAnalytics, type DailyTotal, type EditBody, type Insights, type MonthlySeries, type Onboarding, type Savings,
   type SavingsProgressBody, type SheetLink, type SheetState, type Summary, type TransactionItem, type WriteBody,
   type WriteMethod,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
 import { previewSheet, type PreviewScenario } from "./mode";
+import { worstAccounts, worstCategories, worstGoal, worstTransactions } from "./worst";
 
 // messages.AI_FREE_TIER_NOTICE: the longest text the AI step can show.
 const AI_FREE_TIER_NOTICE = "ตอนนี้เป็นบริการแบบฟรี ผู้ให้บริการอาจนำสิ่งที่ส่งไปพัฒนาบริการและให้คนเปิดอ่านได้ อย่าส่งข้อมูลส่วนตัวหรือข้อมูลลับ (สำหรับอายุ 18 ปีขึ้นไป)";
@@ -28,16 +30,23 @@ const userCategories: CategoryItem[] = [
   { id: 1, name: "กาแฟ", transaction_type: "expense", icon: "coffee", hue: "amber", keywords: ["กาแฟ", "ลาเต้"], is_default: false },
   { id: 2, name: "สัตว์เลี้ยง", transaction_type: "expense", icon: "pets", hue: "teal", keywords: ["อาหารแมว"], is_default: false },
 ];
-const categoryItems: CategoryItem[] = [
-  ...defaultStyles.map(([transaction_type, name, icon, hue]) => (
-    { id: null, name, transaction_type, icon, hue, keywords: [], is_default: true, hidden: false })),
-  ...userCategories,
-];
-const categories: Categories = {
-  expense: categoryItems.filter((item) => item.transaction_type === "expense").map((item) => item.name),
-  income: categoryItems.filter((item) => item.transaction_type === "income").map((item) => item.name),
-  items: categoryItems,
-};
+const defaultCategories: CategoryItem[] = defaultStyles.map(([transaction_type, name, icon, hue]) => (
+  { id: null, name, transaction_type, icon, hue, keywords: [], is_default: true, hidden: false }));
+// What &write=ok has made of the user's own categories and accounts; null until the first write.
+let ownCategories: CategoryItem[] | null = null;
+let ownAccounts: Omit<AccountItem, "balance_baht">[] | null = null;
+
+function ownCategoriesFor(scenario: PreviewScenario): CategoryItem[] {
+  return ownCategories ?? (scenario === "worst" ? worstCategories : userCategories);
+}
+
+function categoriesFor(scenario: PreviewScenario): Categories {
+  const items = [...defaultCategories, ...ownCategoriesFor(scenario)];
+  const names = (type: CategoryItem["transaction_type"]) => items.filter((item) => item.transaction_type === type).map((item) => item.name);
+  return { expense: names("expense"), income: names("income"), items };
+}
+// A long history, with every answer of the start page given.
+const established = (scenario: PreviewScenario) => scenario === "full" || scenario === "worst";
 type Entry = [day: number, type: TransactionItem["transaction_type"], category: string, description: string, amount: string, time?: string];
 const december: Entry[] = [
   [13, "expense", "อาหาร", "ข้าวกะเพราไข่ดาว", "65.50", "12:30"],
@@ -91,9 +100,11 @@ const previewTransfer: TransactionItem = {
   account_id: null, to_account_id: 2,
 };
 
-function accountsFor(transactions: TransactionItem[], scenario: PreviewScenario) {
+function accountRows(scenario: PreviewScenario): Omit<AccountItem, "balance_baht">[] {
+  if (ownAccounts) return ownAccounts;
+  if (scenario === "worst") return worstAccounts;
   const full = scenario === "full";
-  const items: Omit<AccountItem, "balance_baht">[] = [
+  return [
     { id: full ? 1 : null, name: "บัญชีหลัก", kind: "cash", icon: "other", hue: "violet",
       opening_balance_baht: "0.00", archived: false, is_main: true, sort: 0 },
     ...(full ? [
@@ -103,6 +114,10 @@ function accountsFor(transactions: TransactionItem[], scenario: PreviewScenario)
         opening_balance_baht: "-840.00", archived: false, is_main: false, sort: 2 },
     ] : []),
   ];
+}
+
+function accountsFor(transactions: TransactionItem[], scenario: PreviewScenario) {
+  const items = accountRows(scenario);
   return { items: items.map((item): AccountItem => {
     // A row without an account belongs to the main one.
     const own = (id: number | null | undefined) => item.is_main ? id == null || id === item.id : id === item.id;
@@ -128,7 +143,7 @@ let nextId = FIRST_NEW_ID;
 let savedExtra = 0;
 
 function transactionsFor(scenario: PreviewScenario): TransactionItem[] {
-  const base = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
+  const base = scenario === "empty" ? [] : scenario === "worst" ? worstTransactions : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
   const added = [...changes.values()].filter((row): row is TransactionItem => row !== null && row.id >= FIRST_NEW_ID);
   const kept = base.flatMap((row) => {
     const next = changes.get(row.id);
@@ -139,11 +154,12 @@ function transactionsFor(scenario: PreviewScenario): TransactionItem[] {
 }
 
 function goalFor(scenario: PreviewScenario): Savings["goal"] {
-  if (scenario !== "full" || !goal) return null;
-  const target = toSatang(goal.target_baht);
-  const saved = toSatang(goal.saved_baht) + savedExtra;
+  const base = scenario === "worst" ? worstGoal : goal;
+  if (!established(scenario) || !base) return null;
+  const target = toSatang(base.target_baht);
+  const saved = toSatang(base.saved_baht) + savedExtra;
   return {
-    ...goal, saved_baht: fromSatang(saved), remaining_baht: fromSatang(Math.max(0, target - saved)),
+    ...base, saved_baht: fromSatang(saved), remaining_baht: fromSatang(Math.max(0, target - saved)),
     progress_percent: fromSatang(Math.min(10_000, Math.floor((saved * 10_000) / target))),
   };
 }
@@ -173,6 +189,60 @@ function once<T>(requestId: string, write: () => T): T {
   return replays.get(requestId) as T;
 }
 
+const padded = (amount: string) => fromSatang(amount.startsWith("-") ? -inputSatang(amount.slice(1)) : inputSatang(amount));
+
+function accountWrite(method: WriteMethod, key: string | undefined, body: WriteBody | undefined, scenario: PreviewScenario): unknown {
+  const rows = accountRows(scenario);
+  if (method === "POST") {
+    const { request_id, ...fields } = body as AccountBody & { request_id: string };
+    return once(request_id, () => {
+      const row = { ...fields, opening_balance_baht: padded(fields.opening_balance_baht), id: nextId++, archived: false, is_main: false, sort: rows.length };
+      ownAccounts = [...rows, row];
+      return row;
+    });
+  }
+  const current = rows.find((row) => (key === "main" ? row.is_main : row.id === Number(key)));
+  if (!current) throw new ApiError(404, "NOT_FOUND");
+  if (method === "DELETE") {
+    const used = transactionsFor(scenario).some((row) => row.account_id === current.id || row.to_account_id === current.id);
+    ownAccounts = used ? rows.map((row) => (row === current ? { ...row, archived: true } : row)) : rows.filter((row) => row !== current);
+    return { archived: used };
+  }
+  const fields = body as AccountBody;
+  const next = { ...current, ...fields, opening_balance_baht: padded(fields.opening_balance_baht) };
+  ownAccounts = rows.map((row) => (row === current ? next : row));
+  return next;
+}
+
+function categoryWrite(method: WriteMethod, key: string | undefined, body: WriteBody | undefined, scenario: PreviewScenario): unknown {
+  const rows = ownCategoriesFor(scenario);
+  if (method === "POST") {
+    const { request_id, ...fields } = body as CategoryCreateBody;
+    return once(request_id, () => {
+      const row: CategoryItem = { ...fields, id: nextId++, is_default: false };
+      ownCategories = [...rows, row];
+      return row;
+    });
+  }
+  const current = rows.find((row) => row.id === Number(key));
+  if (!current) throw new ApiError(404, "NOT_FOUND");
+  // The rows of a renamed or deleted category follow it.
+  const move = (name: string) => {
+    const moved = transactionsFor(scenario).filter((row) => row.category === current.name && row.transaction_type === current.transaction_type);
+    moved.forEach((row) => changes.set(row.id, { ...row, category: name }));
+    return moved.length;
+  };
+  if (method === "DELETE") {
+    const moved_to = current.transaction_type === "expense" ? "อื่นๆ" : "รายรับอื่นๆ";
+    ownCategories = rows.filter((row) => row !== current);
+    return { moved: move(moved_to), moved_to };
+  }
+  const next = { ...current, ...(body as CategoryUpdateBody) };
+  move(next.name);
+  ownCategories = rows.map((row) => (row === current ? next : row));
+  return next;
+}
+
 // The writes &write=ok allows, as a function to run after the delay; null for every other one.
 export function previewWrite(
   method: WriteMethod, path: string, body: WriteBody | undefined, scenario: PreviewScenario = "full",
@@ -193,6 +263,8 @@ export function previewWrite(
       return { goal: goalFor(scenario), as_of } satisfies Savings;
     });
   }
+  const own = /^\/api\/me\/(accounts|categories)(?:\/(main|[0-9]+))?$/.exec(path);
+  if (own) return () => (own[1] === "accounts" ? accountWrite : categoryWrite)(method, own[2], body, scenario);
   const match = /^\/api\/me\/transactions\/([0-9]+)$/.exec(path);
   if (!match || method === "POST") return null;
   return () => {
@@ -230,10 +302,10 @@ function summary(rows: TransactionItem[]): Summary {
   };
 }
 
-function categoryTotals(rows: TransactionItem[], type: CategoryTotals["type"]): CategoryTotals {
+function categoryTotals(rows: TransactionItem[], type: CategoryTotals["type"], scenario: PreviewScenario): CategoryTotals {
   const total_satang = sum(rows, type);
   const total = BigInt(total_satang);
-  const items = categories[type].flatMap((category) => {
+  const items = categoriesFor(scenario)[type].flatMap((category) => {
     const matches = rows.filter((row) => row.transaction_type === type && row.category === category);
     if (!matches.length) return [];
     const amount_satang = sum(matches, type);
@@ -288,7 +360,7 @@ function dailyAnalytics(transactions: TransactionItem[], month: string): DailyAn
 
 function insights(scenario: PreviewScenario): Insights {
   const hasTransaction = scenario !== "empty";
-  const full = scenario === "full";
+  const full = established(scenario);
   return {
     greeting: "สวัสดีตอนบ่าย",
     advice: full ? ["บันทึกต่อเนื่องครบ 3 วันแล้ว", "ควรออมเดือนละ 1,469.9 บาท เพื่อให้ถึงเป้าหมายทันกำหนด"] : [],
@@ -338,20 +410,20 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
     case "/api/me/summary": return {
       ...summary(monthRows(transactions, currentMonth)), ...(previewSheet === "error" ? { sheet_stopped: true } : {}),
     } satisfies Summary;
-    case "/api/me/categories": return categories;
+    case "/api/me/categories": return categoriesFor(scenario);
     case "/api/me/accounts": return accountsFor(transactions, scenario);
     // The start page: a new user has answered nothing, the full history has answered everything.
     case "/api/me/onboarding":
-      return { completed: scenario === "full", source: scenario === "full" ? "friend" : null, ai_available: true } satisfies Onboarding;
+      return { completed: established(scenario), source: established(scenario) ? "friend" : null, ai_available: true } satisfies Onboarding;
     case "/api/me/ai-consent":
       return {
         enabled: true, provider: "generativelanguage.googleapis.com", notice: AI_FREE_TIER_NOTICE,
-        consented: scenario === "full" ? true : null, decided_at: scenario === "full" ? as_of : null,
+        consented: established(scenario) ? true : null, decided_at: established(scenario) ? as_of : null,
       } satisfies AiConsent;
     case "/api/me/sheet": return previewSheetState(previewSheet);
     case "/api/me/savings": return { goal: goalFor(scenario), as_of } satisfies Savings;
     case "/api/me/analytics/monthly": return monthlyHistory(transactions, Number(params.get("months") ?? 6));
-    case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense");
+    case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense", scenario);
     case "/api/me/analytics/daily":
       if ([...params.keys()].some((key) => key !== "month") || params.getAll("month").length > 1) {
         throw new ApiError(400, "INVALID_REQUEST");

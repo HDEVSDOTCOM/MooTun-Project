@@ -1,5 +1,5 @@
 import { previewMode, previewScenario } from "./dev/mode";
-import { previewFailRead, previewWait, previewWriteOk } from "./dev/switches";
+import { previewFailRead, previewWait, previewWriteLost, previewWriteOk } from "./dev/switches";
 
 export type ErrorCode =
   | "UNAUTHORIZED"
@@ -420,6 +420,10 @@ export async function sendMe<T = TransactionItem>(
   body?: WriteBody,
 ): Promise<T | null> {
   if (import.meta.env.DEV && previewMode) {
+    if (previewWriteLost) {
+      await previewWait();
+      throw new TypeError("Failed to fetch");
+    }
     if (previewWriteOk) {
       const { previewWrite } = await import("./dev/fixtures");
       const write = previewWrite(method, path, body, previewScenario);

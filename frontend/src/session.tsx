@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { ApiError, dailyPath, getMe, INSIGHTS_PATH, type DailyAnalytics, type Insights, type Summary } from "./api";
 import { useDataVersion } from "./data_version";
 import { previewMode } from "./dev/mode";
+import { previewScreen } from "./dev/switches";
 import { idToken, initLiff, isInitialized, login as liffLogin } from "./liff";
 
 export type Phase = "connecting" | "ready" | "auth" | "error" | "hidden";
@@ -96,6 +97,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const isCurrent = () => controller.current === active && !active.signal.aborted;
     try {
       const preview = import.meta.env.DEV && previewMode;
+      if (import.meta.env.DEV && previewScreen) {
+        // Development only: hold a screen that otherwise needs LINE to fail.
+        if (previewScreen === "auth") requireAuth();
+        else if (previewScreen === "hidden") invalidate("hidden", MESSAGES.hidden);
+        else if (previewScreen === "down") invalidate("error", MESSAGES.webUnavailable, false, "Error: WEBAPP_UNAVAILABLE · in LINE");
+        else if (previewScreen === "error") {
+          invalidate("error", MESSAGES.connectFailed, true,
+            "INIT_FAILED: Failed to init LIFF, the channel of this LIFF ID was not found or is · CSP https://liffsdk.line-scdn.net · in LINE");
+        }
+        return;
+      }
       if (!preview) await initLiff();
       if (!isCurrent()) return;
       const token = preview ? "mootun-local-fixture" : idToken();
