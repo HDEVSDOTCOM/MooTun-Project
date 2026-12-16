@@ -12,9 +12,13 @@
   read the fake data in `frontend/src/dev/fixtures.ts`, including daily analytics for two months
   and insights (greeting, advice, streak and checklist). Add `&scenario=empty`, `&scenario=new`,
   or `&scenario=full`: no transactions or goal, one transaction and no goal, or sample history
-  and a goal with the checklist complete (default), respectively. Preview is read-only and
+  and a goal with the checklist complete (default), respectively. Preview refuses writes and is
   compiled out of production. `&sheet=new|pending|active|error` picks the state of the Google
-  Sheets card in Settings (`error` also shows the Summary notice).
+  Sheets card in Settings (`error` also shows the Summary notice). Three more switches
+  (`src/dev/switches.ts`): `&delay=<0-5000>` waits that many ms before each preview read and
+  enabled write; `&write=ok` lets add, edit, delete and savings progress succeed against data in
+  memory (a reload forgets it; a date past the fixtures' today is stored as that today);
+  `&fail=read` fails every read. No preview request reaches the network.
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
@@ -63,6 +67,20 @@ reads. The Summary checklist hides once complete and remembers completion with o
 Analysis links a calendar day to `/app/transactions?date=YYYY-MM-DD`: Transactions loads
 that month and scrolls to the matching day group if present. Invalid or duplicate `date`
 parameters are ignored.
+
+Scroll position is owned by `ScrollKeeper` (`frontend/src/scroll.tsx`; browser restoration is
+off): another tab or page opens at the top, tapping the open tab goes to the top (the tab links
+pass `TO_TOP` as link state; never scroll in their click handler, or the entry being left loses
+its position), a query-only change stays put, and Back/Forward restore that entry's own position
+as its content arrives. A linked day or section goes through `useScrollTarget`, which lands once
+per visit, follows late data above it until the reader touches the page, and yields to a Back
+restore. New deep links must use it rather than calling `scrollIntoView` from an effect.
+
+Each tab gets a visually hidden `h1` with its name and the title `<ชื่อ> · MooTun` (`App.tsx`);
+the visible "หมูตุ๋น" is plain text. Radio groups use `radioArrows` (one tab stop, arrows move
+and select). Press feedback is scale on the + button, shortcut tiles and buttons, colour only
+(`active:bg-track`) on tabs, calendar days and list rows; name `scale`, not `transform`, in the
+transition list, because Tailwind 4 writes `active:scale-*` to the `scale` property.
 
 GET routes use `ReadOnlySession` (SELECT-only guard). Both Phase 3 routes use
 `owner_with_query` and the verified LIFF owner, reuse the Phase 2 daily/streak/insights
