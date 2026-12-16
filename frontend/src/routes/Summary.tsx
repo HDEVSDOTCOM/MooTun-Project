@@ -7,6 +7,7 @@ import pigRecord from "../assets/pig-record.webp";
 import { Amount, amountRem } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
+import { HeroAmount } from "../components/HeroAmount";
 import { HeroCard, InsetTile } from "../components/HeroCard";
 import { HeroComparison } from "../components/HeroComparison";
 import { Checklist, checklistFinished } from "../components/Checklist";
@@ -114,8 +115,8 @@ const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)";
 function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
   const daily = useDaily(monthParam(data.year_ce, data.month));
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
-  const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
-    : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
+  const tone = (balance: string) => (isNegative(balance) ? "rounded-lg bg-expense-soft px-2"
+    : Number(balance) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "bg-hero-summary");
   const room = Math.max(amountRem(data.expense_baht, "expense"), amountRem(data.income_baht, "income"));
   return (
     <HeroCard tab="summary" className="rise" style={step(0)} busy={busy || daily.loading || daily.refreshing}>
@@ -126,9 +127,10 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
         </div>
         <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
-      <p className="@container mt-2">
-        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, max(12cqi, 1.86rem)" inset="1rem"
-          className={`inline-block text-3xl leading-[1.6] ${tone}`} />
+      <p className="@container relative mt-2">
+        <HeroAmount month={monthParam(data.year_ce, data.month)} kind="balance" value={data.balance_baht}
+          fit="2.75rem, max(12cqi, 1.86rem)" inset="1rem"
+          look={(value) => `inline-block text-3xl leading-[1.6] ${tone(value)}`} />
       </p>
       <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
       {/* Side by side while both amounts fit at 1rem with the tile's padding, else one above the other. */}

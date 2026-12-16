@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type Ref, type RefObject } from "react";
 import { normalizeAmount } from "../amount";
 import {
   ApiError,
@@ -24,6 +24,7 @@ import { bangkokToday } from "../components/TransactionSheetFields";
 import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
 import { useDataVersion } from "../data_version";
+import { useGoalGrowth } from "../goal_growth";
 
 const MAX_SAVINGS_TITLE = 200;
 const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)"; // As on สรุป.
@@ -35,6 +36,8 @@ export function Savings() {
   const [progressSaved, setProgressSaved] = useState(false);
   const goal = data?.goal ?? null;
   const editButton = useRef<HTMLButtonElement>(null);
+  // The next read of the goal answers an amount saved here: its bar may show the step.
+  const justSaved = useRef(false);
 
   const closeGoalForm = () => {
     setEditingGoal(false);
@@ -49,6 +52,7 @@ export function Savings() {
   };
 
   const handleProgressSaved = () => {
+    justSaved.current = true;
     // A goal notice above the form stays: taking it away would move the button just tapped.
     setProgressSaved(true);
     retry();
@@ -78,6 +82,7 @@ export function Savings() {
           busy={refreshing}
           editing={editingGoal}
           editButton={editButton}
+          justSaved={justSaved}
           onToggleEdit={() => {
             setGoalMessage(null);
             setProgressSaved(false);
@@ -138,16 +143,19 @@ function Goal({
   busy,
   editing,
   editButton,
+  justSaved,
   onToggleEdit,
 }: {
   goal: SavingsGoal;
   busy: boolean;
   editing: boolean;
   editButton: Ref<HTMLButtonElement>;
+  justSaved: RefObject<boolean>;
   onToggleEdit: () => void;
 }) {
   const done = goal.remaining_baht === "0.00";
   const progress = goalProgress(goal);
+  const bar = useGoalGrowth(goal, Number(progress), justSaved);
   const today = bangkokToday();
   const pace = pacePlan(goal, today);
   const overdue = !done && goal.deadline !== null && goal.deadline < today;
@@ -172,7 +180,8 @@ function Goal({
         <span>{goal.deadline ? `กำหนด ${calendarDate(goal.deadline)}` : "ไม่มีกำหนด"}</span>
       </div>
       {/* Numeric attribute only: native progress is styled through theme tokens, not inline CSS. */}
-      <progress className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม" max={10_000} value={Number(progress)} />
+      <progress ref={bar} className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม"
+        aria-valuetext={`${String(progress / 100n)}%`} max={10_000} value={Number(progress)} />
 
       {/* Side by side while both amounts fit, like the tiles on สรุป. */}
       <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--tile)),1fr))] gap-2"

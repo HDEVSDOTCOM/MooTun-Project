@@ -292,6 +292,13 @@ textarea {
   animation-delay: calc(var(--i, 0) * 50ms);
 }
 
+/* An old value giving way to the new one. */
+@keyframes fade-away {
+  to { opacity: 0; }
+}
+
+.fade-away { animation: fade-away 180ms ease-out both; }
+
 @media (max-width: 360px) {
   .spending-calendar-card { padding-inline: min(0.75rem, 3.75vw); }
 }
