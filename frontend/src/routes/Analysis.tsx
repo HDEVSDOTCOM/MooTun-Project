@@ -6,12 +6,13 @@ import { Amount } from "../components/Amount";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
+import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, SkeletonRows, SkeletonText, transactionOptions } from "../components/ui";
-import { bangkokMonth, fromSatang, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
+import { bangkokMonth, fromSatang, monthLabel, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
 import { useDataVersion } from "../data_version";
-import { transactionColors, useResolvedTheme } from "../theme";
+import { useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
 type Kind = "expense" | "income";
@@ -193,10 +194,9 @@ function CategoryBreakdown() {
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),
   );
-  const colors = transactionColors[kind];
   return (
     <Card busy={loading || refreshing}>
-      <CardTitle><span className={colors.text}>{kind === "expense" ? "รายจ่ายตามหมวด" : "รายรับตามหมวด"}</span></CardTitle>
+      <CardTitle>{kind === "expense" ? "รายจ่ายตามหมวด" : "รายรับตามหมวด"}</CardTitle>
       <div className="space-y-4">
         <Segmented label="ประเภท" value={kind} onChange={setKind} options={transactionOptions} />
         <MonthPicker value={month} onChange={setMonth} />
@@ -205,34 +205,18 @@ function CategoryBreakdown() {
         {loading && (
           <>
             <div className="border-b border-dashed border-line pb-3 text-2xl"><SkeletonText className="w-full" /></div>
-            <SkeletonRows rows={6} height="h-[2.225rem]" className="mt-4 space-y-4" />
+            <div className="mt-4"><ShareBarSkeleton /></div>
           </>
         )}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (
           <>
-            <div className={`flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3 ${colors.text}`}>
-              <span className="text-sm">รวม</span>
+            <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3">
+              <span className="text-sm text-muted">รวม</span>
               <Amount kind={kind} value={data.total_baht} className="text-2xl" />
             </div>
-            <ul className="mt-4 space-y-4">
-              {data.items.map((item) => (
-                <li key={item.category}>
-                  <div className="flex items-baseline gap-3">
-                    <span className="min-w-0 flex-1 truncate">{item.category}</span>
-                    <span className="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums">{item.share_percent}%</span>
-                    <span className="min-w-28 shrink-0 text-right"><Amount kind={kind} value={item.amount_baht} /></span>
-                  </div>
-                  <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
-                    <div
-                      className={`h-full rounded-full ${colors.fill}`}
-                      style={{ width: percentWidth(item.share_percent) }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-4"><ShareBar totals={data} /></div>
           </>
         )}
       </div>

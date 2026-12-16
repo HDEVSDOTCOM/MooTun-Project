@@ -8,40 +8,32 @@ export function transactionKey(item: TransactionItem): string {
   return String(item.id);
 }
 
-export function TransactionRow({ item, showDate = true, categoryStyle = false, onSelect, accountRoute }: {
+/** One record, the same on every tab: its category's icon, what it was for, and the amount. */
+export function TransactionRow({ item, showDate = true, onSelect, accountRoute }: {
   item: TransactionItem;
   showDate?: boolean;
-  categoryStyle?: boolean;
   onSelect?: () => void;
   accountRoute?: string;
 }) {
   const income = item.transaction_type === "income";
   const transfer = item.transaction_type === "transfer";
   const label = transfer ? "โอน" : income ? "รายรับ" : "รายจ่าย";
-  const amountColor = transactionColors[item.transaction_type].text;
   const content = (
     <>
-      {categoryStyle && <CategoryIcon category={item.category} type={item.transaction_type} />}
-      <div className={`min-w-0 ${categoryStyle ? "flex-1" : ""}`}>
-        <p className={`truncate ${categoryStyle ? "text-sm font-semibold" : ""}`}>{item.description ?? item.category}</p>
-        <p className={`text-muted ${categoryStyle ? "text-xs" : "text-sm"}`}>
+      <CategoryIcon category={item.category} type={item.transaction_type} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{item.description ?? item.category}</p>
+        <p className="text-xs text-muted">
           {transfer && accountRoute ? accountRoute : item.category}
           {!transfer && accountRoute && <> · {accountRoute}</>}
           {showDate && <> · <time className="inline-block" dateTime={item.occurred_on}>{calendarDate(item.occurred_on)}</time></>}
           {item.occurred_time && <> · <time className="inline-block tabular-nums" dateTime={item.occurred_time}>{item.occurred_time}</time></>}
         </p>
       </div>
-      {categoryStyle ? (
-        <div className="shrink-0 text-end text-sm">
-          <Amount kind={item.transaction_type} value={item.amount_baht} />
-          <p className={`text-xs ${amountColor}`}>{label}</p>
-        </div>
-      ) : (
-        <p className="shrink-0">
-          <span className="sr-only">{label}{" "}</span>
-          <Amount kind={item.transaction_type} value={item.amount_baht} />
-        </p>
-      )}
+      <div className="shrink-0 text-end text-sm">
+        <Amount kind={item.transaction_type} value={item.amount_baht} />
+        <p className={`text-xs ${transactionColors[item.transaction_type].text}`}>{label}</p>
+      </div>
     </>
   );
   const layout = "flex w-full items-center justify-between gap-2.5 py-3 text-left";

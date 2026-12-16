@@ -3,7 +3,19 @@ import { percentWidth } from "../money";
 import { Amount } from "./Amount";
 import { findCategoryLook, useCategoryLookup } from "../category_lookup";
 import { CategoryIcon, categoryColor } from "./CategoryIcon";
+import { Skeleton, SkeletonRows } from "./ui";
 
+/** Holds the place of six categories. */
+export function ShareBarSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-2.5" />
+      <SkeletonRows rows={6} height="h-[2.6rem]" icon className="mt-4 space-y-3" />
+    </>
+  );
+}
+
+/** Where the money went (or came from): one bar split by category, then a row for each. */
 export function ShareBar({ totals }: { totals: CategoryTotals }) {
   const lookup = useCategoryLookup();
   const color = (category: string) => categoryColor(category, findCategoryLook(lookup, category, totals.type));

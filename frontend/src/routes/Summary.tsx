@@ -10,7 +10,7 @@ import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
 import { Checklist, checklistFinished } from "../components/Checklist";
 import { InsightCard, InsightCardSkeleton } from "../components/InsightCard";
-import { ShareBar } from "../components/ShareBar";
+import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
 import { SheetStoppedNotice } from "../components/SheetStoppedNotice";
 import { Shortcuts } from "../components/Shortcuts";
 import { StreakChip } from "../components/StreakChip";
@@ -153,13 +153,8 @@ function TopCategories({ data }: { data: SummaryData }) {
   const { data: totals, error, loading, refreshing, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
     <Card className="rise" style={step(1)} busy={loading || refreshing}>
-      <CardTitle><span className="text-expense-ink">รายจ่ายตามหมวด</span></CardTitle>
-      {loading && (
-        <>
-          <Skeleton className="h-2.5" />
-          <SkeletonRows rows={6} height="h-[2.6rem]" icon className="mt-4 space-y-3" />
-        </>
-      )}
+      <CardTitle>รายจ่ายตามหมวด</CardTitle>
+      {loading && <ShareBarSkeleton />}
       {error && <InlineError onRetry={retry} />}
       {totals && totals.items.length === 0 && (
         <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="บันทึกได้ในแท็บรายการ หรือพิมพ์ “ข้าว 50” ในแชต"
@@ -186,7 +181,7 @@ function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accoun
       {data && data.items.length > 0 && (
         <ul className="-my-2 divide-y divide-line">
           {data.items.map((item) => (
-            <TransactionRow key={transactionKey(item)} item={item} categoryStyle
+            <TransactionRow key={transactionKey(item)} item={item}
               accountRoute={transactionAccountRoute(item, accounts)} onSelect={() => onSelect(item.id)} />
           ))}
         </ul>

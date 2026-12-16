@@ -137,7 +137,7 @@ export function Transactions() {
       {loading && (
         // Most of a screen, whatever the month holds: the page stays long enough to keep its position.
         <Card busy className="h-[80dvh] overflow-hidden">
-          <SkeletonRows rows={12} height="h-[4.5rem]" className="divide-y divide-dashed divide-line" />
+          <SkeletonRows rows={12} height="h-[4.1rem]" icon className="divide-y divide-dashed divide-line" />
         </Card>
       )}
       {error && <InlineError onRetry={retry} />}

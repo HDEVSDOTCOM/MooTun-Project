@@ -118,19 +118,25 @@ describe("Analysis", () => {
     }
   });
 
-  it("uses the selected direction for the category total, amounts and bars", () => {
+  it("uses the selected direction for the total and amounts, and each category's own colour for its bar", () => {
     render(<Analysis />);
     expect(screen.getByText("<i>ของใช้</i>")).toBeTruthy();
     expect(screen.getByText(amountText("−฿6.00")).closest(".text-expense-ink")).not.toBeNull();
     for (const amount of screen.getAllByText(amountText("−฿3.00"))) {
       expect(amount.classList.contains("text-expense-ink")).toBe(true);
-      expect(amount.closest("li")?.querySelector(".bg-expense")).not.toBeNull();
     }
+    const bars = (category: string) => [...screen.getByText(category).closest("li")!.querySelectorAll<HTMLElement>("[style*='background-color']")]
+      .map((node) => node.style.backgroundColor);
+    expect(bars("อาหาร")).toEqual(["var(--color-food-soft)", "var(--color-food)"]); // The icon's tile, then the bar.
+    expect(bars("<i>ของใช้</i>")).toEqual(["var(--color-other-soft)", "var(--color-other)"]);
+    // The heading is plain ink: red and green stay on the amounts.
+    expect(screen.getByRole("heading", { name: "รายจ่ายตามหมวด" }).querySelector("[class*='text-expense']")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "รายรับ" }));
     const [total, category] = screen.getAllByText(amountText("+฿400.00"));
     expect(total.closest(".text-income-ink")).not.toBeNull();
     expect(category.classList.contains("text-income-ink")).toBe(true);
-    expect(category.closest("li")?.querySelector(".bg-income")).not.toBeNull();
+    expect(bars("เงินเดือน").at(-1)).toBe("var(--color-salary)");
+    expect(screen.getByRole("heading", { name: "รายรับตามหมวด" }).querySelector("[class*='text-income']")).toBeNull();
   });
 
   it("lists categories with their share instead of drawing a second chart", () => {
