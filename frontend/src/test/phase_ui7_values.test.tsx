@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SavingsGoal } from "../api";
+import type { DailyAnalytics, SavingsGoal } from "../api";
 import { HeroAmount } from "../components/HeroAmount";
+import { SpendingHero } from "../components/SpendingHero";
 import { previewRead } from "../dev/fixtures";
 import { Savings } from "../routes/Savings";
 
@@ -203,6 +204,21 @@ describe("the hero's amount", () => {
     view.rerender(hero("2026-11", "80.00"));
     expect(amounts()).toEqual(["+฿80.00"]);
   });
+});
+
+it("cross-fades what was spent on วิเคราะห์ too", async () => {
+  const hero = (spent: string) => {
+    const read = previewRead("/api/me/analytics/daily?month=2026-12") as DailyAnalytics;
+    const data = { ...read, comparison: { ...read.comparison, current_expense_baht: spent } };
+    return <SpendingHero month={{ yearCe: 2026, month: 12 }}
+      daily={{ data, error: null, loading: false, refreshing: false, retry: () => {} }} />;
+  };
+  const amounts = () => [...document.querySelectorAll("p.relative > span")].map((node) => node.textContent);
+  view = render(hero("100.00"));
+  view.rerender(hero("150.00"));
+  expect(amounts()).toEqual(["−฿150.00", "−฿100.00"]);
+  await pass(180);
+  expect(amounts()).toEqual(["−฿150.00"]);
 });
 
 describe("the entrance of สรุป", () => {

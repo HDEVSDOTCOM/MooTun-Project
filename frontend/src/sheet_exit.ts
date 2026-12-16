@@ -36,7 +36,8 @@ export function playSheetExit(sheet: HTMLElement, lastTap: number, signal?: Abor
     panel.style.transform = transform;
     sheet.classList.add("sheet-leaving");
     sheet.setAttribute("aria-hidden", "true");
-    sheet.querySelector("[aria-modal]")?.removeAttribute("aria-modal");
+    // The sheet, and the question it may have been discarded from.
+    sheet.querySelectorAll("[aria-modal]").forEach((node) => node.removeAttribute("aria-modal"));
     backdrop.inert = true;
     panel.inert = true;
     // Taps go through to the page, except the second half of the double tap that closed the sheet.

@@ -190,6 +190,7 @@ describe("the picture of a leaving sheet", () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(rememberedEdit()).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.querySelector("[aria-modal]")).toBeNull();
     expect(picture()!.textContent).toContain("ละทิ้งข้อมูลที่กรอกไว้หรือไม่");
   });
 });
