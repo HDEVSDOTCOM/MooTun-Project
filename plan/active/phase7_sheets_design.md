@@ -84,7 +84,7 @@ before every append.
 - The response reaches the client before the sheet is written: real uvicorn plus a fake Google, answers in
   0.03 to 0.08 s with Google at 0.2 s a call (row written about 1 s later) and with Google hanging (cut off
   at 1.3 s, row kept in the queue). Not measured on Vercel.
-- G4 (real Google, real LINE, two accounts) is **pending**: it needs the owner's service account key.
+- G4 (real Google, real LINE, two accounts) **passed**, as reported by the owner on 2026-12-16.
 
 ## Limits
 
