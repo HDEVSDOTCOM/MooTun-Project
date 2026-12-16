@@ -92,6 +92,11 @@ export function CategoriesSheet({ onClose }: { onClose: () => void }) {
   const waiting = editing !== null && !isNew(editing) && !row && !items;
   const editor = editing !== null && item !== undefined;
   const [kind, setKind] = useState<Kind>(editing === newOf("income") ? "income" : "expense");
+  // Back to the list of that category's type, also when the editor was opened again after a hide.
+  const toList = () => {
+    if (item) setKind(item.transaction_type);
+    setEditing(null);
+  };
   const title = isNew(editing) ? "เพิ่มหมวด" : editor || waiting ? "แก้ไขหมวด" : "หมวดหมู่";
 
   // The sheet itself scrolls; user rows sit below the 9-14 defaults, so without this the editor
@@ -117,10 +122,10 @@ export function CategoriesSheet({ onClose }: { onClose: () => void }) {
           item={item}
           busy={busy}
           onUnsaved={setUnsaved}
-          onCancel={() => setEditing(null)}
+          onCancel={toList}
           onDone={(message) => {
             setStatus(message);
-            setEditing(null);
+            toList();
           }}
         />
       ) : waiting && !categories.error ? <Skeleton className="h-48" /> : (
@@ -540,9 +545,10 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
                   aria-label={`ลบคำ ${word}`}
                   disabled={sending}
                   onClick={(event) => {
-                    // The button goes with its word: on to the next one, or the one before the last.
+                    // The button goes with its word: on to the next one, the one before the last, or the box.
                     const row = event.currentTarget.closest("li");
-                    (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector("button")?.focus();
+                    const near = row?.nextElementSibling ?? row?.previousElementSibling;
+                    (near?.querySelector("button") ?? document.getElementById(keywordId))?.focus();
                     form.change({ keywords: keywords.filter((existing) => existing !== word) });
                     clearField("keywords");
                   }}

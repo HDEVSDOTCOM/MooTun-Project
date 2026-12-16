@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App";
-import type { Accounts } from "../api";
+import type { Accounts, Categories } from "../api";
 import { previewRead, previewSheetState } from "../dev/fixtures";
 import { forgetStart } from "../routes/Start";
 
@@ -157,4 +157,21 @@ it("moves through the icons and colours of a category with the arrow keys, one t
   }
   await tap("ลบคำ กาแฟ");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "ลบคำ ลาเต้" }));
+  await tap("ลบคำ ลาเต้");
+  expect(document.activeElement).toBe(screen.getByLabelText(/^คำที่ใช้จับคู่ \(/));
+});
+
+it("goes back to the list of the category's own type after a hide", async () => {
+  const categories = structuredClone(previewRead("/api/me/categories")) as Categories;
+  categories.income.push("ขายขนม");
+  categories.items!.push({ id: 9, name: "ขายขนม", transaction_type: "income", icon: "coffee", hue: "teal", keywords: [], is_default: false });
+  reads = (path) => (path === "/api/me/categories" ? categories : previewRead(path));
+  start("/app/settings");
+  fireEvent.click(await screen.findByRole("button", { name: /^จัดการหมวดหมู่/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: "รายรับ" }));
+  fireEvent.click(await screen.findByRole("button", { name: "แก้ไขหมวด ขายขนม" }));
+  await turn(true);
+  await turn(false);
+  fireEvent.click(await screen.findByRole("button", { name: "ยกเลิก" }));
+  expect(await screen.findByRole("button", { name: "แก้ไขหมวด ขายขนม" })).toBeTruthy();
 });
