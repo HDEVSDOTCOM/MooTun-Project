@@ -8,6 +8,7 @@ import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
+import { useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
 import { useDataVersion } from "../add_sheet";
 import { transactionColors, useResolvedTheme } from "../theme";
@@ -19,6 +20,8 @@ export function Analysis() {
   // The rich menu's หมวด/งบ button opens ?section=categories: categories come first.
   const [params] = useSearchParams();
   const categoriesFirst = params.get("section") === "categories";
+  // Categories lead the page then, so landing on that section is landing at the top.
+  useScrollTarget(categoriesFirst ? "categories" : null, true, () => window.scrollTo?.(0, 0));
   return (
     <div className="space-y-6">
       {categoriesFirst && <CategoryBreakdown />}

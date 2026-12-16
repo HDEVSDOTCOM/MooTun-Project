@@ -1,9 +1,9 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AddSheetProvider } from "./add_sheet";
 import { AiProposalLink } from "./ai_proposal_link";
 import { CategoryLookupProvider } from "./categories";
-import { TabBar } from "./components/TabBar";
+import { TabBar, TABS } from "./components/TabBar";
 import { btnPrimary, btnSecondary, Card, Skeleton } from "./components/ui";
 import { tripFundUrl } from "./liff";
 import { Savings } from "./routes/Savings";
@@ -11,6 +11,7 @@ import { Settings } from "./routes/Settings";
 import { Start } from "./routes/Start";
 import { Summary } from "./routes/Summary";
 import { Transactions } from "./routes/Transactions";
+import { ScrollKeeper } from "./scroll";
 import { SessionProvider, useSession } from "./session";
 
 // Chart.js only loads when the Analysis tab opens.
@@ -19,20 +20,29 @@ const Analysis = lazy(() => import("./routes/Analysis").then((module) => ({ defa
 export function App() {
   return (
     <BrowserRouter basename="/app">
-      <SessionProvider>
-        <AddSheetProvider>
-          <CategoryLookupProvider>
-            <Layout />
-          </CategoryLookupProvider>
-        </AddSheetProvider>
-      </SessionProvider>
+      <ScrollKeeper>
+        <SessionProvider>
+          <AddSheetProvider>
+            <CategoryLookupProvider>
+              <Layout />
+            </CategoryLookupProvider>
+          </AddSheetProvider>
+        </SessionProvider>
+      </ScrollKeeper>
     </BrowserRouter>
   );
 }
 
 // The start page stands alone: no header, tab bar or + button around it.
 function Layout() {
-  if (useLocation().pathname === "/start") {
+  const { pathname } = useLocation();
+  // Each tab names itself for screen readers and in the document title.
+  const name = TABS.find((tab) => `/${tab.path}` === pathname.replace(/\/+$/, ""))?.label;
+  useEffect(() => {
+    document.title = name ? `${name} · MooTun` : "MooTun";
+  }, [name]);
+
+  if (pathname === "/start") {
     return (
       <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))]">
         <Main className="flex flex-1 flex-col" />
@@ -44,7 +54,7 @@ function Layout() {
       <div className="mx-auto min-h-dvh max-w-xl px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(var(--tab-bar-height)+var(--tab-action-rise)+1.25rem+env(safe-area-inset-bottom))]">
         <Header />
         <AiProposalLink />
-        <Main />
+        <Main name={name} />
       </div>
       <TabBar />
     </>
@@ -57,7 +67,7 @@ export function Header() {
   const tripFund = tripFundUrl();
   return (
     <header className="mb-6 flex flex-wrap items-center gap-2">
-      <h1 className="text-lg font-medium">หมูตุ๋น</h1>
+      <p className="text-lg font-medium">หมูตุ๋น</p>
       {tripFund && (
         <a href={tripFund} className="ms-auto inline-flex min-h-11 items-center gap-2 text-sm text-ink-2 transition-colors duration-150 hover:text-ink">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5"
@@ -71,7 +81,16 @@ export function Header() {
   );
 }
 
-function Main({ className }: { className?: string }) {
+function Main({ className, name }: { className?: string; name?: string }) {
+  return (
+    <main className={className}>
+      {name && <h1 className="sr-only">{name}</h1>}
+      <Screen />
+    </main>
+  );
+}
+
+function Screen() {
   const { phase, message, detail, canLogin, login, reload } = useSession();
 
   if (phase === "connecting") {
@@ -104,17 +123,15 @@ function Main({ className }: { className?: string }) {
   }
 
   return (
-    <main className={className}>
-      <Routes>
-        <Route index element={<Navigate to="/summary" replace />} />
-        <Route path="summary" element={<Summary />} />
-        <Route path="analysis" element={<Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}><Analysis /></Suspense>} />
-        <Route path="transactions" element={<Transactions />} />
-        <Route path="savings" element={<Savings />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="start" element={<Start />} />
-        <Route path="*" element={<Navigate to="/summary" replace />} />
-      </Routes>
-    </main>
+    <Routes>
+      <Route index element={<Navigate to="/summary" replace />} />
+      <Route path="summary" element={<Summary />} />
+      <Route path="analysis" element={<Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}><Analysis /></Suspense>} />
+      <Route path="transactions" element={<Transactions />} />
+      <Route path="savings" element={<Savings />} />
+      <Route path="settings" element={<Settings />} />
+      <Route path="start" element={<Start />} />
+      <Route path="*" element={<Navigate to="/summary" replace />} />
+    </Routes>
   );
 }

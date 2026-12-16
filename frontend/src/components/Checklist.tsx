@@ -13,7 +13,7 @@ const labels: Record<ChecklistData["items"][number]["key"], string> = {
   three_day_streak: "บันทึกครบ 3 วันติดต่อกัน",
 };
 const row = "flex min-h-11 w-full items-center gap-3 px-1 py-2 text-start text-sm";
-const actionable = `${row} rounded-lg font-medium text-ink hover:bg-inset`;
+const actionable = `${row} rounded-lg font-medium text-ink transition-colors duration-100 hover:bg-inset active:bg-track`;
 
 export function Checklist({ checklist }: { checklist: ChecklistData | null }) {
   const { open } = useAddSheet();

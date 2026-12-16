@@ -26,7 +26,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 
 | # | Phase | Gate | Status |
 |---|---|---|---|
-| 1 | Groundwork, touch and navigation | automatic | not started |
+| 1 | Groundwork, touch and navigation | automatic | done 2026-12-16, Vitest 311 in 38 files; leftovers in the note below |
 | 2 | Never lose work | automatic | not started |
 | 3 | Steady data | automatic | not started |
 | 4 | One visual language, readable at any size | owner | not started |
@@ -34,6 +34,8 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 6 | การออม and ตั้งค่า | owner | not started |
 | 7 | Motion | owner | not started |
 | 8 | Unseen screens and real phones | owner, on devices | not started |
+
+Phase 1 leftovers: not tried inside LINE on a real phone (phase 8). Segmented controls, the sheet's close button, the quick-day chips, retry buttons and the TripFund link have no pressed state (not in §4's list). The category and start-page radio groups do not have the arrow keys yet. `phase3_analysis.test.tsx` "navigates to a prior-month day" can fail about 1 run in 14, on `602641d` code too: it checks focus before the effect has run.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 

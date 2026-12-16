@@ -1,7 +1,9 @@
 import {
   ApiError,
-  type AccountItem, type AiConsent, type Categories, type CategoryItem, type CategoryTotals, type DailyAnalytics, type DailyTotal, type Insights,
-  type MonthlySeries, type Onboarding, type Savings, type SheetLink, type SheetState, type Summary, type TransactionItem,
+  type AccountItem, type AddTransactionBody, type AiConsent, type Categories, type CategoryItem, type CategoryTotals,
+  type DailyAnalytics, type DailyTotal, type EditBody, type Insights, type MonthlySeries, type Onboarding, type Savings,
+  type SavingsProgressBody, type SheetLink, type SheetState, type Summary, type TransactionItem, type WriteBody,
+  type WriteMethod,
 } from "../api";
 import { fromSatang, monthParam, toSatang } from "../money";
 import { previewSheet, type PreviewScenario } from "./mode";
@@ -91,24 +93,120 @@ const previewTransfer: TransactionItem = {
 
 function accountsFor(transactions: TransactionItem[], scenario: PreviewScenario) {
   const full = scenario === "full";
-  const main: AccountItem = {
-    id: full ? 1 : null, name: "บัญชีหลัก", kind: "cash", icon: "other", hue: "violet",
-    opening_balance_baht: "0.00",
-    balance_baht: fromSatang(sum(transactions, "income") - sum(transactions, "expense") - sum(transactions, "transfer")),
-    archived: false, is_main: true, sort: 0,
-  };
-  const custom: AccountItem[] = [
-    { id: 2, name: "เงินเก็บ", kind: "savings", icon: "received", hue: "teal",
-      opening_balance_baht: "2750.50", balance_baht: "3250.50", archived: false, is_main: false, sort: 1 },
-    { id: 3, name: "บัตรเครดิต", kind: "debt", icon: "bills", hue: "slate",
-      opening_balance_baht: "-840.00", balance_baht: "-840.00", archived: false, is_main: false, sort: 2 },
+  const items: Omit<AccountItem, "balance_baht">[] = [
+    { id: full ? 1 : null, name: "บัญชีหลัก", kind: "cash", icon: "other", hue: "violet",
+      opening_balance_baht: "0.00", archived: false, is_main: true, sort: 0 },
+    ...(full ? [
+      { id: 2, name: "เงินเก็บ", kind: "savings" as const, icon: "received", hue: "teal",
+        opening_balance_baht: "2750.50", archived: false, is_main: false, sort: 1 },
+      { id: 3, name: "บัตรเครดิต", kind: "debt" as const, icon: "bills", hue: "slate",
+        opening_balance_baht: "-840.00", archived: false, is_main: false, sort: 2 },
+    ] : []),
   ];
-  return { items: full ? [main, ...custom] : [main] };
+  return { items: items.map((item): AccountItem => {
+    // A row without an account belongs to the main one.
+    const own = (id: number | null | undefined) => item.is_main ? id == null || id === item.id : id === item.id;
+    const balance = transactions.reduce((total, row) => {
+      const amount = toSatang(row.amount_baht);
+      const out = own(row.account_id) ? (row.transaction_type === "income" ? amount : -amount) : 0;
+      const into = row.transaction_type === "transfer" && own(row.to_account_id) ? amount : 0;
+      return total + out + into;
+    }, toSatang(item.opening_balance_baht));
+    return { ...item, balance_baht: fromSatang(balance) };
+  }) };
 }
 const goal: Savings["goal"] = {
   title: "เงินเก็บไปเที่ยวเชียงใหม่", target_baht: "12000.00", saved_baht: "4650.50",
   remaining_baht: "7349.50", progress_percent: "38.75", deadline: "2027-05-15",
 };
+
+// What preview writes (&write=ok) have changed, in memory only: a reload forgets it.
+const FIRST_NEW_ID = 1000;
+const changes = new Map<number, TransactionItem | null>(); // null: deleted
+const replays = new Map<string, unknown>(); // request_id -> the first answer
+let nextId = FIRST_NEW_ID;
+let savedExtra = 0;
+
+function transactionsFor(scenario: PreviewScenario): TransactionItem[] {
+  const base = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
+  const added = [...changes.values()].filter((row): row is TransactionItem => row !== null && row.id >= FIRST_NEW_ID);
+  const kept = base.flatMap((row) => {
+    const next = changes.get(row.id);
+    return next === undefined ? [row] : next ? [next] : [];
+  });
+  // Newest day first, as the API lists them; a new row leads its day.
+  return [...added.reverse(), ...kept].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
+}
+
+function goalFor(scenario: PreviewScenario): Savings["goal"] {
+  if (scenario !== "full" || !goal) return null;
+  const target = toSatang(goal.target_baht);
+  const saved = toSatang(goal.saved_baht) + savedExtra;
+  return {
+    ...goal, saved_baht: fromSatang(saved), remaining_baht: fromSatang(Math.max(0, target - saved)),
+    progress_percent: fromSatang(Math.min(10_000, Math.floor((saved * 10_000) / target))),
+  };
+}
+
+// The forms send "50", "50.5" or "50.50"; pad to the API's two decimals without float maths.
+function inputSatang(amount: string): number {
+  const [whole, fraction = ""] = amount.split(".");
+  return toSatang(`${whole}.${fraction.padEnd(2, "0")}`);
+}
+
+function rowFrom(body: EditBody, id: number, created_at: string, previous?: TransactionItem): TransactionItem {
+  const transfer = body.transaction_type === "transfer";
+  return {
+    id, created_at, transaction_type: body.transaction_type,
+    amount_baht: fromSatang(inputSatang(body.amount_baht)),
+    category: transfer ? "โอน" : body.category, description: body.description,
+    // The fixtures stop at their own today, so a later real date lands on it and shows in the totals.
+    occurred_on: body.occurred_on > today ? today : body.occurred_on,
+    occurred_time: body.occurred_time,
+    account_id: body.account_id !== undefined ? body.account_id : previous?.account_id ?? null,
+    to_account_id: transfer ? body.to_account_id ?? previous?.to_account_id ?? null : null,
+  };
+}
+
+function once<T>(requestId: string, write: () => T): T {
+  if (!replays.has(requestId)) replays.set(requestId, write());
+  return replays.get(requestId) as T;
+}
+
+// The writes &write=ok allows, as a function to run after the delay; null for every other one.
+export function previewWrite(
+  method: WriteMethod, path: string, body: WriteBody | undefined, scenario: PreviewScenario = "full",
+): (() => unknown) | null {
+  if (method === "POST" && path === "/api/me/transactions") {
+    const add = body as AddTransactionBody;
+    return () => once(add.request_id, () => {
+      const row = rowFrom(add, nextId, as_of);
+      changes.set(nextId++, row);
+      return row;
+    });
+  }
+  if (method === "POST" && path === "/api/me/savings/progress") {
+    const progress = body as SavingsProgressBody;
+    return () => once(progress.request_id, () => {
+      if (!goalFor(scenario)) throw new ApiError(404, "NOT_FOUND");
+      savedExtra += inputSatang(progress.amount_baht);
+      return { goal: goalFor(scenario), as_of } satisfies Savings;
+    });
+  }
+  const match = /^\/api\/me\/transactions\/([0-9]+)$/.exec(path);
+  if (!match || method === "POST") return null;
+  return () => {
+    const current = transactionsFor(scenario).find((row) => row.id === Number(match[1]));
+    if (!current) throw new ApiError(404, "NOT_FOUND");
+    if (method === "DELETE") {
+      changes.set(current.id, null);
+      return null;
+    }
+    const row = rowFrom(body as EditBody, current.id, current.created_at, current);
+    changes.set(current.id, row);
+    return row;
+  };
+}
 
 function monthRows(transactions: TransactionItem[], month: string): TransactionItem[] {
   return transactions.filter(({ occurred_on }) => occurred_on.slice(0, 7) === month);
@@ -235,7 +333,7 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
   const month = params.get("month") ?? currentMonth;
   const kind = params.get("type");
   const type = kind === "income" || kind === "expense" || kind === "transfer" ? kind : null;
-  const transactions = scenario === "empty" ? [] : scenario === "new" ? fullTransactions.slice(0, 1) : [previewTransfer, ...fullTransactions];
+  const transactions = transactionsFor(scenario);
   switch (url) {
     case "/api/me/summary": return {
       ...summary(monthRows(transactions, currentMonth)), ...(previewSheet === "error" ? { sheet_stopped: true } : {}),
@@ -251,7 +349,7 @@ export function previewRead(path: string, scenario: PreviewScenario = "full"): u
         consented: scenario === "full" ? true : null, decided_at: scenario === "full" ? as_of : null,
       } satisfies AiConsent;
     case "/api/me/sheet": return previewSheetState(previewSheet);
-    case "/api/me/savings": return { goal: scenario === "full" ? goal : null, as_of } satisfies Savings;
+    case "/api/me/savings": return { goal: goalFor(scenario), as_of } satisfies Savings;
     case "/api/me/analytics/monthly": return monthlyHistory(transactions, Number(params.get("months") ?? 6));
     case "/api/me/analytics/categories": return categoryTotals(monthRows(transactions, month), type === "income" ? "income" : "expense");
     case "/api/me/analytics/daily":

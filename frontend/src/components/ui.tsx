@@ -1,8 +1,8 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { transactionColors } from "../theme";
 
 const BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[scale,background-color,color] duration-100 active:scale-[0.98] disabled:opacity-60";
 export const btnPrimary = `${BUTTON} bg-brand text-on-brand`;
 export const btnSecondary = `${BUTTON} bg-brand-soft text-ink`;
 export const btnGhost = `${BUTTON} text-brand hover:bg-brand-soft`;
@@ -43,6 +43,19 @@ export function CardTitle({ children, action }: { children: ReactNode; action?: 
   );
 }
 
+// The ARIA radio pattern: the group is one tab stop, and the arrow keys move to the next
+// choice and pick it. The radios are the group's direct children.
+export function radioArrows(event: KeyboardEvent<HTMLElement>, index: number, count: number,
+  pick: (index: number) => void) {
+  const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+  if (!forward && event.key !== "ArrowLeft" && event.key !== "ArrowUp") return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  const next = (index + (forward ? 1 : -1) + count) % count;
+  (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  pick(next);
+}
+
 export function Segmented<T extends string>({ label, value, options, onChange, className = "" }: {
   label: string;
   value: T;
@@ -50,9 +63,10 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const stop = Math.max(0, options.findIndex((option) => option.value === value));
   return (
     <div role="radiogroup" aria-label={label} className={`flex min-w-0 rounded-full bg-track p-1 ${className}`}>
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = value === option.value;
         const tone = option.tone ? transactionColors[option.tone] : null;
         const colors = tone
@@ -65,7 +79,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={index === stop ? 0 : -1}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => radioArrows(event, index, options.length, (next) => onChange(options[next].value))}
             className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-sm font-semibold transition-colors duration-150 ${colors}`}
           >
             {option.label}

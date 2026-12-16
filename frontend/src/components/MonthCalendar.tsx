@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DailyAnalytics } from "../api";
 import { monthGrid, spendingLevel } from "../calendar";
-import { baht, calendarDate, type YearMonth } from "../money";
+import { baht, calendarDate, dayMonth, type YearMonth } from "../money";
 import { btnSecondary } from "./ui";
 
 const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -27,7 +27,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics; month: Ye
                 return (
                   <td key={column} className="p-px">
                     {item && (
-                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums"
+                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums transition-colors duration-100"
                         data-level={spendingLevel(item.expense_satang, max)}
                         aria-current={item.date === data.today ? "date" : undefined}
                         aria-pressed={item.date === selected}
@@ -57,7 +57,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics; month: Ye
               <span className="text-expense-ink">รายจ่าย {baht(day.expense_baht)}</span>
               <span className="text-income-ink">รายรับ {baht(day.income_baht)}</span>
             </p>
-            {hasTransactions && <Link to={`/transactions?date=${day.date}`} className={`${btnSecondary} mt-3`}>ดูรายการวันนี้</Link>}
+            {hasTransactions && <Link to={`/transactions?date=${day.date}`} className={`${btnSecondary} mt-3`}>ดูรายการวันที่ {dayMonth(day.date)}</Link>}
           </>
         ) : <p className="text-muted">แตะวันที่เพื่อดูยอดรายจ่ายและรายรับ</p>}
       </div>

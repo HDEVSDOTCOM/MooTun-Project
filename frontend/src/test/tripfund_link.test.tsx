@@ -30,7 +30,7 @@ describe("TripFund link in the header", () => {
 
   it("is absent when TripFund is not linked", async () => {
     await renderHeader({ liff_id: "123-abc" });
-    expect(screen.getByRole("heading", { name: "หมูตุ๋น" })).toBeTruthy();
+    expect(screen.getByText("หมูตุ๋น")).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

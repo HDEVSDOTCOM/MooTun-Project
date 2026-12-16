@@ -271,8 +271,11 @@ textarea {
 /* Relative spending intensity; mixing against each theme's own surface keeps text legible. */
 .spending-day {
   --spending-strength: 0%;
-  background-color: color-mix(in srgb, var(--color-expense) var(--spending-strength), var(--color-card));
+  --spending-fill: color-mix(in srgb, var(--color-expense) var(--spending-strength), var(--color-card));
+  background-color: var(--spending-fill);
 }
+/* Pressed: the day's own shade, pulled towards the ink of the theme. */
+button.spending-day:active { background-color: color-mix(in srgb, var(--color-ink) 14%, var(--spending-fill)); }
 .spending-day[data-level="1"] { --spending-strength: 11%; }
 .spending-day[data-level="2"] { --spending-strength: 22%; }
 .spending-day[data-level="3"] { --spending-strength: 33%; }

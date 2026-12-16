@@ -46,10 +46,16 @@ export function monthLabel(month: number, yearBe: number): string {
   return `${THAI_MONTHS[month - 1]} ${yearBe}`;
 }
 
+// "2026-10-02" -> "2 ต.ค."
+export function dayMonth(value: string): string {
+  const [, month, day] = value.split("-").map(Number);
+  return `${day} ${THAI_MONTHS[month - 1]}`;
+}
+
 // "2026-10-02" (CE calendar date) -> "2 ต.ค. 2569"
 export function calendarDate(value: string): string {
-  const [year, month, day] = value.split("-").map(Number);
-  return `${day} ${THAI_MONTHS[month - 1]} ${year + 543}`;
+  const [year] = value.split("-").map(Number);
+  return `${dayMonth(value)} ${year + 543}`;
 }
 
 export function monthParam(yearCe: number, month: number): string {
