@@ -1,16 +1,18 @@
+import { useRef } from "react";
 import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
-import type { CategoryTotals, MonthlySeries } from "../api";
+import type { CategoryTotals, DailyAnalytics, MonthlySeries } from "../api";
 import { barData, barTooltip, chartColors, chartFontSize } from "../charts";
 import { Amount } from "../components/Amount";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
+import { SpendingHero } from "../components/SpendingHero";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, SkeletonRows, SkeletonText, transactionOptions } from "../components/ui";
 import { bangkokMonth, fromSatang, monthLabel, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
-import { useDaily, useMe, useSession } from "../session";
+import { useDaily, useMe, useSession, type Resource } from "../session";
 import { useDataVersion } from "../data_version";
 import { useResolvedTheme } from "../theme";
 
@@ -18,37 +20,48 @@ type Range = "3" | "6" | "12";
 type Kind = "expense" | "income";
 
 export function Analysis() {
-  // The rich menu's หมวด/งบ button opens ?section=categories: categories come first.
+  const { summary } = useSession();
+  // The rich menu's หมวด/งบ button opens ?section=categories: the page keeps its order and
+  // brings the categories into view.
   const [params] = useSearchParams();
-  const categoriesFirst = params.get("section") === "categories";
-  // Categories lead the page then, so landing on that section is landing at the top.
-  useScrollTarget(categoriesFirst ? "categories" : null, true, () => window.scrollTo?.(0, 0));
+  const categories = useRef<HTMLDivElement>(null);
+  useScrollTarget(params.get("section") === "categories" ? "categories" : null, true,
+    () => categories.current?.scrollIntoView?.({ block: "start" }));
+
+  // The hero always shows the current month and the calendar the chosen one. While they are the
+  // same month they share its read.
+  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
+  const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
+  const month = selectedMonth ?? latest;
+  const [latestKey, monthKey] = [latest, month].map((value) => monthParam(value.yearCe, value.month));
+  const current = useDaily(latestKey);
+  const other = useDaily(monthKey === latestKey ? null : monthKey);
   return (
     <div className="space-y-6">
-      {categoriesFirst && <CategoryBreakdown />}
-      <DailySpending />
+      <SpendingHero month={latest} daily={current} />
+      <div ref={categories} className="scroll-mt-[calc(1rem+env(safe-area-inset-top))]"><CategoryBreakdown /></div>
+      <DailySpending daily={monthKey === latestKey ? current : other} month={month} latest={latest} onMonth={setSelectedMonth} />
       <MonthlyHistory />
-      {!categoriesFirst && <CategoryBreakdown />}
     </div>
   );
 }
 
-function DailySpending() {
-  const { summary } = useSession();
-  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
-  const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
-  const month = selectedMonth ?? latest;
-  const monthKey = monthParam(month.yearCe, month.month);
-  const { data, loading, refreshing, error, retry } = useDaily(monthKey);
+function DailySpending({ daily, month, latest, onMonth }: {
+  daily: Resource<DailyAnalytics>;
+  month: YearMonth;
+  latest: YearMonth;
+  onMonth: (month: YearMonth) => void;
+}) {
+  const { data, loading, refreshing, error, retry } = daily;
   const busy = loading || refreshing;
 
   return (
     <>
       <Card className="spending-calendar-card" busy={busy}>
         <CardTitle>ปฏิทินรายจ่าย</CardTitle>
-        <MonthPicker value={month} onChange={setSelectedMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
+        <MonthPicker value={month} onChange={onMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
         {error ? <div className="mt-4"><InlineError onRetry={retry} /></div>
-          : <MonthCalendar key={monthKey} data={data} month={month} />}
+          : <MonthCalendar key={monthParam(month.yearCe, month.month)} data={data} month={month} />}
       </Card>
       {!error && <CumulativeChart data={data} busy={busy} />}
     </>

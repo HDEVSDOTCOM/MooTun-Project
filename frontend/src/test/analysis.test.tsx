@@ -169,14 +169,13 @@ describe("Analysis", () => {
     expect(screen.getAllByText("50.00%").length).toBe(2);
   });
 
-  it("puts the category card first for the rich menu's หมวด/งบ link", () => {
-    render(<Analysis />);
-    let titles = screen.getAllByRole("heading").map((node) => node.textContent);
-    expect(titles.indexOf("ประวัติรายรับรายจ่าย")).toBeLessThan(titles.indexOf("รายจ่ายตามหมวด"));
-    cleanup();
-    render(<Analysis />, "/analysis?section=categories");
-    titles = screen.getAllByRole("heading").map((node) => node.textContent);
-    expect(titles.indexOf("รายจ่ายตามหมวด")).toBeLessThan(titles.indexOf("ประวัติรายรับรายจ่าย"));
+  it("keeps one order of blocks, also for the rich menu's หมวด/งบ link", () => {
+    for (const path of ["/analysis", "/analysis?section=categories"]) {
+      render(<Analysis />, path);
+      expect(screen.getAllByRole("heading").map((node) => node.textContent), path).toEqual(
+        ["ก.พ. 2569", "รายจ่ายตามหมวด", "ปฏิทินรายจ่าย", "รายจ่ายสะสมเทียบเดือนก่อน", "ประวัติรายรับรายจ่าย"]);
+      cleanup();
+    }
   });
 
   it("shows an empty state instead of a flat chart", () => {

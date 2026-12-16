@@ -276,9 +276,9 @@ export function useMe<T>(path: string | null, version = 0): Resource<T> {
   };
 }
 
-// Omit month to use the server's current Bangkok month.
-export function useDaily(month?: string): Resource<DailyAnalytics> {
-  return useMe<DailyAnalytics>(dailyPath(month), useDataVersion());
+// Omit month to use the server's current Bangkok month; null reads nothing.
+export function useDaily(month?: string | null): Resource<DailyAnalytics> {
+  return useMe<DailyAnalytics>(month === null ? null : dailyPath(month), useDataVersion());
 }
 
 export function useInsights(): Resource<Insights> {
