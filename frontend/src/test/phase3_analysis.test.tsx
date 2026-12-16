@@ -54,7 +54,8 @@ it.each([[true, "auto"], [false, "smooth"]] as const)("navigates to a prior-mont
   const row = await screen.findByText("รองเท้าไปเรียน");
   const target = row.closest("[data-day]");
   expect(target?.id).toBe("transactions-2026-11-29");
-  expect(document.activeElement).toBe(target);
+  // The focus and the scroll happen in an effect, which can run after the rows are on screen.
+  await waitFor(() => expect(document.activeElement).toBe(target));
   expect(scroll).toHaveBeenCalledWith({ block: "start", behavior });
   expect(scroll.mock.results[0].value).toBe("2026-11-29");
   expect(requests.mock.calls.some(([path]) => path === "/api/me/transactions?month=2026-11")).toBe(true);

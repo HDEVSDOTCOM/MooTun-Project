@@ -35,7 +35,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 7 | Motion | owner | not started |
 | 8 | Unseen screens and real phones | owner, on devices | not started |
 
-Phase 1 leftovers: not tried inside LINE on a real phone (phase 8). Segmented controls, the sheet's close button, the quick-day chips, retry buttons and the TripFund link have no pressed state (not in §4's list). The category and start-page radio groups do not have the arrow keys yet. `phase3_analysis.test.tsx` "navigates to a prior-month day" can fail about 1 run in 14, on `602641d` code too: it checks focus before the effect has run.
+Phase 1 leftovers: not tried inside LINE on a real phone (phase 8). Segmented controls, the sheet's close button, the quick-day chips, retry buttons and the TripFund link have no pressed state (not in §4's list). The category and start-page radio groups do not have the arrow keys yet.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 
