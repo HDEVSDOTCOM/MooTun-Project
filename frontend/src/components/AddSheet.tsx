@@ -17,7 +17,9 @@ import {
   BottomSheetDialog,
   CONFLICT_HINT,
   EARLIEST_TRANSACTION_DATE,
+  errorAfter,
   FALLBACK_FIELD_HINT,
+  fieldProps,
   isTransactionTime,
   MAX_TRANSACTION_DESCRIPTION,
   SheetDone,
@@ -25,44 +27,213 @@ import {
   validateTime,
   type FieldError,
   type Kind,
+  type SheetValues,
 } from "./TransactionSheetFields";
 import { btnPrimary, InlineError, Skeleton } from "./ui";
 
+const PATH = "/api/me/transactions";
 const DONE_MS = 800;
+const ANSWER_LOST = "ยังไม่ทราบผลการบันทึก กรุณากดบันทึกอีกครั้ง ระบบจะไม่บันทึกรายการซ้ำ";
+
+type Payload = Omit<AddTransactionBody, "request_id">;
 
 // Fields arrive from a network response and are not trusted until checked against the form rules.
-export type AddPrefill = Partial<Record<keyof Omit<AddTransactionBody, "request_id">, unknown>>;
+export type AddPrefill = Partial<Record<keyof Payload, unknown>>;
+
+// A save the server may have carried out, whether or not its answer arrived.
+interface Sent {
+  id: string;
+  payload: Payload;
+  // Known once the server has confirmed it.
+  row: TransactionItem | null;
+  // An edit of that row was sent too, so it may no longer hold `payload`.
+  edited: boolean;
+}
+
+const samePayload = (a: Payload, b: Payload) => JSON.stringify(a) === JSON.stringify(b);
+const status = (error: unknown) => (error instanceof ApiError ? error.status : 0);
+// The row is gone, as opposed to an account the row names (that answer carries a field).
+const rowGone = (error: unknown) => error instanceof ApiError && error.status === 404 && !error.field;
+
+async function write(method: "POST" | "PATCH", path: string, token: string,
+  body: AddTransactionBody | Payload): Promise<TransactionItem> {
+  const row = await sendMe<TransactionItem>(method, path, token, body);
+  if (!row) throw new ApiError(500, "DATA_UNAVAILABLE");
+  return row;
+}
 
 interface Props {
   initialType?: Kind;
   prefill?: AddPrefill;
+  // False while the app is hidden or reconnecting: nothing is drawn, what was typed waits here.
+  shown?: boolean;
   onClose: () => void;
-  onSaved: (item: TransactionItem) => void;
+  // Also called with what is known (null: perhaps nothing) when a save of unknown outcome is let go.
+  onSaved: (item: TransactionItem | null) => void;
 }
 
-export function AddSheet({ initialType = "expense", prefill, onClose, onSaved }: Props) {
+/**
+ * Hiding the app takes every page off the screen (session.tsx), but this component stays mounted
+ * above them, so the draft lives in its state: in memory only, and gone as soon as it unmounts.
+ */
+export function AddSheet({ initialType = "expense", prefill, shown = true, onClose, onSaved }: Props) {
+  const { token, requireAuth } = useSession();
   const categories = useCategories();
-  const busy = useRef(false);
+  const [values, setValues] = useState<SheetValues | null>(null);
+  const [sending, setSending] = useState(false);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState<TransactionItem | null>(null);
+  const sent = useRef<Sent | null>(null);
+  // The save being waited for. Hiding the app lets go of it: its answer may never come.
+  const turn = useRef<object | null>(null);
+  const mounted = useRef(false);
+  const latest = useRef(values);
+  latest.current = values;
+
+  if (!values && categories.data) setValues(startingValues(categories.data, initialType, prefill));
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (shown || saved || !turn.current) return;
+    turn.current = null;
+    setSending(false);
+    setErrorMessage(ANSWER_LOST);
+  }, [shown, saved]);
+
+  const finish = useRef(() => {});
+  finish.current = () => {
+    onSaved(saved);
+    onClose();
+  };
+  useEffect(() => {
+    if (!saved) return;
+    // Saved while the app was hidden: there is nothing to come back to.
+    if (!shown) {
+      finish.current();
+      return;
+    }
+    const timer = window.setTimeout(() => finish.current(), DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved, shown]);
 
   const close = () => {
-    if (busy.current) return;
+    if (turn.current) return;
+    // The last save may have gone through after all; the lists will tell.
+    if (sent.current) onSaved(sent.current.row);
     onClose();
   };
 
+  /**
+   * One entry makes one row. A save of unknown outcome is settled with its own request_id before
+   * anything else is sent; if it did go through, newer values edit that row.
+   * Null when the app was hidden between two steps: the rest waits for the next tap.
+   */
+  const store = async (payload: Payload, auth: string, live: () => boolean): Promise<TransactionItem | null> => {
+    const forget = (pair: Sent) => {
+      if (sent.current === pair) sent.current = null;
+    };
+    const pair = sent.current;
+    if (pair) {
+      const same = !pair.edited && samePayload(pair.payload, payload);
+      if (!pair.row) {
+        try {
+          pair.row = await write("POST", PATH, auth, { request_id: pair.id, ...pair.payload });
+        } catch (error) {
+          // Only these say that the first try saved nothing, or that its row was deleted since.
+          if (status(error) !== 404 && status(error) !== 422) throw error;
+          forget(pair);
+          if (same && !rowGone(error)) throw error;
+        }
+      }
+      if (pair.row && same) return pair.row;
+      if (!live()) return null;
+      if (pair.row) {
+        pair.edited = true;
+        try {
+          // An edit without account_id would keep the account of the first try.
+          return await write("PATCH", `${PATH}/${pair.row.id}`, auth, { ...payload, account_id: payload.account_id ?? null });
+        } catch (error) {
+          if (!rowGone(error)) throw error;
+          forget(pair);
+          if (!live()) return null;
+        }
+      }
+    }
+    const fresh: Sent = { id: createRequestId(), payload, row: null, edited: false };
+    sent.current = fresh;
+    try {
+      fresh.row = await write("POST", PATH, auth, { request_id: fresh.id, ...payload });
+      return fresh.row;
+    } catch (error) {
+      // Refused outright, so there is nothing to settle later.
+      if ([404, 409, 422].includes(status(error))) forget(fresh);
+      throw error;
+    }
+  };
+
+  const save = async (payload: Payload, reloadAccounts: () => void) => {
+    if (!token || turn.current) return;
+    const mine = {};
+    const typed = latest.current;
+    const live = () => turn.current === mine;
+    turn.current = mine;
+    setSending(true);
+    setFieldError(null);
+    setErrorMessage(null);
+    try {
+      const row = await store(payload, token, live);
+      // An answer that outlived its wait still counts if nothing was typed or sent since.
+      if (row && (live() || (mounted.current && !turn.current && latest.current === typed))) {
+        turn.current = mine;
+        setSaved(row);
+      } else onSaved(row);
+    } catch (error) {
+      if (!live()) return;
+      turn.current = null;
+      setSending(false);
+      if (status(error) === 401) requireAuth();
+      else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
+        reloadAccounts();
+        setFieldError({ field: error.field, message: error.detail ?? "ไม่พบบัญชี" });
+      } else if (error instanceof ApiError && error.code === "INVALID_FIELD" && error.field && error.field !== "body") {
+        setFieldError({ field: error.field, message: error.detail ?? FALLBACK_FIELD_HINT });
+      } else if (error instanceof ApiError && error.code === "CONFLICT") {
+        setErrorMessage(error.detail ?? CONFLICT_HINT);
+      } else {
+        setErrorMessage(sent.current ? ANSWER_LOST : "");
+      }
+    }
+  };
+
+  if (!shown) return null;
+
   let body: ReactNode;
-  if (categories.error) {
+  if (saved) {
+    body = <SheetDone title="บันทึกเรียบร้อยแล้ว" />;
+  } else if (categories.error) {
     body = <InlineError onRetry={categories.retry} />;
-  } else if (categories.data) {
+  } else if (categories.data && values) {
     body = (
       <AddForm
         categories={categories.data}
-        initialType={initialType}
-        prefill={prefill}
-        busy={busy}
-        onDone={(created) => {
-          onSaved(created);
-          onClose();
+        values={values}
+        sending={sending}
+        fieldError={fieldError}
+        errorMessage={errorMessage}
+        onChange={(change) => {
+          setValues({ ...values, ...change });
+          setFieldError(errorAfter(fieldError, change));
         }}
+        onRefuse={(error) => {
+          setErrorMessage(null);
+          setFieldError(error);
+        }}
+        onSave={(payload, reloadAccounts) => void save(payload, reloadAccounts)}
       />
     );
   } else {
@@ -80,20 +251,8 @@ export function AddSheet({ initialType = "expense", prefill, onClose, onSaved }:
   );
 }
 
-interface FormProps {
-  categories: Categories;
-  initialType: Kind;
-  prefill?: AddPrefill;
-  busy: { current: boolean };
-  onDone: (item: TransactionItem) => void;
-}
-
 function defaultCategory(categories: Categories, kind: Kind): string {
   return kind === "transfer" ? "โอน" : visibleCategories(categories, kind)[0] ?? "";
-}
-
-function payloadSignature(payload: Omit<AddTransactionBody, "request_id">): string {
-  return JSON.stringify(payload);
 }
 
 function validPrefillDate(value: unknown, today: string): value is string {
@@ -103,87 +262,67 @@ function validPrefillDate(value: unknown, today: string): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) {
-  const { token, requireAuth } = useSession();
+function prefillDescription(value: unknown): string {
+  if (typeof value !== "string" || /[\u0000\uD800-\uDFFF]/u.test(value) || /[\r\n]/.test(value)) return "";
+  const trimmed = value.trim();
+  return trimmed.length <= MAX_TRANSACTION_DESCRIPTION ? trimmed : "";
+}
+
+function startingValues(categories: Categories, initialType: Kind, prefill: AddPrefill = {}): SheetValues {
+  const { transaction_type: type, amount_baht: amount, category } = prefill;
+  const kind = type === "expense" || type === "income" || type === "transfer" ? type : initialType;
+  const normalized = normalizeAmount(typeof amount === "string" ? amount : "");
+  const today = bangkokToday();
+  return {
+    kind,
+    amount: normalized.ok ? normalized.value : "",
+    category: kind !== "transfer" && typeof category === "string" && categories[kind].includes(category)
+      ? category : defaultCategory(categories, kind),
+    description: prefillDescription(prefill.description),
+    date: validPrefillDate(prefill.occurred_on, today) ? prefill.occurred_on : today,
+    time: isTransactionTime(prefill.occurred_time) ? prefill.occurred_time : "",
+    source: null,
+    destination: undefined,
+  };
+}
+
+interface FormProps {
+  categories: Categories;
+  values: SheetValues;
+  sending: boolean;
+  fieldError: FieldError | null;
+  errorMessage: string | null;
+  onChange: (change: Partial<SheetValues>) => void;
+  onRefuse: (error: FieldError) => void;
+  onSave: (payload: Payload, reloadAccounts: () => void) => void;
+}
+
+function AddForm({ categories, values, sending, fieldError, errorMessage, onChange, onRefuse, onSave }: FormProps) {
   const accounts = useAccountChoices();
-  const [source, setSource] = useState<number | null>(null);
-  const [destination, setDestination] = useState<number | null | undefined>();
-  const [kind, setKind] = useState<Kind>(() => {
-    const value = prefill?.transaction_type;
-    return value === "expense" || value === "income" || value === "transfer" ? value : initialType;
-  });
-  const [amount, setAmount] = useState(() => {
-    const value = prefill?.amount_baht;
-    if (typeof value !== "string") return "";
-    const normalized = normalizeAmount(value);
-    return normalized.ok ? normalized.value : "";
-  });
-  const [category, setCategory] = useState(() => {
-    const value = prefill?.category;
-    return kind !== "transfer" && typeof value === "string" && categories[kind].includes(value)
-      ? value : defaultCategory(categories, kind);
-  });
-  const [description, setDescription] = useState(() => {
-    const value = prefill?.description;
-    if (typeof value !== "string" || /[\u0000\uD800-\uDFFF]/u.test(value) || /[\r\n]/.test(value)) return "";
-    const trimmed = value.trim();
-    return trimmed.length <= MAX_TRANSACTION_DESCRIPTION ? trimmed : "";
-  });
-  const [date, setDate] = useState(() => {
-    const today = bangkokToday();
-    const value = prefill?.occurred_on;
-    return validPrefillDate(value, today) ? value : today;
-  });
-  const [time, setTime] = useState(() => {
-    const value = prefill?.occurred_time;
-    return isTransactionTime(value) ? value : "";
-  });
-  const [sending, setSending] = useState(false);
-  const [fieldError, setFieldError] = useState<FieldError | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const timers = useRef<number[]>([]);
-  // Reuse the same request_id when retrying identical values; mint a fresh id if any value changes.
-  const pendingRequest = useRef<{ signature: string; id: string } | null>(null);
-
-  useEffect(() => () => {
-    timers.current.forEach((timer) => window.clearTimeout(timer));
-  }, []);
-
+  const { kind, amount, category, description, date, time, source, destination } = values;
   const visible = kind === "transfer" ? [] : visibleCategories(categories, kind);
   // An AI proposal can arrive in a category the user hid; keep it selectable.
   const options = kind === "transfer" || visible.includes(category) ? visible : [category, ...visible];
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
-  const switchKind = (next: Kind) => {
-    if (next === kind) return;
-    setKind(next);
-    setCategory(defaultCategory(categories, next));
-    setFieldError(null);
-  };
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!token || busy.current) return;
-    setErrorMessage(null);
     const normalized = normalizeAmount(amount);
     if (!normalized.ok) {
-      setFieldError({ field: "amount_baht", message: normalized.error });
+      onRefuse({ field: "amount_baht", message: normalized.error });
       return;
     }
-
     const timeError = validateTime(time, event.currentTarget);
     if (timeError) {
-      setFieldError(timeError);
+      onRefuse(timeError);
       return;
     }
     const accountError = kind === "transfer" ? transferAccountError(source, destination, accounts.data) : null;
     if (accountError) {
-      setFieldError({ field: "to_account_id", message: accountError });
+      onRefuse({ field: "to_account_id", message: accountError });
       return;
     }
-
-    const basePayload = {
+    onSave({
       transaction_type: kind,
       amount_baht: normalized.value,
       category,
@@ -192,85 +331,21 @@ function AddForm({ categories, initialType, prefill, busy, onDone }: FormProps) 
       occurred_time: time || null,
       ...(source !== null ? { account_id: source } : {}),
       ...(kind === "transfer" ? { to_account_id: destination } : {}),
-    };
-    const signature = payloadSignature(basePayload);
-    if (pendingRequest.current?.signature !== signature) {
-      pendingRequest.current = { signature, id: createRequestId() };
-    }
-    const body: AddTransactionBody = {
-      request_id: pendingRequest.current.id,
-      ...basePayload,
-    };
-
-    busy.current = true;
-    setSending(true);
-    setFieldError(null);
-    try {
-      const created = await sendMe<TransactionItem>("POST", "/api/me/transactions", token, body);
-      if (!created) throw new ApiError(500, "DATA_UNAVAILABLE");
-      pendingRequest.current = null;
-      setDone(true);
-      timers.current.push(window.setTimeout(() => onDone(created), DONE_MS));
-    } catch (error) {
-      busy.current = false;
-      setSending(false);
-      if (error instanceof ApiError && error.status === 401) requireAuth();
-      else if (error instanceof ApiError && error.code === "NOT_FOUND" && error.field) {
-        accounts.retry();
-        setFieldError({ field: error.field, message: error.detail ?? "ไม่พบบัญชี" });
-      } else if (error instanceof ApiError && error.code === "INVALID_FIELD" && error.field && error.field !== "body") {
-        setFieldError({ field: error.field, message: error.detail ?? FALLBACK_FIELD_HINT });
-      } else if (error instanceof ApiError && error.code === "CONFLICT") {
-        setErrorMessage(error.detail ?? CONFLICT_HINT);
-      } else {
-        setErrorMessage("");
-      }
-    }
+    }, accounts.retry);
   };
 
-  if (done) {
-    return <SheetDone title="บันทึกเรียบร้อยแล้ว" />;
-  }
-
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
+    <form onSubmit={submit} noValidate className="space-y-4">
       <TransactionFormFields
-        kind={kind}
-        amount={amount}
-        category={category}
+        {...fieldProps(values, onChange)}
+        onKindChange={(next) => {
+          if (next !== kind) onChange({ kind: next, category: defaultCategory(categories, next) });
+        }}
         categories={options}
         lookup={lookup}
-        description={description}
-        date={date}
-        time={time}
         fieldError={fieldError}
         accounts={accounts}
-        source={source}
-        destination={destination}
-        onSourceChange={(next) => { setSource(next); setFieldError(null); }}
-        onDestinationChange={(next) => { setDestination(next); setFieldError(null); }}
         autoFocusAmount
-        onKindChange={switchKind}
-        onAmountChange={(next) => {
-          setAmount(next);
-          if (fieldError?.field === "amount_baht") setFieldError(null);
-        }}
-        onCategoryChange={(next) => {
-          setCategory(next);
-          if (fieldError?.field === "category") setFieldError(null);
-        }}
-        onDescriptionChange={(next) => {
-          setDescription(next);
-          if (fieldError?.field === "description") setFieldError(null);
-        }}
-        onDateChange={(next) => {
-          setDate(next);
-          if (fieldError?.field === "occurred_on") setFieldError(null);
-        }}
-        onTimeChange={(next) => {
-          setTime(next);
-          if (fieldError?.field === "occurred_time") setFieldError(null);
-        }}
       />
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}

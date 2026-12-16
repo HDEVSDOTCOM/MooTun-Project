@@ -10,12 +10,15 @@ import {
   bangkokToday,
   BottomSheetDialog,
   CONFLICT_HINT,
+  errorAfter,
   FALLBACK_FIELD_HINT,
+  fieldProps,
   SheetDone,
   TransactionFormFields,
   validateTime,
   type FieldError,
   type Kind,
+  type SheetValues,
 } from "./TransactionSheetFields";
 import { btnPrimary, btnSecondary, InlineError, Skeleton } from "./ui";
 
@@ -57,20 +60,22 @@ function startingCategory(categories: Categories, kind: Kind, original: Transact
     : visibleCategories(categories, kind).at(-1) ?? "";
 }
 
-interface Draft {
-  kind: Kind;
-  amount: string;
-  category: string;
-  description: string;
-  date: string;
-  time: string;
-  source: number | null;
-  destination: number | null | undefined;
+function storedValues(categories: Categories, item: TransactionItem): SheetValues {
+  return {
+    kind: item.transaction_type,
+    amount: item.amount_baht,
+    category: startingCategory(categories, item.transaction_type, item),
+    description: item.description ?? "",
+    date: item.occurred_on,
+    time: item.occurred_time ?? "",
+    source: item.account_id ?? null,
+    destination: item.to_account_id ?? undefined,
+  };
 }
 
 // Hiding the app drops every rendered value (session.tsx), which unmounts this sheet.
 // Remember which sheet was open and what was typed, in memory only, until it closes.
-let open: { id: number; fromChat: boolean; draft: Draft | null } | null = null;
+let open: { id: number; fromChat: boolean; draft: SheetValues | null } | null = null;
 
 export const rememberedEdit = Object.assign(
   (): { id: number; fromChat: boolean } | null => (open ? { id: open.id, fromChat: open.fromChat } : null),
@@ -176,21 +181,13 @@ interface FormProps {
 function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
   const accounts = useAccountChoices();
-  const [saved] = useState(() => (open?.id === item.id ? open.draft : null));
-  const [kind, setKind] = useState<Kind>(saved?.kind ?? item.transaction_type);
-  const [amount, setAmount] = useState(saved?.amount ?? item.amount_baht);
-  const [category, setCategory] = useState(
-    () => saved?.category ?? startingCategory(categories, item.transaction_type, item),
-  );
-  const [description, setDescription] = useState(saved?.description ?? item.description ?? "");
-  const [date, setDate] = useState(saved?.date ?? item.occurred_on);
-  const [time, setTime] = useState(saved?.time ?? item.occurred_time ?? "");
-  const [source, setSource] = useState(saved ? saved.source : item.account_id ?? null);
-  const [destination, setDestination] = useState(saved ? saved.destination : item.to_account_id ?? undefined);
+  const [values, setValues] = useState<SheetValues>(
+    () => (open?.id === item.id && open.draft) || storedValues(categories, item));
+  const { kind, amount, category, description, date, time, source, destination } = values;
 
   useEffect(() => {
-    if (open?.id === item.id) open.draft = { kind, amount, category, description, date, time, source, destination };
-  }, [item.id, kind, amount, category, description, date, time, source, destination]);
+    if (open?.id === item.id) open.draft = values;
+  }, [item.id, values]);
 
   const [sending, setSending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -213,12 +210,9 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   const options = categoryOptions(categories, kind, item);
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
 
-  const switchKind = (next: Kind) => {
-    if (next === kind) return;
-    setKind(next);
-    // Back to the original type restores the original category, legacy ones included.
-    setCategory(startingCategory(categories, next, item));
-    setFieldError(null);
+  const change = (next: Partial<SheetValues>) => {
+    setValues({ ...values, ...next });
+    setFieldError(errorAfter(fieldError, next));
   };
 
   const run = async (method: Method, title: string, normalizedAmount?: string) => {
@@ -305,43 +299,17 @@ function EditForm({ item, categories, fromChat, busy, onGone, onDone }: FormProp
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       <TransactionFormFields
-        kind={kind}
-        amount={amount}
-        category={category}
+        {...fieldProps(values, change)}
+        onKindChange={(next) => {
+          // Back to the original type restores the original category, legacy ones included.
+          if (next !== kind) change({ kind: next, category: startingCategory(categories, next, item) });
+        }}
         categories={options}
         lookup={lookup}
-        description={description}
-        date={date}
-        time={time}
         fieldError={fieldError}
         accounts={accounts}
-        source={source}
-        destination={destination}
         originalSource={item.account_id}
         originalDestination={item.to_account_id}
-        onSourceChange={(next) => { setSource(next); setFieldError(null); }}
-        onDestinationChange={(next) => { setDestination(next); setFieldError(null); }}
-        onKindChange={switchKind}
-        onAmountChange={(next) => {
-          setAmount(next);
-          if (fieldError?.field === "amount_baht") setFieldError(null);
-        }}
-        onCategoryChange={(next) => {
-          setCategory(next);
-          if (fieldError?.field === "category") setFieldError(null);
-        }}
-        onDescriptionChange={(next) => {
-          setDescription(next);
-          if (fieldError?.field === "description") setFieldError(null);
-        }}
-        onDateChange={(next) => {
-          setDate(next);
-          if (fieldError?.field === "occurred_on") setFieldError(null);
-        }}
-        onTimeChange={(next) => {
-          setTime(next);
-          if (fieldError?.field === "occurred_time") setFieldError(null);
-        }}
       />
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}

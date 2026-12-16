@@ -419,35 +419,35 @@ describe("AddSheet", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("reuses request_id when retrying identical values and generates a new one after editing", async () => {
+  it("settles an unanswered save with its own request_id before it sends edited values", async () => {
     state.send = vi.fn()
       .mockRejectedValueOnce(new ApiError(503, "DATA_UNAVAILABLE"))
       .mockRejectedValueOnce(new ApiError(409, "CONFLICT"))
-      .mockResolvedValueOnce(ITEM);
+      .mockResolvedValue(ITEM);
     renderAddSheet();
 
     fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "50" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    const firstId = (state.send.mock.calls[0][3] as { request_id: string }).request_id;
+    const first = state.send.mock.calls[0][3] as { request_id: string };
+    expect(first.request_id).toMatch(/^[0-9a-f]{32}$/);
 
     // Retry with identical values -> same request_id
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    const retryId = (state.send.mock.calls[1][3] as { request_id: string }).request_id;
-    expect(retryId).toBe(firstId);
+    expect(state.send.mock.calls[1][3]).toEqual(first);
     expect(screen.getByRole("alert").textContent).toContain("มีคำสั่งอื่นทำงานพร้อมกัน");
 
-    // Change a value -> new request_id
+    // Change a value -> the first save is settled, then its row is edited instead of adding another
     fireEvent.change(screen.getByLabelText("จำนวนเงิน"), { target: { value: "60" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "บันทึก" }));
     });
-    const changedId = (state.send.mock.calls[2][3] as { request_id: string }).request_id;
-    expect(changedId).toMatch(/^[0-9a-f]{32}$/);
-    expect(changedId).not.toBe(firstId);
+    expect(state.send.mock.calls[2]).toEqual(["POST", "/api/me/transactions", "tok", first]);
+    expect(state.send.mock.calls[3]).toEqual(["PATCH", "/api/me/transactions/7", "tok", expect.objectContaining({ amount_baht: "60" })]);
+    expect(state.send).toHaveBeenCalledTimes(4);
   });
 
   it("prevents double submit while a POST is in flight", async () => {

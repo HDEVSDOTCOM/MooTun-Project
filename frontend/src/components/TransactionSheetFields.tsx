@@ -36,6 +36,43 @@ export function dayBefore(date: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
+// Everything both sheets let the user fill in.
+export interface SheetValues {
+  kind: Kind;
+  amount: string;
+  category: string;
+  description: string;
+  date: string;
+  time: string;
+  source: number | null;
+  destination: number | null | undefined;
+}
+
+const API_FIELDS: Partial<Record<keyof SheetValues, string>> = {
+  amount: "amount_baht", category: "category", description: "description", date: "occurred_on", time: "occurred_time",
+};
+
+// Changing a field drops its own error; changing the type or an account drops any.
+export function errorAfter(error: FieldError | null, change: Partial<SheetValues>): FieldError | null {
+  const keys = Object.keys(change) as (keyof SheetValues)[];
+  return error && keys.every((key) => API_FIELDS[key] && API_FIELDS[key] !== error.field) ? error : null;
+}
+
+// The value and handler props of TransactionFormFields for one values object. The type has its
+// own handler in each sheet, which picks the category that goes with it.
+export function fieldProps(values: SheetValues, onChange: (change: Partial<SheetValues>) => void) {
+  return {
+    ...values,
+    onSourceChange: (source: number | null) => onChange({ source }),
+    onDestinationChange: (destination: number | null | undefined) => onChange({ destination }),
+    onAmountChange: (amount: string) => onChange({ amount }),
+    onCategoryChange: (category: string) => onChange({ category }),
+    onDescriptionChange: (description: string) => onChange({ description }),
+    onDateChange: (date: string) => onChange({ date }),
+    onTimeChange: (time: string) => onChange({ time }),
+  };
+}
+
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled])";
 
 interface DialogProps {
