@@ -43,7 +43,7 @@ export function Summary() {
       <SheetStoppedNotice />
       {/* As on the other cards, no old totals beside an error: they would pass for current ones. */}
       {!summaryError ? summary && <Totals data={summary} busy={summaryRefreshing} />
-        : summaryRefreshing ? <Skeleton className="h-[17.3rem] rounded-3xl" />
+        : summaryRefreshing ? <Skeleton className="h-[19rem] rounded-3xl" />
           : <InlineError onRetry={summary ? refreshSummary : reload} />}
       <FromPig insights={insights} tipsExpected={tipsExpected(summary)} />
       <Checklist checklist={insights.data?.checklist ?? null} loading={insights.loading} />
@@ -143,10 +143,10 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
           <Amount kind="income" value={data.income_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
       </div>
-      <HeroComparison daily={daily} className="mt-3" />
-      <p className="mt-1 text-xs">
-        {data.transaction_count} รายการ · รายรับลบรายจ่าย ไม่ใช่เงินในธนาคาร
-      </p>
+      <div className="mt-3 space-y-1">
+        <HeroComparison daily={daily} />
+        <p className="text-xs">{data.transaction_count} รายการ · รายรับลบรายจ่าย ไม่ใช่เงินในธนาคาร</p>
+      </div>
     </HeroCard>
   );
 }
