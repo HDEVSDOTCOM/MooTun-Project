@@ -13,9 +13,9 @@ vi.mock("../liff", () => ({
   login: vi.fn(), tripFundUrl: () => null, canSendToChat: () => false,
 }));
 const chart = vi.hoisted(() => ({ line: vi.fn() }));
-vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas />, Line: (props: { "aria-label": string }) => {
+vi.mock("react-chartjs-2", () => ({ Bar: () => <canvas />, Line: (props: { "aria-label": string; onClick: () => void }) => {
   chart.line(props);
-  return <canvas role="img" aria-label={props["aria-label"]} />;
+  return <canvas role="img" aria-label={props["aria-label"]} onClick={props.onClick} />;
 } }));
 
 const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
@@ -106,4 +106,39 @@ it("draws only the current days to date and makes the previous series dashed", a
   expect(data.datasets[0].borderDash).toBeUndefined();
   expect(data.datasets[1].borderDash).toEqual([5, 4]);
   expect(options.animation).toBe(false);
+});
+
+// The chart is a stand-in here, with days 10px apart from the canvas's left edge.
+function tap(clientX: number) {
+  chart.line.mock.calls.at(-1)![0].ref.current = { scales: { x: { getValueForPixel: (x: number) => Math.round(x / 10) } } };
+  fireEvent.click(screen.getByRole("img", { name: /^กราฟรายจ่ายสะสม/ }), { clientX });
+}
+const readout = () => screen.getByText(/^(แตะกราฟ|ยอดสะสมถึงวันที่ \d+$)/).parentElement!;
+
+it("shows the running total of a tapped day for both months, and keeps the table", () => {
+  render(<CumulativeChart data={daily} />);
+  expect(readout().textContent).toBe("แตะกราฟเพื่อดูยอดสะสมรายวันธ.ค. 2569พ.ย. 2569");
+  tap(80);
+  expect(readout().textContent).toBe("ยอดสะสมถึงวันที่ 9ธ.ค. 2569฿9,819.00พ.ย. 2569฿7,505.00");
+  expect(chart.line.mock.calls.at(-1)![0].options.plugins.dayLine.index).toBe(8);
+  // Today's running total is the server's own.
+  tap(123);
+  expect(readout().textContent).toContain(`฿${"11,116.50"}`);
+  expect(readout().textContent).toContain(`฿${"8,424.25"}`);
+  expect(within(screen.getByRole("table", { name: /ยอดรายจ่ายสะสมถึงวันที่ 13/ })).getAllByRole("row")).toHaveLength(2);
+});
+
+it("says so for a day still to come, and takes a shorter month whole", () => {
+  render(<CumulativeChart data={daily} />);
+  tap(345); // Right of the last day still means the last day.
+  expect(readout().textContent).toBe("ยอดสะสมถึงวันที่ 31ธ.ค. 2569ยังไม่ถึงวันที่ 31พ.ย. 2569฿10,644.75");
+});
+
+it("forgets the tapped day when another month is shown, and keeps it when the same one is read again", () => {
+  const { rerender } = render(<CumulativeChart data={daily} />);
+  tap(40);
+  rerender(<CumulativeChart data={{ ...daily }} busy />);
+  expect(readout().textContent).toContain("ยอดสะสมถึงวันที่ 5");
+  rerender(<CumulativeChart data={previewRead("/api/me/analytics/daily?month=2026-11") as DailyAnalytics} />);
+  expect(readout().textContent).toContain("แตะกราฟ");
 });

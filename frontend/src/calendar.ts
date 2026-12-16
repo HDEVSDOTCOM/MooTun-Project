@@ -24,6 +24,15 @@ export function spendingLevel(value: number, max: number): number {
   return value > 0 && max > 0 ? Number((4n * BigInt(value) + BigInt(max) - 1n) / BigInt(max)) : 0;
 }
 
+/**
+ * What was spent up to and including a day of the month, in exact satang. A month shorter than that
+ * day is taken whole, as the server compares them; a day still to come (after the cutoff) has none.
+ */
+export function runningTotal(expenses: readonly number[], day: number, cutoff = expenses.length): number | null {
+  if (day > cutoff && cutoff < expenses.length) return null;
+  return expenses.slice(0, day).reduce((total, value) => total + value, 0);
+}
+
 /** Integer satang for drawing only. Days beyond the cutoff have no plotted point. */
 export function cumulativeSatang(expenses: readonly number[], cutoff = expenses.length): (number | null)[] {
   let total = 0;

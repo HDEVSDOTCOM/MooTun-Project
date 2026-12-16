@@ -8,6 +8,7 @@ import { Amount, amountRem } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
+import { HeroComparison } from "../components/HeroComparison";
 import { Checklist, checklistFinished } from "../components/Checklist";
 import { InsightCard, InsightCardSkeleton } from "../components/InsightCard";
 import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
@@ -18,7 +19,7 @@ import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton, SkeletonR
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { isNegative, monthLabel, monthParam } from "../money";
-import { useInsights, useMe, useSession } from "../session";
+import { useDaily, useInsights, useMe, useSession } from "../session";
 
 // Each block enters a little after the one above it (see .rise in index.css).
 const step = (index: number) => ({ "--i": index }) as CSSProperties;
@@ -42,14 +43,14 @@ export function Summary() {
       <SheetStoppedNotice />
       {/* As on the other cards, no old totals beside an error: they would pass for current ones. */}
       {!summaryError ? summary && <Totals data={summary} busy={summaryRefreshing} />
-        : summaryRefreshing ? <Skeleton className="h-[17.3rem] rounded-3xl" />
+        : summaryRefreshing ? <Skeleton className="h-[19rem] rounded-3xl" />
           : <InlineError onRetry={summary ? refreshSummary : reload} />}
       <FromPig insights={insights} tipsExpected={tipsExpected(summary)} />
-      <Shortcuts />
-      <AccountsSection accounts={accounts} />
       <Checklist checklist={insights.data?.checklist ?? null} loading={insights.loading} />
-      {summary && <TopCategories data={summary} />}
+      <Shortcuts />
       <Recent accounts={accounts.data} onSelect={setEditing} />
+      {summary && <TopCategories data={summary} />}
+      <AccountsSection accounts={accounts} />
       {editing !== null && (
         <EditSheet
           id={editing}
@@ -111,16 +112,17 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
 const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)";
 
 function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
+  const daily = useDaily(monthParam(data.year_ce, data.month));
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
   const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
     : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
   const room = Math.max(amountRem(data.expense_baht, "expense"), amountRem(data.income_baht, "income"));
   return (
-    <HeroCard tab="summary" className="rise" style={step(0)} busy={busy}>
+    <HeroCard tab="summary" className="rise" style={step(0)} busy={busy || daily.loading || daily.refreshing}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">{monthLabel(data.month, data.year_be)}</h2>
-          <p className="mt-1 text-sm">คงเหลือเดือนนี้</p>
+          <p className="mt-1 text-sm">สุทธิเดือนนี้</p>
         </div>
         <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
@@ -141,9 +143,10 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
           <Amount kind="income" value={data.income_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
       </div>
-      <p className="mt-3 text-xs">
-        {data.transaction_count} รายการ · สุทธิของเดือน ไม่ใช่ยอดเงินในธนาคาร
-      </p>
+      <div className="mt-3 space-y-1">
+        <HeroComparison daily={daily} />
+        <p className="text-xs">{data.transaction_count} รายการ · รายรับลบรายจ่าย ไม่ใช่เงินในธนาคาร</p>
+      </div>
     </HeroCard>
   );
 }
@@ -152,7 +155,7 @@ function TopCategories({ data }: { data: SummaryData }) {
   const path = `/api/me/analytics/categories?month=${monthParam(data.year_ce, data.month)}&type=expense`;
   const { data: totals, error, loading, refreshing, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
-    <Card className="rise" style={step(1)} busy={loading || refreshing}>
+    <Card className="rise" style={step(2)} busy={loading || refreshing}>
       <CardTitle>รายจ่ายตามหมวด</CardTitle>
       {loading && <ShareBarSkeleton />}
       {error && <InlineError onRetry={retry} />}
@@ -168,7 +171,7 @@ function TopCategories({ data }: { data: SummaryData }) {
 function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accounts: Accounts | null }) {
   const { data, error, loading, refreshing, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
   return (
-    <Card className="rise" style={step(2)} busy={loading || refreshing}>
+    <Card className="rise" style={step(1)} busy={loading || refreshing}>
       <CardTitle action={<Link to="/transactions" className={`${btnGhost} -me-3 text-sm`}>ดูทั้งหมด</Link>}>
         รายการล่าสุด
       </CardTitle>

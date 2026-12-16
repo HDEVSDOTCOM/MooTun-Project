@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../session", () => ({
+  useDaily: () => ({ data: null, error: null, loading: true, retry: () => {} }),
   useInsights: () => ({ data: null, error: null, loading: false, retry: () => {} }),
   useSession: () => ({
     phase: state.phase,

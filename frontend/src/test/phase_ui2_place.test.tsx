@@ -146,6 +146,7 @@ it("brings วิเคราะห์ back with its calendar month, history ran
   expect(reads.filter((path) => path.includes("/analytics/")).sort()).toEqual([
     "/api/me/analytics/categories?month=2026-11&type=income",
     "/api/me/analytics/daily?month=2026-11",
+    "/api/me/analytics/daily?month=2026-12", // The hero stays on the current month.
     "/api/me/analytics/monthly?months=12",
   ]);
 });

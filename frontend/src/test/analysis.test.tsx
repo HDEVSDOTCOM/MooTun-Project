@@ -118,12 +118,15 @@ describe("Analysis", () => {
   it("shows exact monthly values and averages in their transaction colors, including zero", () => {
     render(<Analysis />);
     expect(screen.getByTestId("bar")).toBeTruthy();
-    const history = within(screen.getByRole("list", { name: "รายรับ รายจ่าย และคงเหลือรายเดือน" }));
+    const history = within(screen.getByRole("list", { name: "รายรับ รายจ่าย และยอดสุทธิรายเดือน" }));
     for (const amount of ["฿12.34", "฿0.01"]) {
       expect(history.getByText(amountText(amount)).closest(".text-expense-ink")).not.toBeNull();
     }
     expect(history.getByText(amountText("฿500.00")).closest(".text-income-ink")).not.toBeNull();
-    expect(history.getAllByText(amountText("฿0.00")).some((node) => node.closest(".text-expense-ink"))).toBe(true);
+    // February's income. January has no records at all and is only counted.
+    expect(history.getByText(amountText("฿0.00")).closest(".text-income-ink")).not.toBeNull();
+    expect(history.getAllByRole("listitem").map((row) => row.firstElementChild?.firstElementChild?.textContent ?? row.textContent))
+      .toEqual(["ก.พ. 2569", "ธ.ค. 2568", "ไม่มีรายการ 1 เดือน"]);
     for (const [label, amount, className] of [
       ["รายจ่ายเฉลี่ย/เดือน", "−฿6.18", "text-expense-ink"],
       ["รายรับเฉลี่ย/เดือน", "+฿250.00", "text-income-ink"],
@@ -169,14 +172,13 @@ describe("Analysis", () => {
     expect(screen.getAllByText("50.00%").length).toBe(2);
   });
 
-  it("puts the category card first for the rich menu's หมวด/งบ link", () => {
-    render(<Analysis />);
-    let titles = screen.getAllByRole("heading").map((node) => node.textContent);
-    expect(titles.indexOf("ประวัติรายรับรายจ่าย")).toBeLessThan(titles.indexOf("รายจ่ายตามหมวด"));
-    cleanup();
-    render(<Analysis />, "/analysis?section=categories");
-    titles = screen.getAllByRole("heading").map((node) => node.textContent);
-    expect(titles.indexOf("รายจ่ายตามหมวด")).toBeLessThan(titles.indexOf("ประวัติรายรับรายจ่าย"));
+  it("keeps one order of blocks, also for the rich menu's หมวด/งบ link", () => {
+    for (const path of ["/analysis", "/analysis?section=categories"]) {
+      render(<Analysis />, path);
+      expect(screen.getAllByRole("heading").map((node) => node.textContent), path).toEqual(
+        ["ก.พ. 2569", "รายจ่ายตามหมวด", "ปฏิทินรายจ่าย", "รายจ่ายสะสมเทียบเดือนก่อน", "ประวัติรายรับรายจ่าย"]);
+      cleanup();
+    }
   });
 
   it("shows an empty state instead of a flat chart", () => {

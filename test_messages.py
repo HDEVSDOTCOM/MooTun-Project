@@ -130,7 +130,8 @@ def test_monthly_summary_calculates_balance_and_optional_categories() -> None:
     )
     assert "รายรับ 3,000 บาท" in message
     assert "รายจ่าย 1,250 บาท" in message
-    assert "เหลือ 1,750 บาท" in message
+    assert "\nสุทธิ 1,750 บาท\n" in message
+    assert "คงเหลือ" not in message
     assert "บันทึกแล้ว 12 รายการ" in message
     assert "อาหาร 900 บาท" in message
 

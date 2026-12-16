@@ -71,6 +71,20 @@ One look everywhere:
   flow there, because `?date=` scrolls to the group.
 - In the monthly chart expense bars are solid and income bars outlined, and the legend draws the same marks.
 
+Answer first (สรุป and วิเคราะห์):
+- The month's result is "สุทธิ" in the app, the chat summary card and its altText, never "คงเหลือ". "ยอดคงเหลือ" is
+  only for a real account balance. The welcome pictures and `WELCOME_CARDS` keep their old wording for now.
+- สรุป: hero, greeting and tips, checklist while unfinished, shortcuts, recent rows, categories, accounts. The
+  hero's line against the same days of last month is `HeroComparison`; if that read fails only the line goes.
+  The tips card has one fixed link to วิเคราะห์: never parse the advice text.
+- วิเคราะห์: `SpendingHero`, categories, calendar, cumulative chart, history. The order never changes;
+  `?section=categories` scrolls to the categories (`useScrollTarget`). The hero is always the current month.
+  `Analysis` reads the days (`useDaily`) and hands them down, so the hero and the calendar share one read
+  while they show the same month. Months without records fold into one line of the history.
+- The comparison's words live in `comparison.ts`, which must not import the charts: สรุป uses it, and Chart.js stays
+  in the lazy Analysis chunk. A tap on the cumulative chart shows that day's `runningTotal` (whole satang) for both
+  months; the table below it is the accessible version.
+
 Large text (checked at 130% and 200% of the root font): `body` uses `overflow-wrap: break-word`, so a Thai word
 never splits to make room for a neighbour; text the user typed gets `wrap-anywhere` where it shares a row. Rows
 use `flex-wrap` or a container query in rem (`@max-[13.2rem]:`), which follows the root font. Page margins, card

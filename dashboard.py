@@ -112,7 +112,7 @@ def _monthly_card(month: str, income: int, expense: int, comparison: MonthCompar
     hero = _box([
         _text(salutation, "sm", CARD),
         _text(f"สรุป{month}", "lg", CARD, weight="bold"),
-        _text("คงเหลือ", "xs", CARD, margin="lg"),
+        _text("สุทธิ", "xs", CARD, margin="lg"),
         _balance(balance),
     ], paddingAll="16px", spacing="xs", backgroundColor=HERO)
 

@@ -1,16 +1,18 @@
+import { useRef } from "react";
 import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
-import type { CategoryTotals, MonthlySeries } from "../api";
+import type { CategoryTotals, DailyAnalytics, MonthlySeries } from "../api";
 import { barData, barTooltip, chartColors, chartFontSize } from "../charts";
 import { Amount } from "../components/Amount";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { ShareBar, ShareBarSkeleton } from "../components/ShareBar";
+import { SpendingHero } from "../components/SpendingHero";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, SkeletonRows, SkeletonText, transactionOptions } from "../components/ui";
 import { bangkokMonth, fromSatang, monthLabel, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
-import { useDaily, useMe, useSession } from "../session";
+import { useDaily, useMe, useSession, type Resource } from "../session";
 import { useDataVersion } from "../data_version";
 import { useResolvedTheme } from "../theme";
 
@@ -18,47 +20,60 @@ type Range = "3" | "6" | "12";
 type Kind = "expense" | "income";
 
 export function Analysis() {
-  // The rich menu's หมวด/งบ button opens ?section=categories: categories come first.
+  const { summary } = useSession();
+  // The rich menu's หมวด/งบ button opens ?section=categories: the page keeps its order and
+  // brings the categories into view.
   const [params] = useSearchParams();
-  const categoriesFirst = params.get("section") === "categories";
-  // Categories lead the page then, so landing on that section is landing at the top.
-  useScrollTarget(categoriesFirst ? "categories" : null, true, () => window.scrollTo?.(0, 0));
+  const categories = useRef<HTMLDivElement>(null);
+  useScrollTarget(params.get("section") === "categories" ? "categories" : null, true,
+    () => categories.current?.scrollIntoView?.({ block: "start" }));
+
+  // The hero always shows the current month and the calendar the chosen one. While they are the
+  // same month they share its read.
+  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
+  const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
+  const month = selectedMonth ?? latest;
+  const [latestKey, monthKey] = [latest, month].map((value) => monthParam(value.yearCe, value.month));
+  const current = useDaily(latestKey);
+  const other = useDaily(monthKey === latestKey ? null : monthKey);
   return (
     <div className="space-y-6">
-      {categoriesFirst && <CategoryBreakdown />}
-      <DailySpending />
+      <SpendingHero month={latest} daily={current} />
+      <div ref={categories} className="scroll-mt-[calc(1rem+env(safe-area-inset-top))]"><CategoryBreakdown /></div>
+      <DailySpending daily={monthKey === latestKey ? current : other} month={month} latest={latest} onMonth={setSelectedMonth} />
       <MonthlyHistory />
-      {!categoriesFirst && <CategoryBreakdown />}
     </div>
   );
 }
 
-function DailySpending() {
-  const { summary } = useSession();
-  const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
-  const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
-  const month = selectedMonth ?? latest;
-  const monthKey = monthParam(month.yearCe, month.month);
-  const { data, loading, refreshing, error, retry } = useDaily(monthKey);
+function DailySpending({ daily, month, latest, onMonth }: {
+  daily: Resource<DailyAnalytics>;
+  month: YearMonth;
+  latest: YearMonth;
+  onMonth: (month: YearMonth) => void;
+}) {
+  const { data, loading, refreshing, error, retry } = daily;
   const busy = loading || refreshing;
 
   return (
     <>
       <Card className="spending-calendar-card" busy={busy}>
         <CardTitle>ปฏิทินรายจ่าย</CardTitle>
-        <MonthPicker value={month} onChange={setSelectedMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
+        <MonthPicker value={month} onChange={onMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
         {error ? <div className="mt-4"><InlineError onRetry={retry} /></div>
-          : <MonthCalendar key={monthKey} data={data} month={month} />}
+          : <MonthCalendar key={monthParam(month.yearCe, month.month)} data={data} month={month} />}
       </Card>
       {!error && <CumulativeChart data={data} busy={busy} />}
     </>
   );
 }
 
+const hasEntries = (row: MonthlySeries["items"][number]) => row.income_satang !== 0 || row.expense_satang !== 0;
+
 // Monthly averages, as under the ref's history chart. Only months with any entry count, so the
 // months before someone started do not drag the average down. Exact satang, rounded half up.
 export function monthlyAverages(series: MonthlySeries): { expense: string; income: string; months: number } | null {
-  const active = series.items.filter((row) => row.income_satang !== 0 || row.expense_satang !== 0);
+  const active = series.items.filter(hasEntries);
   if (active.length === 0) return null;
   const average = (pick: (row: MonthlySeries["items"][number]) => string) =>
     fromSatang(Math.round(active.reduce((total, row) => total + toSatang(pick(row)), 0) / active.length));
@@ -89,6 +104,7 @@ function MonthlyHistory() {
   const { data, error, loading, refreshing, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
   const averages = data ? monthlyAverages(data) : null;
   const empty = data !== null && averages === null;
+  const idle = data && averages ? data.items.length - averages.months : 0;
   return (
     <Card busy={loading || refreshing}>
       {/* A break between two words, not in the middle of รายจ่าย. */}
@@ -161,16 +177,16 @@ function MonthlyHistory() {
             {/* A ledger list, not a four-column table: exact amounts stay whole even at 320px. */}
             <div className="mt-4 flex justify-between text-sm text-muted">
               <span>เดือน</span>
-              <span>คงเหลือ</span>
+              <span>สุทธิ</span>
             </div>
-            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="@container divide-y divide-dashed divide-line">
-              {[...data.items].reverse().map((row) => {
+            <ul aria-label="รายรับ รายจ่าย และยอดสุทธิรายเดือน" className="@container divide-y divide-dashed divide-line">
+              {data.items.filter(hasEntries).reverse().map((row) => {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                       <span>{monthLabel(row.month, row.year_be)}</span>
-                      <span className="ms-auto"><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} fit="1rem" /></span>
+                      <span className="ms-auto"><span className="sr-only">สุทธิ </span><Amount kind="total" value={balance} fit="1rem" /></span>
                     </div>
                     <p className="flex flex-wrap gap-x-3 text-sm">
                       <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} fit="0.875rem" inset="2.25rem" /></span>
@@ -179,6 +195,7 @@ function MonthlyHistory() {
                   </li>
                 );
               })}
+              {idle > 0 && <li className="py-3 text-sm text-muted">ไม่มีรายการ {idle} เดือน</li>}
             </ul>
           </>
         )}
@@ -192,6 +209,8 @@ function CategoryBreakdown() {
   const [pickedMonth, setMonth] = useKept<YearMonth | null>("category month", null);
   const month = pickedMonth ?? (summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth());
   const [kind, setKind] = useKept<Kind>("category type", "expense");
+  // The summary already says when this month has none, so no place is held for a list then.
+  const none = !pickedMonth && (kind === "expense" ? summary?.expense_baht : summary?.income_baht) === "0.00";
   const { data, error, loading, refreshing, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),
@@ -204,12 +223,12 @@ function CategoryBreakdown() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <div className="mt-5">
-        {loading && (
+        {loading && (none ? <Skeleton className="h-[4.6rem]" /> : (
           <>
             <div className="border-b border-dashed border-line pb-3 text-2xl"><SkeletonText className="w-full" /></div>
             <div className="mt-4"><ShareBarSkeleton /></div>
           </>
-        )}
+        ))}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (

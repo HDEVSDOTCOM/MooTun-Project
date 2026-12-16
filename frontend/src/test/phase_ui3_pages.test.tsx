@@ -102,7 +102,7 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
-const SUMMARY_READS = ["/api/me/accounts", "/api/me/insights", "/api/me/summary", "/api/me/transactions/recent", `${DECEMBER}&type=expense`];
+const SUMMARY_READS = ["/api/me/accounts", "/api/me/analytics/daily?month=2026-12", "/api/me/insights", "/api/me/summary", "/api/me/transactions/recent", `${DECEMBER}&type=expense`];
 const LIST_READS = ["/api/me/accounts", "/api/me/summary", "/api/me/transactions?month=2026-12", `${DECEMBER}&type=expense`, `${DECEMBER}&type=income`];
 
 it.each([
@@ -149,7 +149,7 @@ it.each([
 
 it("shows an error instead of the old totals when the summary cannot be read after a save", async () => {
   await start("/summary");
-  const hero = () => screen.queryByText("คงเหลือเดือนนี้")?.closest("section") ?? null;
+  const hero = () => screen.queryByText("สุทธิเดือนนี้")?.closest("section") ?? null;
   expect(hero()!.textContent).toContain("฿17,383.50");
   fireEvent.click(screen.getByText(ROW.name).closest("button")!);
   const sheet = screen.getByRole("dialog", { name: "แก้ไขรายการ" });
@@ -278,18 +278,26 @@ it("gives the history one placeholder row per month of the chosen range", async 
   expect(card.textContent).not.toMatch(/฿/);
   expect(card.querySelectorAll(".h-16")).toHaveLength(12);
   await release();
-  await waitFor(() => expect(within(card).getAllByRole("listitem")).toHaveLength(12));
+  // Two months have records; the other ten share one line.
+  await waitFor(() => expect(within(card).getAllByRole("listitem")).toHaveLength(3));
+  expect(within(card).getByText("ไม่มีรายการ 10 เดือน")).toBeTruthy();
 });
 
 // Opens สรุป with the reads after the session's own held back, as its first picture.
 async function startHeld(over: (path: string) => object | null) {
   window.history.replaceState({}, "", "/app/summary");
+  const asked: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    asked.push(path);
     if (path !== "/api/me/summary") await new Promise<void>((resolve) => (held ??= []).push(resolve));
     return Response.json({ ...(answer(path) as object), ...over(path) });
   }));
   render(<App />);
-  return screen.findByRole("region", { name: "จากหมูตุ๋น" });
+  const region = await screen.findByRole("region", { name: "จากหมูตุ๋น" });
+  // The reads start in an effect, which can run after the region is there. One that starts after
+  // release() would wait for ever.
+  await waitFor(() => expect(asked).toContain("/api/me/insights"));
+  return region;
 }
 const placeholder = (region: HTMLElement) => region.querySelector(":scope section .animate-pulse");
 const tips = (advice: string[], complete = false) => (path: string) => path === "/api/me/insights"

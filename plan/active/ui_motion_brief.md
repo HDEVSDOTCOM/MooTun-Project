@@ -30,7 +30,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 2 | Never lose work | automatic | done 2026-12-16, Vitest 356 in 40 files; leftovers in the note below |
 | 3 | Steady data | automatic | done 2026-12-16, Vitest 381 in 42 files; numbers and leftovers in the note below |
 | 4 | One visual language, readable at any size | owner | done 2026-12-16, approved by the owner, Vitest 416 in 46 files; numbers and leftovers in the note below |
-| 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
+| 5 | Answer first: สรุป and วิเคราะห์ | owner | done 2026-12-16, approved by the owner, Vitest 437 in 48 files; numbers and leftovers in the note below |
 | 6 | การออม and ตั้งค่า | owner | not started |
 | 7 | Motion | owner | not started |
 | 8 | Unseen screens and real phones | owner, on devices | not started |
@@ -46,6 +46,10 @@ Phase 3 leftovers: ตั้งค่า still shifts 0.066 on load, because the
 Phase 4 results (preview, 375x812): satang 8.4 -> 12 px; hero amount at 130% 33.8 -> 38.7 px (36.4 at 100%) and tiles 17.5 -> 26 px; at 200% no word of a label, heading or button splits and no page scrolls sideways at 320 or 375 px, also with amounts of a billion baht. สรุป, การออม and ตั้งค่า are as tall as before at 100%; วิเคราะห์ grew 42 px (category icons). Layout shift on load 0.005 on the four tabs measured. Every changed colour pair passes (text from 5.27:1, shapes from 3.91:1).
 
 Phase 4 leftovers: large text was simulated with the root font size, not on a phone (phase 8). An amount of zero is signed too ("−฿0.00"), as สรุป already did. Amounts inside sentences ("ถึงวันนี้ใช้มากกว่าเดือนก่อน ฿2,692.25", the savings pace) are plain text. A name longer than three lines is cut in a row and shown whole in the edit sheet. An income bar under 4 px tall looks solid; its place beside the expense bar and the list below still tell it apart. The categories sheet in ตั้งค่า still shortens long names.
+
+Phase 5 results (preview): at 375x812 the hero ends at 377 px on สรุป and 290 px on วิเคราะห์, above the tab bar at 755, in all three scenarios; at 320 px at most 360 and 302. Main bundle 566.11 -> 567.55 kB, Chart.js only in the Analysis chunk (179.16 -> 182.70 kB). `?section=categories` lands with the card 16 px from the top at 320 and 375 px, also with `&delay=1200`. All 85 chat cards pass LINE's validator. Layout shift on load 0.004, except สรุป full 0.038 (preview never remembers a finished checklist, so its place is held and then given up) and วิเคราะห์ new 0.052 (one category where six are held).
+
+Phase 5 leftovers: someone with no records last month still reads "ถึงวันนี้ใช้มากกว่าเดือนก่อน" in the app, while the chat card says there is no data (owner's choice 2026-12-16). A month that holds only transfers counts as one without records, because the monthly API sends no count. The tapped day on the cumulative chart has no keyboard way in; the table and the calendar stand for it. Not tried inside LINE on a phone (phase 8).
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 
