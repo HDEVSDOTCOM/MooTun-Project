@@ -49,17 +49,17 @@ function MonthTotals({ month }: { month: string }) {
   const income = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=income`, version);
   if (expense.error || income.error) return null;
   const amount = (totals: CategoryTotals | null, kind: "expense" | "income") => (
-    totals ? <Amount kind={kind} value={totals.total_baht} /> : <SkeletonText className="w-28" />
+    totals ? <Amount kind={kind} value={totals.total_baht} fit="1rem" /> : <SkeletonText className="w-28" />
   );
   return (
     // Rows, not two columns: a five-digit amount stays whole at 320px. The month is the picker's.
     <dl aria-busy={expense.loading || expense.refreshing || income.loading || income.refreshing || undefined}
       className="rounded-2xl border border-line bg-card px-gutter py-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1">
+      <div className="@container flex flex-wrap items-baseline justify-between gap-x-3 py-1">
         <dt className="text-sm text-expense-ink">รายจ่าย</dt>
         <dd className="ms-auto">{amount(expense.data, "expense")}</dd>
       </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-dashed border-line py-1">
+      <div className="@container flex flex-wrap items-baseline justify-between gap-x-3 border-t border-dashed border-line py-1">
         <dt className="text-sm text-income-ink">รายรับ</dt>
         <dd className="ms-auto">{amount(income.data, "income")}</dd>
       </div>
@@ -165,17 +165,17 @@ export function Transactions() {
               return (
               <div key={day} id={`transactions-${day}`} data-day={day}
                 ref={day === targetDay ? targetGroup : undefined} tabIndex={day === targetDay ? -1 : undefined}
-                className={`scroll-mt-4 ${day === targetDay ? "-mx-2 rounded-lg bg-brand-soft px-2 ring-2 ring-brand-soft" : ""}`}>
+                className={`@container scroll-mt-[calc(1rem+env(safe-area-inset-top))] ${day === targetDay ? "-mx-2 rounded-lg bg-brand-soft px-2 ring-2 ring-brand-soft" : ""}`}>
                 {/* Stays at the top while its own day scrolls. It is in the flow of its day, so a day
                     brought into view starts with it, and no row of that day is behind it. */}
                 <div className={`sticky top-[env(safe-area-inset-top)] z-[1] flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-1.5 ${day === targetDay ? "rounded-t-lg bg-brand-soft" : "bg-card"}`}>
                   <h2 className="font-semibold">{dayLabel(day, today)}</h2>
                   <p className="ml-auto flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm">
                     {totals.expense && (
-                      <span><span className="sr-only">รายจ่ายของวัน </span><Amount kind="expense" value={totals.expense} /></span>
+                      <span><span className="sr-only">รายจ่ายของวัน </span><Amount kind="expense" value={totals.expense} fit="0.875rem" /></span>
                     )}
                     {totals.income && (
-                      <span><span className="sr-only">รายรับของวัน </span><Amount kind="income" value={totals.income} /></span>
+                      <span><span className="sr-only">รายรับของวัน </span><Amount kind="income" value={totals.income} fit="0.875rem" /></span>
                     )}
                   </p>
                 </div>

@@ -97,7 +97,7 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
       {accounts.data && (
         <ul className="@container -my-2 divide-y divide-line">
           {accounts.data.items?.filter((item) => !item.archived).map((item) => (
-            <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-x-2.5 py-3 @max-[12.5rem]:flex-wrap">
+            <li key={item.id ?? "main"} className="flex min-h-14 flex-wrap items-center gap-x-2.5 py-3">
               <AccountLine item={item} />
             </li>
           ))}

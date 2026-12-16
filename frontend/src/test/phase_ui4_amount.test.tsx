@@ -8,14 +8,14 @@ afterEach(cleanup);
 // The CSS of fitAmount worked out in px, for a container and a root font size.
 function px(css: string, container: number, root: number): number {
   const numbers = css.replace(/([\d.]+)rem/g, (_, n) => String(Number(n) * root))
-    .replace(/([\d.]+)cqi/g, (_, n) => String(Number(n) / 100 * container));
+    .replace(/([\d.]+)cqi/g, (_, n) => String(Number(n) / 100 * container)).replace(/([\d.]+)px/g, "$1");
   return Function("min", "max", `return ${numbers}`)(Math.min, Math.max) as number;
 }
 
 // The width on screen, from the real advances of IBM Plex Sans Thai Bold.
 function drawnWidth(value: string, kind: AmountKind, size: number, root: number): number {
   const { whole, negative } = signedBaht(value, kind);
-  const small = Math.max(0.6 * size, 0.75 * root);
+  const small = Math.max(0.6 * size, 0.75 * root, 12);
   const baht = [...whole].reduce((sum, glyph) => sum + (glyph === "฿" ? 0.665 : glyph === "," ? 0.31 : 0.6), 0);
   return baht * size + (1.51 + (kind === "balance" && negative ? 2.77 : 0)) * small;
 }
@@ -25,8 +25,8 @@ describe("Amount", () => {
     const { container } = render(<Amount value="-10.50" kind="balance" />);
     const small = [...container.querySelectorAll("span span")];
     expect(small.map((node) => node.textContent)).toEqual(["ติดลบ ", ".50"]);
-    // 0.75rem is 12px at the normal font size, and grows with the phone's own.
-    for (const node of small) expect(node.classList.contains("text-[max(0.6em,0.75rem)]")).toBe(true);
+    // 0.75rem grows with the phone's own font size; 12px holds when that is smaller than normal.
+    for (const node of small) expect(node.classList.contains("text-[max(0.6em,0.75rem,12px)]")).toBe(true);
   });
 
   it.each([
@@ -45,7 +45,7 @@ describe("Amount", () => {
     ["11116.50", "expense"], ["999999999.99", "expense"], ["0.00", "income"],
   ] as const)("fits %s as %s in any container, at the normal and at larger font sizes", (value, kind) => {
     const fit = fitAmount(value, kind, "2.75rem, max(12cqi, 1.86rem)", "1rem");
-    for (const root of [16, 20.8, 32]) {
+    for (const root of [14, 16, 20.8, 32]) {
       for (const width of [190, 248, 303, 600]) {
         const size = px(fit, width, root);
         expect(size).toBeGreaterThan(0);

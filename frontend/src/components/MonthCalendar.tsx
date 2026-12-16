@@ -56,9 +56,9 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
         {day ? (
           <>
             <p className="text-base font-semibold">{dayLabel(day.date, data!.today)}</p>
-            <p className="flex flex-wrap gap-x-3 gap-y-1">
-              <span className="text-expense-ink">รายจ่าย <Amount kind="expense" value={day.expense_baht} /></span>
-              <span className="text-income-ink">รายรับ <Amount kind="income" value={day.income_baht} /></span>
+            <p className="@container flex flex-wrap gap-x-3 gap-y-1">
+              <span className="text-expense-ink">รายจ่าย <Amount kind="expense" value={day.expense_baht} fit="0.875rem" /></span>
+              <span className="text-income-ink">รายรับ <Amount kind="income" value={day.income_baht} fit="0.875rem" /></span>
             </p>
             {hasTransactions && <Link to={`/transactions?date=${day.date}`} className={`${btnSecondary} mt-3`}>ดูรายการวันที่ {dayMonth(day.date)}</Link>}
           </>

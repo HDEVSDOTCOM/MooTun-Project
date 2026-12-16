@@ -170,11 +170,11 @@ function Goal({
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @max-[14.5rem]:grid-cols-1">
         <div>
           <dt className="text-sm text-muted">ออมแล้ว</dt>
-          <dd><Amount kind="total" value={goal.saved_baht} className="text-lg text-income-ink" /></dd>
+          <dd className="@container"><Amount kind="total" value={goal.saved_baht} fit="1.125rem" className="text-lg text-income-ink" /></dd>
         </div>
         <div className="border-line @min-[14.5rem]:border-s @min-[14.5rem]:ps-3">
           <dt className="text-sm text-muted">เหลือ</dt>
-          <dd><Amount kind="total" value={goal.remaining_baht} className="text-lg" /></dd>
+          <dd className="@container"><Amount kind="total" value={goal.remaining_baht} fit="1.125rem" className="text-lg" /></dd>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted @min-[14.5rem]:col-span-2">
           <dt>ยอดเป้าหมาย</dt>

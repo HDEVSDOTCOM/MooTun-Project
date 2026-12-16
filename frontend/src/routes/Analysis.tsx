@@ -145,14 +145,14 @@ function MonthlyHistory() {
             {averages && (
               // Label and amount on one row each, so a five-digit average never splits at 320px.
               <div className="mt-4 border-t border-dashed border-line pt-3">
-                <dl>
+                <dl className="@container">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-expense-ink">
                     <dt className="text-sm">รายจ่ายเฉลี่ย/เดือน</dt>
-                    <dd className="ms-auto"><Amount kind="expense" value={averages.expense} className="text-lg" /></dd>
+                    <dd className="ms-auto"><Amount kind="expense" value={averages.expense} fit="1.125rem" className="text-lg" /></dd>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-income-ink">
                     <dt className="text-sm">รายรับเฉลี่ย/เดือน</dt>
-                    <dd className="ms-auto"><Amount kind="income" value={averages.income} className="text-lg" /></dd>
+                    <dd className="ms-auto"><Amount kind="income" value={averages.income} fit="1.125rem" className="text-lg" /></dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
@@ -163,18 +163,18 @@ function MonthlyHistory() {
               <span>เดือน</span>
               <span>คงเหลือ</span>
             </div>
-            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="divide-y divide-dashed divide-line">
+            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="@container divide-y divide-dashed divide-line">
               {[...data.items].reverse().map((row) => {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                       <span>{monthLabel(row.month, row.year_be)}</span>
-                      <span className="ms-auto"><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} /></span>
+                      <span className="ms-auto"><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} fit="1rem" /></span>
                     </div>
                     <p className="flex flex-wrap gap-x-3 text-sm">
-                      <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} /></span>
-                      <span className="whitespace-nowrap text-income-ink">รับ <Amount kind="total" value={row.income_baht} /></span>
+                      <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} fit="0.875rem" inset="2.25rem" /></span>
+                      <span className="whitespace-nowrap text-income-ink">รับ <Amount kind="total" value={row.income_baht} fit="0.875rem" inset="2.25rem" /></span>
                     </p>
                   </li>
                 );

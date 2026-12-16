@@ -79,8 +79,8 @@ function Comparison({ data }: { data: DailyAnalytics }) {
       <p className="mt-4 border-t border-line pt-3 text-sm font-medium">{comparisonCaption(data)}</p>
       <table className="mt-2 w-full text-sm" aria-label={`ยอดรายจ่ายสะสมถึงวันที่ ${comparison.as_of_day} ของแต่ละเดือน`}>
         <tbody>
-          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{month}</th><td className="text-end"><Amount kind="total" value={comparison.current_expense_baht} /></td></tr>
-          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{previous}</th><td className="text-end"><Amount kind="total" value={comparison.previous_expense_baht} /></td></tr>
+          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{month}</th><td className="w-[62%] text-end"><span className="@container block"><Amount kind="total" value={comparison.current_expense_baht} fit="0.875rem" /></span></td></tr>
+          <tr><th scope="row" className="py-1 text-start font-normal text-muted">{previous}</th><td className="text-end"><span className="@container block"><Amount kind="total" value={comparison.previous_expense_baht} fit="0.875rem" /></span></td></tr>
         </tbody>
       </table>
     </>

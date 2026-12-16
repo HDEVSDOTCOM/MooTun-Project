@@ -17,13 +17,13 @@ export function AccountLine({ item }: { item: AccountItem }) {
   return (
     <>
       <CategoryIcon category="" look={look} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-[1_1_4.5rem]">
         <p className="wrap-anywhere font-semibold">{item.name}</p>
         <p className={`text-xs ${debt ? "text-expense-ink" : "text-muted"}`}>
           {ACCOUNT_KINDS[item.kind]}{item.archived && " · เก็บถาวร"}
         </p>
       </div>
-      <Amount kind="total" value={item.balance_baht} className={`text-end text-sm @max-[12.5rem]:w-full ${debt ? "text-expense-ink" : ""}`} />
+      <Amount kind="total" value={item.balance_baht} fit="0.875rem" className={`ms-auto text-end text-sm @max-[13.2rem]:w-full ${debt ? "text-expense-ink" : ""}`} />
     </>
   );
 }
@@ -63,7 +63,7 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
               {accounts.data?.items?.map((item) => (
                 <li key={item.id ?? "main"}>
                   <button type="button" onClick={() => setEditing(item)}
-                    className="flex min-h-14 w-full items-center gap-x-2.5 rounded-lg py-3 text-left @max-[12.5rem]:flex-wrap transition-colors duration-100 hover:bg-inset active:bg-track">
+                    className="flex min-h-14 w-full items-center flex-wrap gap-x-2.5 rounded-lg py-3 text-left transition-colors duration-100 hover:bg-inset active:bg-track">
                     <AccountLine item={item} />
                   </button>
                 </li>
