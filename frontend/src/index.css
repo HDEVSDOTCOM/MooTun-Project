@@ -272,6 +272,20 @@ textarea {
   animation: backdrop-in 200ms var(--ease-out);
 }
 
+/* A closed sheet leaves as a picture of itself (sheet_exit.ts). Only the ends are named, so one that
+   was closed on its way up goes down from where it was. */
+@keyframes sheet-out {
+  to { transform: translateY(100%); }
+}
+
+@keyframes backdrop-out {
+  to { opacity: 0; }
+}
+
+.sheet-leaving .sheet { animation: sheet-out 180ms ease-in both; }
+.sheet-leaving .sheet-backdrop { animation: none; }
+.sheet-leaving > .sheet-backdrop { animation: backdrop-out 180ms ease-in both; }
+
 /* One short entrance for the home screen's blocks, a little later for each. */
 .rise {
   animation: rise-in 360ms var(--ease-out) both;

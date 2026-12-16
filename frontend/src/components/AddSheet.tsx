@@ -23,6 +23,7 @@ import {
   isTransactionTime,
   MAX_TRANSACTION_DESCRIPTION,
   sameValues,
+  SAVED_HOLD_MS,
   SheetDone,
   TransactionFormFields,
   validateTime,
@@ -33,7 +34,6 @@ import {
 import { btnPrimary, InlineError, Skeleton } from "./ui";
 
 const PATH = "/api/me/transactions";
-const DONE_MS = 800;
 const ANSWER_LOST = "ยังไม่ทราบผลการบันทึก กรุณากดบันทึกอีกครั้ง ระบบจะไม่บันทึกรายการซ้ำ";
 
 type Payload = Omit<AddTransactionBody, "request_id">;
@@ -124,7 +124,7 @@ export function AddSheet({ initialType = "expense", prefill, shown = true, onClo
       finish.current();
       return;
     }
-    const timer = window.setTimeout(() => finish.current(), DONE_MS);
+    const timer = window.setTimeout(() => finish.current(), SAVED_HOLD_MS);
     return () => window.clearTimeout(timer);
   }, [saved, shown]);
 
