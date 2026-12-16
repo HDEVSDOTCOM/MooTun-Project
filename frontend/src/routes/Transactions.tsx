@@ -2,12 +2,12 @@ import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
-import { useDataVersion } from "../add_sheet";
 import { parseCalendarLink } from "../calendar";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { Card, Empty, InlineError, Segmented, Skeleton, transactionEntryOptions } from "../components/ui";
+import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useMe, useSession } from "../session";
@@ -72,6 +72,7 @@ interface Editing {
 
 export function Transactions() {
   const { summary, refreshSummary } = useSession();
+  const bump = useBumpDataVersion();
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState<Editing | null>(() => {
     const edit = params.get("edit");
@@ -93,18 +94,17 @@ export function Transactions() {
     setParams(next, { replace: true });
   };
   const targetGroup = useRef<HTMLDivElement>(null);
-  // Bumped after an edit or delete so the month totals load again.
-  const [revision, setRevision] = useState(0);
   const type = filter === "all" ? "" : `&type=${filter}`;
   const { data, error, loading, retry } = useMe<MonthTransactions>(
     `/api/me/transactions?month=${monthParam(month.yearCe, month.month)}${type}`,
     useDataVersion(),
   );
 
-  const visible = data?.year_ce === month.yearCe && data.month === month.month &&
-    data.type === (filter === "all" ? null : filter) ? data : null;
-  const accounts = useAccounts(visible?.items.some((item) => item.account_id != null || item.to_account_id != null) ?? false);
-  const groups = visible ? groupByDay(visible.items) : [];
+  // Read once a row names an account, and kept from then on: another month shows the names at once.
+  const [named, setNamed] = useState(false);
+  if (!named && data?.items.some((item) => item.account_id != null || item.to_account_id != null)) setNamed(true);
+  const accounts = useAccounts(named);
+  const groups = data ? groupByDay(data.items) : [];
   const hasTarget = targetDay !== null && groups.some(([day]) => day === targetDay);
   useScrollTarget(targetDay, hasTarget, (first) => {
     const group = targetGroup.current;
@@ -119,25 +119,24 @@ export function Transactions() {
   });
 
   const handleChanged = () => {
-    retry();
-    setRevision((value) => value + 1);
-    refreshSummary?.();
+    bump();
+    refreshSummary?.(); // Not shown here: it saves the สรุป tab from opening on the old totals.
   };
 
   return (
     <div className="space-y-5">
       <MonthPicker value={month} latest={latest} onChange={(next) => { setMonth(next); clearDate(); }} />
-      <MonthTotals key={`${monthParam(month.yearCe, month.month)}-${revision}`} month={monthParam(month.yearCe, month.month)} />
+      <MonthTotals month={monthParam(month.yearCe, month.month)} />
       <Segmented label="ประเภทรายการ" value={filter}
         onChange={(next) => { setMonth(month); setFilter(next); clearDate(); }} options={FILTERS} />
 
-      {(loading || (data && !visible)) && (
+      {loading && (
         <Card>
           <div className="space-y-3"><Skeleton className="h-5 w-24" /><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
         </Card>
       )}
       {error && <InlineError onRetry={retry} />}
-      {visible && visible.items.length === 0 && (
+      {data && data.items.length === 0 && (
         <Card>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
@@ -145,12 +144,12 @@ export function Transactions() {
           />
         </Card>
       )}
-      {visible && targetDay && !hasTarget && (
-        <p className="text-sm text-muted">{visible.truncated
+      {data && targetDay && !hasTarget && (
+        <p className="text-sm text-muted">{data.truncated
           ? "ไม่พบรายการของวันที่เลือกในรายการล่าสุดที่แสดง"
           : "ไม่พบรายการของวันที่เลือก"}</p>
       )}
-      {visible && groups.length > 0 && (
+      {groups.length > 0 && (
         <Card>
           {/* One card for the month; each day is a group, so the list reads as one ledger. */}
           <div className="-mb-3 space-y-5">
@@ -188,9 +187,9 @@ export function Transactions() {
           </div>
         </Card>
       )}
-      {visible?.truncated && (
+      {data?.truncated && (
         <p className="text-center text-sm text-muted">
-          แสดง {visible.limit} รายการล่าสุดของเดือน สามารถดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
+          แสดง {data.limit} รายการล่าสุดของเดือน สามารถดูทั้งหมดได้ด้วยคำสั่ง “ส่งออกข้อมูล” ในแชต
         </p>
       )}
       {editing && (

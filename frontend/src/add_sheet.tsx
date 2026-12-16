@@ -3,8 +3,6 @@ import { AddSheet, type AddPrefill } from "./components/AddSheet";
 import { useSession } from "./session";
 import { DataBumpContext, DataVersionContext } from "./data_version";
 
-export { useDataVersion } from "./data_version";
-
 type AddOptions = { type?: "expense" | "income"; prefill?: AddPrefill };
 interface AddSheetControls {
   open: (options?: AddOptions) => void;

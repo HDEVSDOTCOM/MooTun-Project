@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { useDataVersion } from "../add_sheet";
 import { Link } from "react-router-dom";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { Accounts, CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
@@ -17,6 +16,7 @@ import { Shortcuts } from "../components/Shortcuts";
 import { StreakChip } from "../components/StreakChip";
 import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton } from "../components/ui";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
+import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { isNegative, monthLabel, monthParam } from "../money";
 import { useInsights, useMe, useSession } from "../session";
 
@@ -26,14 +26,13 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 export function Summary() {
   const { summary, summaryError, reload, refreshSummary } = useSession();
   const version = useDataVersion();
+  const bump = useBumpDataVersion();
   const accounts = useAccounts();
   const { data: insights, error: insightsError, retry: retryInsights } = useInsights();
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
-  // Bumped after an edit or delete so the category and recent cards load again.
-  const [revision, setRevision] = useState(0);
 
-  // Refresh the shared hero totals on entry and after saving from this tab.
+  // Refresh the shared hero totals on entry and after each write.
   useEffect(() => {
     refreshSummary?.();
   }, [refreshSummary, version]);
@@ -58,18 +57,14 @@ export function Summary() {
       <Shortcuts />
       <AccountsSection accounts={accounts} />
       <Checklist checklist={insights?.checklist ?? null} />
-      {summary && <TopCategories key={`categories-${revision}`} data={summary} />}
-      <Recent key={`recent-${revision}`} accounts={accounts.data} onSelect={setEditing} />
+      {summary && <TopCategories data={summary} />}
+      <Recent accounts={accounts.data} onSelect={setEditing} />
       {editing !== null && (
         <EditSheet
           id={editing}
           fromChat={false}
           onClose={() => setEditing(null)}
-          onChanged={() => {
-            setRevision((value) => value + 1);
-            accounts.retry();
-            refreshSummary?.();
-          }}
+          onChanged={bump}
         />
       )}
     </div>

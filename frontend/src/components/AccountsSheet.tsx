@@ -54,7 +54,6 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
             setStatus(message);
             setEditing(undefined);
             bump();
-            accounts.retry();
           }} />
         ) : (
           <div className="space-y-3">

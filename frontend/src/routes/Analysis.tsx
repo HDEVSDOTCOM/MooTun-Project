@@ -9,7 +9,7 @@ import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOp
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
-import { useDataVersion } from "../add_sheet";
+import { useDataVersion } from "../data_version";
 import { transactionColors, useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
@@ -38,18 +38,17 @@ function DailySpending() {
   const month = selectedMonth ?? latest;
   const monthKey = monthParam(month.yearCe, month.month);
   const { data, loading, error, retry } = useDaily(monthKey);
-  const current = data?.month === monthKey ? data : null;
 
   return (
     <>
       <Card className="spending-calendar-card">
         <CardTitle>ปฏิทินรายจ่าย</CardTitle>
         <MonthPicker value={month} onChange={setSelectedMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
-        {(loading || (data && !current)) && <Skeleton className="mt-4 h-64" />}
+        {loading && <Skeleton className="mt-4 h-64" />}
         {error && <div className="mt-4"><InlineError onRetry={retry} /></div>}
-        {current && <MonthCalendar key={monthKey} data={current} month={month} />}
+        {data && <MonthCalendar key={monthKey} data={data} month={month} />}
       </Card>
-      {current && <CumulativeChart data={current} />}
+      {data && <CumulativeChart data={data} />}
     </>
   );
 }
@@ -178,12 +177,10 @@ function CategoryBreakdown() {
   const [pickedMonth, setMonth] = useKept<YearMonth | null>("category month", null);
   const month = pickedMonth ?? (summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth());
   const [kind, setKind] = useKept<Kind>("category type", "expense");
-  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(
+  const { data, error, loading, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),
   );
-  // The previous response can still exist during the render that switches filters.
-  const data = totals?.type === kind ? totals : null;
   const colors = transactionColors[kind];
   return (
     <Card>
@@ -193,7 +190,7 @@ function CategoryBreakdown() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <div className="mt-5">
-        {(loading || (totals && !data)) && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
+        {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (

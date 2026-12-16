@@ -19,7 +19,7 @@ import { btnPrimary, btnSecondary, Card, CardTitle, Empty, InlineError, inputBas
 import { bangkokToday } from "../components/TransactionSheetFields";
 import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
-import { useDataVersion } from "../add_sheet";
+import { useDataVersion } from "../data_version";
 
 const MAX_SAVINGS_TITLE = 200;
 

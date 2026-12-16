@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Categories } from "./api";
 import { buildCategoryLookup, CategoryLookupContext } from "./category_lookup";
 import { useMe, type Resource } from "./session";
@@ -14,16 +14,9 @@ export function useRefreshCategories(): () => void {
   return useContext(RevisionContext).refresh;
 }
 
-/**
- * The categories list: the single source for pickers and category styles. While a re-read
- * loads, the last good list stays so open pickers and icons do not flicker.
- */
+/** The categories list: the single source for pickers and category styles. */
 export function useCategories(): Resource<Categories> {
-  const resource = useMe<Categories>(CATEGORIES_PATH, useContext(RevisionContext).revision);
-  const kept = useRef<Categories | null>(null);
-  if (resource.data) kept.current = resource.data;
-  if (resource.data || resource.error || !kept.current) return resource;
-  return { ...resource, data: kept.current };
+  return useMe<Categories>(CATEGORIES_PATH, useContext(RevisionContext).revision);
 }
 
 function LookupSource({ children }: { children: ReactNode }) {
