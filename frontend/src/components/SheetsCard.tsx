@@ -55,8 +55,9 @@ export function SheetsCard() {
   useScrollTarget(!shown ? null : linked === "sheets" ? "sheets" : code ? "code" : null, true,
     () => section.current?.scrollIntoView?.({ block: "start" }));
 
-  // Its place is held while the server is asked whether the feature is on.
-  if (loading && !state) return <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>;
+  // Its place is held while the server is asked whether the feature is on, and for the one render
+  // between the answer and the state it sets.
+  if (!state && (loading || data)) return <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>;
   if (!shown || !state) return null;
 
   const run: Run = async <T,>(name: string, method: WriteMethod, path: string, body: WriteBody,
