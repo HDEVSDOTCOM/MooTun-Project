@@ -87,7 +87,7 @@ export function Settings() {
       <div className="pt-4">
         <DeleteAllCard />
       </div>
-      <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
+      <p className="pb-2 text-center text-xs text-muted">MooTun</p>
     </div>
   );
 }
