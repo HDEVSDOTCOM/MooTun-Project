@@ -21,7 +21,7 @@ export function MonthPicker({ value, onChange, latest = bangkokMonth(), label }:
   const previous = shiftMonth(value, -1);
   const shifted = shiftMonth(value, 1);
   const next = shifted && order(shifted) <= order(latest) ? shifted : null;
-  const button = "grid size-11 place-items-center rounded-[10px] border border-line bg-card text-ink-2 transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-30";
+  const button = "grid size-11 place-items-center rounded-[10px] border border-line bg-card text-ink-2 transition-[scale,opacity] duration-100 active:scale-[0.97] disabled:opacity-30";
   return (
     <div className="flex items-center justify-between">
       <button type="button" className={button} disabled={!previous} onClick={() => previous && onChange(previous)}

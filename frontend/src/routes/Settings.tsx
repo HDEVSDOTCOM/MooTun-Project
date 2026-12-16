@@ -402,7 +402,7 @@ function FeedbackCard() {
                     if (fieldError?.field === "rating") setFieldError(null);
                   }}
                   // Stars fill up to the choice; the chosen one also takes the accent border.
-                  className={`grid min-h-11 place-items-center rounded-[10px] border transition-[transform,color,border-color] duration-150 active:scale-[0.96] ${
+                  className={`grid min-h-11 place-items-center rounded-[10px] border transition-[scale,color,border-color] duration-100 active:scale-[0.96] ${
                     selected ? "border-brand" : "border-line"
                   } ${filled ? "text-rating-star" : "text-ink-2"} bg-canvas`}
                 >

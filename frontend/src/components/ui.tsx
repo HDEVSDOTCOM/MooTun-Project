@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { transactionColors } from "../theme";
 
 const BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold transition-[scale,background-color,color] duration-100 active:scale-[0.98] disabled:opacity-60";
 export const btnPrimary = `${BUTTON} bg-brand text-on-brand`;
 export const btnSecondary = `${BUTTON} bg-brand-soft text-ink`;
 export const btnGhost = `${BUTTON} text-brand hover:bg-brand-soft`;

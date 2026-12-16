@@ -65,7 +65,7 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
               {accounts.data?.items?.map((item) => (
                 <li key={item.id ?? "main"}>
                   <button type="button" onClick={() => setEditing(item)}
-                    className="flex min-h-14 w-full items-center gap-2.5 rounded-lg py-3 text-left hover:bg-inset">
+                    className="flex min-h-14 w-full items-center gap-2.5 rounded-lg py-3 text-left transition-colors duration-100 hover:bg-inset active:bg-track">
                     <AccountLine item={item} />
                   </button>
                 </li>

@@ -40,7 +40,7 @@ export function TabBar() {
                   aria-label="เพิ่มรายการ"
                   aria-haspopup="dialog"
                   onClick={() => open()}
-                  className="absolute inset-x-0 -top-[var(--tab-action-rise)] mx-auto grid size-11 place-items-center rounded-full bg-brand text-on-brand shadow-action ring-2 ring-card hover:brightness-95"
+                  className="absolute inset-x-0 -top-[var(--tab-action-rise)] mx-auto grid size-11 place-items-center rounded-full bg-brand text-on-brand shadow-action ring-2 ring-card transition-[scale,filter] duration-100 hover:brightness-95 active:scale-[0.96]"
                 >
                   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
                     strokeLinecap="round" aria-hidden="true">
@@ -53,7 +53,7 @@ export function TabBar() {
               <NavLink
                 to={`/${tab.path}`}
                 className={({ isActive }) =>
-                  `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 ${isActive ? "font-medium text-brand" : "text-muted"}`
+                  `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors duration-100 active:bg-track ${isActive ? "font-medium text-brand" : "text-muted"}`
                 }
               >
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5"

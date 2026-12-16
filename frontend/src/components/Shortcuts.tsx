@@ -4,7 +4,7 @@ import { useAddSheet } from "../add_sheet";
 import { useCsvExport } from "../use_csv_export";
 import { InlineError, noticeGood } from "./ui";
 
-const tile = "flex min-h-[68px] min-w-0 flex-col items-center justify-start gap-1 rounded-2xl border border-line bg-card px-1 py-2 text-center text-xs leading-snug font-semibold text-ink hover:bg-inset disabled:opacity-60";
+const tile = "flex min-h-[68px] min-w-0 flex-col items-center justify-start gap-1 rounded-2xl border border-line bg-card px-1 py-2 text-center text-xs leading-snug font-semibold text-ink transition-[scale,background-color] duration-100 hover:bg-inset active:scale-[0.97] disabled:opacity-60";
 const icons = {
   expense: { tone: "bg-expense-soft text-expense-ink", path: "M7 17 17 7m-8 0h8v8" },
   income: { tone: "bg-income-soft text-income-ink", path: "M17 7 7 17m0-8v8h8" },

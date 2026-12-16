@@ -27,7 +27,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics; month: Ye
                 return (
                   <td key={column} className="p-px">
                     {item && (
-                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums"
+                      <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums transition-colors duration-100"
                         data-level={spendingLevel(item.expense_satang, max)}
                         aria-current={item.date === data.today ? "date" : undefined}
                         aria-pressed={item.date === selected}
