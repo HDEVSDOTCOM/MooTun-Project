@@ -27,7 +27,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | # | Phase | Gate | Status |
 |---|---|---|---|
 | 1 | Groundwork, touch and navigation | automatic | done 2026-12-16, Vitest 311 in 38 files; leftovers in the note below |
-| 2 | Never lose work | automatic | not started |
+| 2 | Never lose work | automatic | done 2026-12-16, Vitest 356 in 40 files; leftovers in the note below |
 | 3 | Steady data | automatic | not started |
 | 4 | One visual language, readable at any size | owner | not started |
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
@@ -36,6 +36,8 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 8 | Unseen screens and real phones | owner, on devices | not started |
 
 Phase 1 leftovers: not tried inside LINE on a real phone (phase 8). Segmented controls, the sheet's close button, the quick-day chips, retry buttons and the TripFund link have no pressed state (not in §4's list). The category and start-page radio groups do not have the arrow keys yet.
+
+Phase 2 leftovers: hiding was tested by simulating `document.hidden`; a real hide inside LINE is for phase 8. The savings, goal, feedback, category and account forms still lose typed text when the app hides, and savings progress with a changed amount after a lost answer gets a new `request_id`. The phone's Back button is not guarded: it closes the edit sheet without asking and leaves the add sheet open. The selected calendar day on วิเคราะห์ is not remembered.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 
@@ -77,7 +79,7 @@ Never add: slides between tabs, counting numbers, looping mascots, scroll reveal
 2. **`useMe` drops data on every refetch** (`session.tsx`). Many screens render `{loading && <Skeleton/>}` and `{data && ...}` side by side, so keeping old data while `loading` stays true would show both. `useCategories` already keeps its last good list: follow that idea.
 3. **Remount keys.** `Summary.tsx` and `Transactions.tsx` use `key={...revision}` after an edit, which remounts the card and throws the old data away.
 4. **Privacy rule.** When the app hides, `session.tsx` drops every rendered money value. Never weaken it: no money or typed text in `localStorage` or `sessionStorage`. Memory-only drafts are the accepted pattern (`EditSheet.tsx` `open`, `Start.tsx` `drafts`), and they are forgotten when the sheet unmounts while the page is visible.
-5. **Duplicate rows.** Hiding the app does not cancel a write (`sendMe` has no signal), so an add whose answer was lost may already be saved. Today changed values get a new `request_id`, which would add a second row. Settle the first payload with its own `request_id` before sending anything else.
+5. **Duplicate rows.** Hiding the app does not cancel a write (`sendMe` has no signal), so an add whose answer was lost may already be saved. Phase 2 settled this in `AddSheet.tsx` `store()`; keep it. Settle the first payload with its own `request_id` before sending anything else.
 6. **Chart.js must stay lazy.** `comparisonCaption` lives in `CumulativeChart.tsx`, which imports the chart. Move it to a module without chart imports before using it on สรุป.
 7. **`Amount` sizing.** Its `fit` maths assumes satang at 0.6em. Change the size and the maths together.
 8. **Insight advice is plain strings** shared with the chat card. Do not parse the text, and do not edit `insights.py`.
@@ -99,6 +101,7 @@ Never add: slides between tabs, counting numbers, looping mascots, scroll reveal
 
 ## 8. Known limits
 
+- An edit let go when the app hid can reach the server after a newer edit and overwrite it. Only a version check on the server would stop that.
 - The add and edit sheets were read in code, not opened, during the audit.
 - Nothing was tested inside LINE on a real iPhone or Android phone. Phase 8 does that.
 - Left out on purpose: the streak appears both as a chip and as an insight line, because the insight text is shared with the chat (§6.8).

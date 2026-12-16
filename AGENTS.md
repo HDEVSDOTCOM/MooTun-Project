@@ -76,6 +76,27 @@ as its content arrives. A linked day or section goes through `useScrollTarget`, 
 per visit, follows late data above it until the reader touches the page, and yields to a Back
 restore. New deep links must use it rather than calling `scrollIntoView` from an effect.
 
+Hiding the app takes every page down (`session.tsx`) and shows nothing until it is back. What
+comes back is kept in memory only, never in `localStorage`/`sessionStorage`:
+- `useReturnToPlace` (`App.tsx`) puts the scroll position back, and `useKept(name, initial)` is
+  `useState` for a choice on the page (month, filter, range, category type; never amounts or typed
+  text). Both belong to the visit, so another tab starts afresh. A `?date=` or `?section=` link
+  still in the address wins over the remembered position.
+- The add sheet (`AddSheet.tsx`) stays mounted above the pages and draws nothing while hidden; the
+  edit sheet keeps its values in the module variable `open`. A draft is forgotten on save, on an
+  accepted discard, on closing while visible, and (add sheet) when the LINE sign-in is lost. An AI
+  proposal is not read again.
+- **One entry makes one row.** An add whose answer never arrived keeps its payload and `request_id`
+  in `sent`; `store()` resends exactly that pair before anything else, then PATCHes the row if the
+  values changed since. Never mint a new `request_id` while a pair is unsettled, and never let an
+  attempt that was let go (`live()` false) clear it.
+
+`BottomSheetDialog` asks "ละทิ้งข้อมูลที่กรอกไว้หรือไม่" inside the sheet when `unsaved` is set (add
+and edit sheets: the values differ from those the sheet opened with, prefill included) and the
+backdrop, X or Escape is used; never `window.confirm`. The phone's Back button is not guarded. Busy
+buttons say "กำลังบันทึก…" or "กำลังลบ…". Delete needs a second tap within 6 seconds, and not within
+400 ms of the first.
+
 Each tab gets a visually hidden `h1` with its name and the title `<ชื่อ> · MooTun` (`App.tsx`);
 the visible "หมูตุ๋น" is plain text. Radio groups use `radioArrows` (one tab stop, arrows move
 and select). Press feedback is scale on the + button, shortcut tiles and buttons, colour only
