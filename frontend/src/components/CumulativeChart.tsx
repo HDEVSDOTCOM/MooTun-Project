@@ -1,5 +1,5 @@
 import type { Chart, ChartType } from "chart.js";
-import { useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { Line } from "react-chartjs-2";
 import type { DailyAnalytics } from "../api";
 import { cumulativeSatang, runningTotal } from "../calendar";
@@ -24,7 +24,7 @@ export function CumulativeChart({ data, busy }: { data: DailyAnalytics | null; b
         <>
           <Skeleton className="h-44" />
           <Skeleton className="mt-3 h-[1.4rem] w-44" />
-          <SkeletonRows rows={2} height="h-[1.4rem]" className="mt-1" />
+          <SkeletonRows rows={2} height="h-[1.7rem]" className="mt-1" />
           <div className="mt-4 border-t border-line pt-3"><Skeleton className="h-[1.4rem] w-4/5" /></div>
           <SkeletonRows rows={2} height="h-[1.9rem]" className="mt-2" />
         </>
@@ -61,6 +61,7 @@ const dayLine = {
 function Comparison({ data }: { data: DailyAnalytics }) {
   // The tapped day of the month, or null before the first tap.
   const [day, setDay] = useState<number | null>(null);
+  const chart = useRef<Chart<"line", (number | null)[], string>>(null);
   const theme = useResolvedTheme();
   const colors = chartColors();
   const month = thaiMonth(data.month);
@@ -72,6 +73,12 @@ function Comparison({ data }: { data: DailyAnalytics }) {
   const previousPoints = cumulativeSatang(previousExpenses);
   const width = Math.max(currentPoints.length, previousPoints.length);
   const empty = !currentPoints.some((value) => value) && !previousPoints.some((value) => value);
+  // A tap anywhere on the canvas counts for the nearest day, on the dates below the lines and at
+  // the edges too. The chart's own onClick ends at the area of the lines.
+  const pick = (event: MouseEvent<HTMLCanvasElement>) => {
+    const index = chart.current?.scales.x.getValueForPixel(event.clientX - event.currentTarget.getBoundingClientRect().left);
+    if (index !== undefined) setDay(Math.min(width, Math.max(1, index + 1)));
+  };
   const series = [
     { name: month, total: day && runningTotal(expenses, day, comparison.as_of_day), tone: "text-expense-ink", line: "border-t-2" },
     { name: previous, total: day && runningTotal(previousExpenses, day), tone: "text-muted", line: "border-t-2 border-dashed" },
@@ -81,7 +88,7 @@ function Comparison({ data }: { data: DailyAnalytics }) {
       {empty ? <Empty title="ยังไม่มีรายจ่ายให้เปรียบเทียบ" /> : (
         <>
           <div className="relative h-44 min-w-0">
-            <Line key={theme} role="img" className="cursor-pointer" aria-label={`กราฟรายจ่ายสะสม ${month} เทียบกับ ${previous}`}
+            <Line key={theme} role="img" ref={chart} className="cursor-pointer" onClick={pick} aria-label={`กราฟรายจ่ายสะสม ${month} เทียบกับ ${previous}`}
               plugins={[dayLine]}
               data={{
                 labels: Array.from({ length: width }, (_, index) => String(index + 1)),
@@ -95,12 +102,7 @@ function Comparison({ data }: { data: DailyAnalytics }) {
               options={{
                 animation: false,
                 maintainAspectRatio: false,
-                events: ["click"],
-                // Anywhere above a day counts, not only on a line.
-                onClick: ({ x }, _, chart) => {
-                  const index = x === null ? undefined : chart.scales.x.getValueForPixel(x);
-                  if (index !== undefined) setDay(Math.min(width, Math.max(1, index + 1)));
-                },
+                events: [],
                 scales: {
                   x: { grid: { display: false }, ticks: { color: colors.muted, font: { size: chartFontSize() }, maxRotation: 0, maxTicksLimit: 6 } },
                   y: { beginAtZero: true, ticks: { display: false }, grid: { color: colors.line }, border: { display: false } },
@@ -112,10 +114,10 @@ function Comparison({ data }: { data: DailyAnalytics }) {
           </div>
           {/* The legend has a place for the tapped day's amounts, so a tap moves nothing below it. */}
           <div className="mt-3 text-sm" aria-live="polite">
-            <p className={day ? "font-medium" : "text-muted"}>{day ? `ยอดสะสมถึงวันที่ ${day}` : "แตะกราฟเพื่อดูยอดสะสมของแต่ละวัน"}</p>
-            <ul className="@container mt-1 space-y-1">
+            <p className={day ? "font-medium" : "text-muted"}>{day ? `ยอดสะสมถึงวันที่ ${day}` : "แตะกราฟเพื่อดูยอดสะสมรายวัน"}</p>
+            <ul className="@container mt-1">
               {series.map(({ name, total, tone, line }) => (
-                <li key={name} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <li key={name} className="flex min-h-[1.7rem] flex-wrap items-center justify-between gap-x-3">
                   <span className={`flex items-center gap-2 ${tone}`}><i aria-hidden="true" className={`w-5 border-current ${line}`} />{name}</span>
                   {day !== null && (total === null ? <span className="ms-auto text-muted">ยังไม่ถึงวันที่ {day}</span>
                     : <Amount kind="total" value={fromSatang(total)} fit="0.875rem" className="ms-auto" />)}

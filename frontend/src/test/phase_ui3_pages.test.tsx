@@ -286,12 +286,18 @@ it("gives the history one placeholder row per month of the chosen range", async 
 // Opens สรุป with the reads after the session's own held back, as its first picture.
 async function startHeld(over: (path: string) => object | null) {
   window.history.replaceState({}, "", "/app/summary");
+  const asked: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    asked.push(path);
     if (path !== "/api/me/summary") await new Promise<void>((resolve) => (held ??= []).push(resolve));
     return Response.json({ ...(answer(path) as object), ...over(path) });
   }));
   render(<App />);
-  return screen.findByRole("region", { name: "จากหมูตุ๋น" });
+  const region = await screen.findByRole("region", { name: "จากหมูตุ๋น" });
+  // The reads start in an effect, which can run after the region is there. One that starts after
+  // release() would wait for ever.
+  await waitFor(() => expect(asked).toContain("/api/me/insights"));
+  return region;
 }
 const placeholder = (region: HTMLElement) => region.querySelector(":scope section .animate-pulse");
 const tips = (advice: string[], complete = false) => (path: string) => path === "/api/me/insights"
