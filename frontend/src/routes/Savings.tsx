@@ -49,7 +49,7 @@ export function Savings() {
   };
 
   const handleProgressSaved = () => {
-    setGoalMessage(null);
+    // A goal notice above the form stays: taking it away would move the button just tapped.
     setProgressSaved(true);
     retry();
   };

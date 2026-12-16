@@ -69,15 +69,18 @@ function MonthTotals({ month }: { month: string }) {
   );
 }
 
-const NO_ROWS: Record<Filter, string> = {
-  all: "ไม่มีรายการในเดือนนี้", expense: "ไม่มีรายจ่ายในเดือนนี้", income: "ไม่มีรายรับในเดือนนี้", transfer: "ไม่มีรายการโอนในเดือนนี้",
+const NO_ROWS: Record<Filter, { title: string; hint: string }> = {
+  all: { title: "ไม่มีรายการในเดือนนี้", hint: "บันทึกได้ที่นี่ หรือพิมพ์ “ข้าว 50” ในแชต" },
+  expense: { title: "ไม่มีรายจ่ายในเดือนนี้", hint: "บันทึกได้ที่นี่ หรือพิมพ์ “ข้าว 50” ในแชต" },
+  income: { title: "ไม่มีรายรับในเดือนนี้", hint: "บันทึกได้ที่นี่ หรือพิมพ์ “เงินเดือน 20000” ในแชต" },
+  transfer: { title: "ไม่มีรายการโอนในเดือนนี้", hint: "บันทึกได้ที่นี่หรือผ่านแชต" },
 };
 
 // The month as it is filtered: the next step records the kind of row being looked for.
 function NoRows({ filter }: { filter: Filter }) {
   const { open } = useAddSheet();
   return (
-    <EmptyState title={NO_ROWS[filter]} hint="บันทึกได้ที่นี่ หรือพิมพ์ “ข้าว 50” ในแชต"
+    <EmptyState {...NO_ROWS[filter]}
       action={(
         <button type="button" className={btnPrimary}
           onClick={() => open(filter === "expense" || filter === "income" ? { type: filter } : undefined)}>

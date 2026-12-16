@@ -179,6 +179,8 @@ describe("Transactions without rows", () => {
     renderAt(<AddSheetProvider><Transactions /></AddSheetProvider>);
     fireEvent.click(screen.getByRole("radio", { name: filter }));
     const card = screen.getByText(title).closest("section")!;
+    // The example in the hint is of the kind being looked for.
+    expect(card.textContent!.includes("ข้าว 50")).toBe(filter === "ทั้งหมด");
     expect(card.querySelector("img")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "บันทึกรายการ" }));
     const sheet = screen.getByRole("dialog", { name: "เพิ่มรายการ" });
