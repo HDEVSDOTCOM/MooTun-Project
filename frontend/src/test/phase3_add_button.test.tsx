@@ -22,7 +22,7 @@ const list = "/api/me/transactions?month=2026-12";
 const newEntry = { id: 101, transaction_type: "expense", amount_baht: "80.00", category: "อาหาร",
   description: "รายการที่เพิ่งบันทึก", occurred_on: "2026-12-13", occurred_time: null, created_at: "2026-12-13T14:32:00+07:00" };
 const tabs = [
-  { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/transactions/recent", "/api/me/insights", "/api/me/accounts"] },
+  { tab: "summary", label: "สรุป", reads: [summary, category, "/api/me/analytics/daily?month=2026-12", "/api/me/transactions/recent", "/api/me/insights", "/api/me/accounts"] },
   { tab: "analysis", label: "วิเคราะห์", reads: ["/api/me/analytics/daily?month=2026-12", "/api/me/analytics/monthly?months=6", category] },
   { tab: "transactions", label: "รายการ", reads: [list, category, `${month}&type=income`, "/api/me/accounts"] },
   { tab: "savings", label: "การออม", reads: ["/api/me/savings"] },

@@ -102,7 +102,7 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
-const SUMMARY_READS = ["/api/me/accounts", "/api/me/insights", "/api/me/summary", "/api/me/transactions/recent", `${DECEMBER}&type=expense`];
+const SUMMARY_READS = ["/api/me/accounts", "/api/me/analytics/daily?month=2026-12", "/api/me/insights", "/api/me/summary", "/api/me/transactions/recent", `${DECEMBER}&type=expense`];
 const LIST_READS = ["/api/me/accounts", "/api/me/summary", "/api/me/transactions?month=2026-12", `${DECEMBER}&type=expense`, `${DECEMBER}&type=income`];
 
 it.each([

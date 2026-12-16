@@ -2,7 +2,8 @@ import { Line } from "react-chartjs-2";
 import type { DailyAnalytics } from "../api";
 import { cumulativeSatang } from "../calendar";
 import { chartColors, chartFontSize } from "../charts";
-import { baht, monthLabel } from "../money";
+import { comparisonCaption } from "../comparison";
+import { monthLabel } from "../money";
 import { useResolvedTheme } from "../theme";
 import { Amount } from "./Amount";
 import { Card, CardTitle, Empty, Skeleton, SkeletonRows } from "./ui";
@@ -10,12 +11,6 @@ import { Card, CardTitle, Empty, Skeleton, SkeletonRows } from "./ui";
 function thaiMonth(month: string) {
   const [year, number] = month.split("-").map(Number);
   return monthLabel(number, year + 543);
-}
-
-export function comparisonCaption({ month, today, comparison }: DailyAnalytics): string {
-  const prefix = month === today.slice(0, 7) ? "ถึงวันนี้" : `ถึงวันที่ ${comparison.as_of_day} `;
-  const direction = { more: "มากกว่า", less: "น้อยกว่า", same: "เท่ากับ" }[comparison.direction];
-  return `${prefix}ใช้${direction}เดือนก่อน ${baht(comparison.difference_baht)}`;
 }
 
 /** The card stays while another month loads, with no month and no amount of the last one in it. */
