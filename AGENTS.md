@@ -57,6 +57,26 @@ surface, text, money, hero and category tokens, with overrides under `[data-them
 are shared visual components. Category icons reuse the paths from `icons/category-*.svg`.
 Use `money.ts` for amounts and CSS tokens for chart colors.
 
+One look everywhere:
+- Every visible amount is an `Amount`: bold, satang at 0.6 of the baht and never below 12px. `expense` and
+  `income` always carry − and +, `transfer` has no sign, `balance` is the month's result ("ติดลบ"), and `total`
+  is a standing figure (account, goal, table cell) signed only below zero. `baht()` stays for sentences,
+  tooltips and aria-labels. `fit` is the largest font size in a query container: the amount shrinks to stay
+  inside. `fitAmount` reserves the width from the real glyph widths of the 700 weight, so change the font,
+  the satang size and that maths together. Tests find an amount with `amountText()` (`src/test/amount_text.ts`).
+- A category is its `CategoryIcon` plus its own colour: `TransactionRow` and `ShareBar` are shared by the tabs.
+  Headings are plain ink; red and green stay on amounts and the รายจ่าย/รายรับ labels; transfers are neutral.
+- A day's heading is `dayLabel(day, today)` ("วันนี้ · 13 ธ.ค.", "เมื่อวาน · 12 ธ.ค.", "11 ธ.ค.", with the year
+  when it is not this one). On รายการ it is sticky inside its own `data-day` group; keep it first and in the
+  flow there, because `?date=` scrolls to the group.
+- In the monthly chart expense bars are solid and income bars outlined, and the legend draws the same marks.
+
+Large text (checked at 130% and 200% of the root font): `body` uses `overflow-wrap: break-word`, so a Thai word
+never splits to make room for a neighbour; text the user typed gets `wrap-anywhere` where it shares a row. Rows
+use `flex-wrap` or a container query in rem (`@max-[13.2rem]:`), which follows the root font. Page margins, card
+padding, icons and the tab bar use the capped tokens in `index.css` (`gutter`, `tap`, `icon`, `--tab-*`): use
+those, not `px-5` or `size-11`, in new pages.
+
 The raised `+` in `TabBar.tsx` sits between the second and third tabs on all five
 `SPA_TABS` when the session is ready; the Transactions page no longer has its own FAB.
 `App.tsx` mounts one `AddSheetProvider` (`frontend/src/add_sheet.tsx`): call
