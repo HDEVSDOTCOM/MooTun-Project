@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Savings as SavingsData, SavingsGoal } from "../api";
 import { Savings } from "../routes/Savings";
@@ -59,8 +59,8 @@ describe("Phase 3 savings goal card", () => {
     expect(progressBar().max).toBe(10_000);
     expect(card.getByText("25%")).toBeTruthy();
 
-    fireEvent.click(card.getByRole("button", { name: "ออมเพิ่ม" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)"));
+    // The one action is the form's own button, not a second one that only moved the focus.
+    expect(card.getAllByRole("button").map((button) => button.textContent)).toEqual(["แก้ไขเป้าหมาย"]);
   });
 
   it("shows the deadline and pacePlan's rounded-up monthly amount", () => {

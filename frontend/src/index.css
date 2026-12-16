@@ -33,6 +33,7 @@
   --color-on-hero-analysis: #ffffff;
   --color-hero-savings: #cdefe0;
   --color-on-hero-savings: #12402f;
+  --color-hero-savings-track: #ffffff;
   --color-hero-tile: #ffffff;
   --color-on-hero-tile: #2b2226;
 
@@ -148,6 +149,7 @@
   --color-on-hero-analysis: #f6e5f2;
   --color-hero-savings: #194137;
   --color-on-hero-savings: #def8ec;
+  --color-hero-savings-track: #0f2a23;
   --color-hero-tile: #382a32;
   --color-on-hero-tile: #f3e9ee;
 
@@ -295,21 +297,22 @@ button.spending-day:active { background-color: color-mix(in srgb, var(--color-in
 .spending-day[aria-current="date"] { border-color: var(--color-expense-ink); }
 .spending-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-expense-ink); }
 
-/* Native progress keeps the savings bar CSP-safe and accessible. */
+/* Native progress keeps the savings bar CSP-safe and accessible. On the mint hero the outline marks
+   the whole track and the fill stands out from the inside of it, each by more than 3:1. */
 .savings-progress {
   appearance: none;
   display: block;
   width: 100%;
-  height: 0.875rem;
+  height: 1rem;
   overflow: hidden;
-  border: 0;
+  border: 2px solid var(--color-income-ink);
   border-radius: 999px;
-  background: var(--color-income-soft);
-  color: var(--color-income);
+  background: var(--color-hero-savings-track);
+  color: var(--color-income-ink);
 }
-.savings-progress::-webkit-progress-bar { background: var(--color-income-soft); }
-.savings-progress::-webkit-progress-value { background: var(--color-income); }
-.savings-progress::-moz-progress-bar { background: var(--color-income); }
+.savings-progress::-webkit-progress-bar { background: var(--color-hero-savings-track); }
+.savings-progress::-webkit-progress-value { background: var(--color-income-ink); }
+.savings-progress::-moz-progress-bar { background: var(--color-income-ink); }
 
 @media (prefers-reduced-motion: reduce) {
   * {
