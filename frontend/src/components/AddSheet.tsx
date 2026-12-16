@@ -141,8 +141,9 @@ export function AddSheet({ initialType = "expense", prefill, shown = true, onClo
    * Null when the app was hidden between two steps: the rest waits for the next tap.
    */
   const store = async (payload: Payload, auth: string, live: () => boolean): Promise<TransactionItem | null> => {
+    // An attempt that is no longer waited for may not drop a pair a newer tap is sending again.
     const forget = (pair: Sent) => {
-      if (sent.current === pair) sent.current = null;
+      if (live() && sent.current === pair) sent.current = null;
     };
     const pair = sent.current;
     if (pair) {

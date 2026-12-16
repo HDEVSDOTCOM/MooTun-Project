@@ -266,6 +266,18 @@ describe("EditSheet", () => {
     expect(screen.getByRole("alert").textContent).toContain("มีคำสั่งอื่นทำงานพร้อมกัน กรุณาลองอีกครั้ง");
   });
 
+  it("refreshes the list on close only when a save ended without an answer", async () => {
+    for (const [error, times] of [[new ApiError(409, "CONFLICT"), 0], [new TypeError("Failed to fetch"), 1]] as const) {
+      state.send = vi.fn(async () => { throw error; });
+      const { onClose, onChanged } = renderSheet();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "บันทึก" })); });
+      fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(onChanged).toHaveBeenCalledTimes(times);
+      cleanup();
+    }
+  });
+
   it("sends a 401 to the login flow", async () => {
     state.send = vi.fn(async () => { throw new ApiError(401, "UNAUTHORIZED"); });
     renderSheet();

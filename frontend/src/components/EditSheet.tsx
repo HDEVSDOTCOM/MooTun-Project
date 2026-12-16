@@ -107,6 +107,8 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const categories = useCategories();
   const [gone, setGone] = useState(false);
   const busy = useRef(false);
+  // A save or delete ended without an answer: the row may have changed after all.
+  const unknown = useRef(false);
   useState(() => {
     if (open?.id !== id) open = { id, fromChat, form: null };
   });
@@ -117,6 +119,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const close = () => {
     if (busy.current) return;
     rememberedEdit.forget();
+    if (unknown.current) onChanged();
     onClose();
   };
 
@@ -160,6 +163,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
         categories={categories.data}
         fromChat={fromChat}
         busy={busy}
+        unknown={unknown}
         onUnsaved={setUnsaved}
         onGone={() => setGone(true)}
         onDone={(method) => void finish(method)}
@@ -193,12 +197,13 @@ interface FormProps {
   categories: Categories;
   fromChat: boolean;
   busy: { current: boolean };
+  unknown: { current: boolean };
   onUnsaved: (unsaved: boolean) => void;
   onGone: () => void;
   onDone: (method: Method) => void;
 }
 
-function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone }: FormProps) {
+function EditForm({ item, categories, fromChat, busy, unknown, onUnsaved, onGone, onDone }: FormProps) {
   const { token, requireAuth } = useSession();
   const accounts = useAccountChoices();
   const [start] = useState(() => typedInto(item.id)?.start ?? storedValues(categories, item));
@@ -278,6 +283,7 @@ function EditForm({ item, categories, fromChat, busy, onUnsaved, onGone, onDone 
       } else if (error instanceof ApiError && error.code === "CONFLICT") {
         setErrorMessage(error.detail ?? CONFLICT_HINT);
       } else {
+        unknown.current = true;
         setErrorMessage("");
       }
     }

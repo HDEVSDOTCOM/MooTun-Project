@@ -16,8 +16,8 @@ const ADD = "/api/me/transactions";
 const PROPOSAL = "a1".repeat(16);
 
 // What the next write meets: an answer, an answer lost on the way back, a request lost on the way
-// there, one that stays open until `release`, or a refusal.
-type Fate = "ok" | "answer lost" | "request lost" | "held" | Response;
+// there, one that stays open until `release` (and is refused then), or a refusal.
+type Fate = "ok" | "answer lost" | "request lost" | "held" | "held, then refused" | Response;
 
 let rows: Map<number, TransactionItem>;
 let claims: Map<string, number>;
@@ -68,6 +68,10 @@ async function server(path: string, init?: RequestInit): Promise<Response> {
   const fate = fates.shift() ?? "ok";
   if (fate instanceof Response) return fate;
   if (fate === "request lost") throw new TypeError("Failed to fetch");
+  if (fate === "held, then refused") {
+    await new Promise<void>((resolve) => { release = resolve; });
+    return refuse(409, "CONFLICT");
+  }
   const answer = apply(init.method, path, body);
   if (fate === "answer lost") throw new TypeError("Failed to fetch");
   if (fate === "held") await new Promise<void>((resolve) => { release = resolve; });
@@ -391,6 +395,20 @@ describe("a save whose answer never arrived", () => {
     await screen.findByText("บันทึกเรียบร้อยแล้ว");
     expect(writes.map(({ method }) => method)).toEqual(["POST", "PATCH"]);
     expect(added()[0].amount_baht).toBe("95.00");
+  });
+
+  it("still knows the request_id when a try that was let go is refused late", async () => {
+    await saveAndLose("held, then refused");
+    await hide();
+    await back();
+    fates = ["answer lost"];
+    await saveTap();
+    expect(rows.size).toBe(1);
+    await act(async () => release());
+    await saveTap();
+    await screen.findByText("บันทึกเรียบร้อยแล้ว");
+    expect(new Set(writes.map(({ body }) => body.request_id)).size).toBe(1);
+    expect(added()).toHaveLength(1);
   });
 
   it("refreshes the list behind it when it is let go, since the row may exist", async () => {
