@@ -3,6 +3,7 @@ import { ApiError, createRequestId, sendMe, type SheetExport, type SheetLink, ty
 import { openExternalUrl } from "../liff";
 import { useScrollTarget, useVisit } from "../scroll";
 import { useMe, useSession } from "../session";
+import { rememberSheetPlace, sheetPlace } from "../sheet_place";
 import { settingsPart, SettingsRow } from "./SettingsList";
 import { FieldHint } from "./TransactionSheetFields";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, InlineError, inputBase, noticeGood, Skeleton } from "./ui";
@@ -45,6 +46,10 @@ export function SheetsCard() {
 
   const shown = state?.enabled === true && Boolean(state.service_account_email);
   const link = shown ? state?.link ?? null : null;
+  const [place] = useState(sheetPlace);
+  useEffect(() => {
+    if (state) rememberSheetPlace(shown ? section.current : null);
+  }, [state, shown]);
   const pending = link?.status === "pending";
   // "เชื่อมชีต" in chat opens /settings?section=sheets. A waiting code is also brought into view
   // after an action here or when LINE reloads the page on the way back from the sheet, but not
@@ -56,8 +61,12 @@ export function SheetsCard() {
     () => section.current?.scrollIntoView?.({ block: "start" }));
 
   // Its place is held while the server is asked whether the feature is on, and for the one render
-  // between the answer and the state it sets.
-  if (!state && (loading || data)) return <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>;
+  // between the answer and the state it sets: as tall as the last time, else as an unlinked one.
+  if (!state && (loading || data) && place !== 0) {
+    return place === null
+      ? <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>
+      : <div className={settingsPart} style={{ height: `${place}rem` }}><Skeleton className="h-full" /></div>;
+  }
   if (!shown || !state) return null;
 
   const run: Run = async <T,>(name: string, method: WriteMethod, path: string, body: WriteBody,

@@ -690,7 +690,8 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
     sources = {path.name: path.read_text(encoding="utf-8") for path in (root / "src").rglob("*.ts*")
                if "test" not in path.parts}
     combined = "\n".join(sources.values())
-    # Only the theme preference, the checklist-done flag and the start page's step name may be persisted.
+    # Only the theme preference, the checklist-done flag, the start page's step name and the height of
+    # the Google Sheets part may be persisted.
     theme = sources["theme.ts"]
     assert 'const STORAGE_KEY = "mootun:theme";' in theme
     for call in ("window.localStorage.getItem(STORAGE_KEY)", "window.localStorage.setItem(STORAGE_KEY, value)"):
@@ -712,6 +713,14 @@ def test_frontend_source_authentication_rendering_and_lifecycle_contract():
         assert start.count(call) == 1
         start = start.replace(call, "", 1)
     combined = combined.replace(sources["Start.tsx"], start, 1)
+    place = sources["sheet_place.ts"]
+    assert place.count('const STORAGE_KEY = "mootun:sheet-height";') == 1
+    # ``rem`` is a measured height: only digits pass, never anything read about the sheet.
+    assert r"const REM = /^[0-9]{1,2}(?:\.[0-9]{1,2})?$/;" in place and "if (!REM.test(rem)" in place
+    for call in ("window.localStorage.getItem(STORAGE_KEY)", "window.localStorage.setItem(STORAGE_KEY, rem)"):
+        assert place.count(call) == 1
+        place = place.replace(call, "", 1)
+    combined = combined.replace(sources["sheet_place.ts"], place, 1)
     for forbidden in ("localStorage", "sessionStorage", "IndexedDB", "indexedDB", "innerHTML",
                       "dangerouslySetInnerHTML", "outerHTML", "insertAdjacentHTML", "getProfile",
                       "getDecodedIDToken", "console.", "parseFloat", "eval("):
