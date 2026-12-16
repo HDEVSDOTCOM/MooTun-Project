@@ -260,10 +260,6 @@ textarea {
   from { opacity: 0; }
 }
 
-@keyframes rise-in {
-  from { opacity: 0; transform: translateY(8px); }
-}
-
 .sheet {
   animation: sheet-in 320ms var(--ease-out);
 }
@@ -286,11 +282,12 @@ textarea {
 .sheet-leaving .sheet-backdrop { animation: none; }
 .sheet-leaving > .sheet-backdrop { animation: backdrop-out 180ms ease-in both; }
 
-/* One short entrance for the home screen's blocks, a little later for each. */
-.rise {
-  animation: rise-in 360ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 50ms);
+/* One short entrance: สรุป's hero when the app opens, and each step of the start page. */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
 }
+
+.rise { animation: rise-in 360ms var(--ease-out); }
 
 /* An old value or picture giving way to the new one. */
 @keyframes fade-away {

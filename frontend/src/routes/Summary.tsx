@@ -22,8 +22,9 @@ import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { isNegative, monthLabel, monthParam } from "../money";
 import { useDaily, useInsights, useMe, useSession } from "../session";
 
-// Each block enters a little after the one above it (see .rise in index.css).
-const step = (index: number) => ({ "--i": index }) as CSSProperties;
+// The hero rises once, when the app opens on this page, and not again on the way back to it. It is
+// the only block that does: the others are below the first screen, or move under it while loading.
+let opened = false;
 
 export function Summary() {
   const { summary, summaryError, summaryRefreshing, reload, refreshSummary } = useSession();
@@ -34,6 +35,9 @@ export function Summary() {
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
 
+  const [rises] = useState(() => !opened);
+  useEffect(() => { opened = true; }, []);
+
   // Refresh the shared hero totals on entry and after each write.
   useEffect(() => {
     refreshSummary?.();
@@ -43,7 +47,7 @@ export function Summary() {
     <div className="space-y-6">
       <SheetStoppedNotice />
       {/* As on the other cards, no old totals beside an error: they would pass for current ones. */}
-      {!summaryError ? summary && <Totals data={summary} busy={summaryRefreshing} />
+      {!summaryError ? summary && <Totals data={summary} busy={summaryRefreshing} rises={rises} />
         : summaryRefreshing ? <Skeleton className="h-[19rem] rounded-3xl" />
           : <InlineError onRetry={summary ? refreshSummary : reload} />}
       <FromPig insights={insights} tipsExpected={tipsExpected(summary)} />
@@ -112,14 +116,14 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
 // The same size in both tiles; only an amount that needs more room than the tile has goes below it.
 const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)";
 
-function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
+function Totals({ data, busy, rises }: { data: SummaryData; busy: boolean; rises: boolean }) {
   const daily = useDaily(monthParam(data.year_ce, data.month));
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
   const tone = (balance: string) => (isNegative(balance) ? "rounded-lg bg-expense-soft px-2"
     : Number(balance) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "bg-hero-summary");
   const room = Math.max(amountRem(data.expense_baht, "expense"), amountRem(data.income_baht, "income"));
   return (
-    <HeroCard tab="summary" className="rise" style={step(0)} busy={busy || daily.loading || daily.refreshing}>
+    <HeroCard tab="summary" className={rises ? "rise" : ""} busy={busy || daily.loading || daily.refreshing}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">{monthLabel(data.month, data.year_be)}</h2>
@@ -157,7 +161,7 @@ function TopCategories({ data }: { data: SummaryData }) {
   const path = `/api/me/analytics/categories?month=${monthParam(data.year_ce, data.month)}&type=expense`;
   const { data: totals, error, loading, refreshing, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
-    <Card className="rise" style={step(2)} busy={loading || refreshing}>
+    <Card busy={loading || refreshing}>
       <CardTitle>รายจ่ายตามหมวด</CardTitle>
       {loading && <ShareBarSkeleton />}
       {error && <InlineError onRetry={retry} />}
@@ -173,7 +177,7 @@ function TopCategories({ data }: { data: SummaryData }) {
 function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accounts: Accounts | null }) {
   const { data, error, loading, refreshing, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
   return (
-    <Card className="rise" style={step(1)} busy={loading || refreshing}>
+    <Card busy={loading || refreshing}>
       <CardTitle action={<Link to="/transactions" className={`${btnGhost} -me-3 text-sm`}>ดูทั้งหมด</Link>}>
         รายการล่าสุด
       </CardTitle>

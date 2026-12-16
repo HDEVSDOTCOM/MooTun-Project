@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavingsGoal } from "../api";
 import { HeroAmount } from "../components/HeroAmount";
+import { previewRead } from "../dev/fixtures";
 import { Savings } from "../routes/Savings";
 
 const state = vi.hoisted(() => ({ goal: null as unknown, error: null as unknown, send: vi.fn() }));
@@ -201,6 +202,34 @@ describe("the hero's amount", () => {
     motion(false);
     view.rerender(hero("2026-11", "80.00"));
     expect(amounts()).toEqual(["+฿80.00"]);
+  });
+});
+
+describe("the entrance of สรุป", () => {
+  it("is the hero's alone, and is not played again on the way back to the page", async () => {
+    vi.useRealTimers();
+    vi.resetModules();
+    vi.doUnmock("../session");
+    vi.doUnmock("../api");
+    vi.doMock("../dev/mode", () => ({ previewMode: false, previewSheet: "" }));
+    vi.doMock("../liff", () => ({
+      initLiff: async () => {}, idToken: () => "tok", isInitialized: () => true,
+      login: vi.fn(), tripFundUrl: () => null, canSendToChat: () => false,
+    }));
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => Response.json(previewRead(path))));
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    window.history.replaceState({}, "", "/app/summary");
+    const { App } = await import("../App");
+    render(<App />);
+    const hero = async () => (await screen.findByText("สุทธิเดือนนี้")).closest("section")!;
+    const first = await hero();
+    expect([...document.querySelectorAll(".rise")]).toEqual([first]);
+    fireEvent.click(screen.getByRole("link", { name: "การออม" }));
+    await waitFor(() => expect(screen.queryByText("สุทธิเดือนนี้")).toBeNull());
+    fireEvent.click(screen.getByRole("link", { name: "สรุป" }));
+    await hero();
+    expect(document.querySelector(".rise")).toBeNull();
+    window.history.replaceState({}, "", "/");
   });
 });
 
