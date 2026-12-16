@@ -118,7 +118,7 @@ it.each([
     return Response.json(path === "/api/me/summary" ? { ...body, balance_baht: balance } : body);
   }));
   render(<App />);
-  const amount = (await screen.findByText("คงเหลือเดือนนี้")).closest("section")!.querySelector("p.\\@container > span")!;
+  const amount = (await screen.findByText("สุทธิเดือนนี้")).closest("section")!.querySelector("p.\\@container > span")!;
   expect(amount.textContent).toBe(shown);
   expect([...amount.classList].filter((name) => /(income|expense)/.test(name)).sort()).toEqual([...colours].sort());
 });

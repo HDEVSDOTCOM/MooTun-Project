@@ -161,16 +161,16 @@ function MonthlyHistory() {
             {/* A ledger list, not a four-column table: exact amounts stay whole even at 320px. */}
             <div className="mt-4 flex justify-between text-sm text-muted">
               <span>เดือน</span>
-              <span>คงเหลือ</span>
+              <span>สุทธิ</span>
             </div>
-            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="@container divide-y divide-dashed divide-line">
+            <ul aria-label="รายรับ รายจ่าย และยอดสุทธิรายเดือน" className="@container divide-y divide-dashed divide-line">
               {[...data.items].reverse().map((row) => {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                       <span>{monthLabel(row.month, row.year_be)}</span>
-                      <span className="ms-auto"><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} fit="1rem" /></span>
+                      <span className="ms-auto"><span className="sr-only">สุทธิ </span><Amount kind="total" value={balance} fit="1rem" /></span>
                     </div>
                     <p className="flex flex-wrap gap-x-3 text-sm">
                       <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} fit="0.875rem" inset="2.25rem" /></span>

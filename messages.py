@@ -480,7 +480,7 @@ def format_monthly_summary(summary: Mapping[str, object]) -> str:
         "",
         f"รายรับ {format_amount(income)} บาท",
         f"รายจ่าย {format_amount(expense)} บาท",
-        f"คงเหลือ {format_amount(balance)} บาท"
+        f"สุทธิ {format_amount(balance)} บาท"
         if balance >= 0
         else f"รายจ่ายเกินรายรับ {format_amount(-balance)} บาท",
     ]

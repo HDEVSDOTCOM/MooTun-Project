@@ -53,7 +53,9 @@ def test_dashboard_structure_actions_and_exact_money():
     assert deck["type"] == "carousel"
     hero, ranked, pig, goal, calendar = deck["contents"]
     assert all(card["type"] == "bubble" and card["size"] == "mega" for card in deck["contents"])
-    assert "฿1.01" in texts(hero)
+    # The month's net, never called a balance: "คงเหลือ" reads as money in an account.
+    assert texts(hero)[2:4] == ["สุทธิ", "฿1.01"]
+    assert not any("คงเหลือ" in text for text in texts(deck))
     assert "+฿999,999,999.99" in texts(hero)
     assert "−฿999,999,998.98" in texts(hero)
     assert "↗ รายจ่ายเพิ่ม ฿999,999,998.97\nเทียบกับวันเดียวกันของเดือนก่อน" in texts(hero)

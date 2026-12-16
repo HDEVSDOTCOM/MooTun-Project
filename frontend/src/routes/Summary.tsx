@@ -120,7 +120,7 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">{monthLabel(data.month, data.year_be)}</h2>
-          <p className="mt-1 text-sm">คงเหลือเดือนนี้</p>
+          <p className="mt-1 text-sm">สุทธิเดือนนี้</p>
         </div>
         <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
@@ -142,7 +142,7 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
         </InsetTile>
       </div>
       <p className="mt-3 text-xs">
-        {data.transaction_count} รายการ · สุทธิของเดือน ไม่ใช่ยอดเงินในธนาคาร
+        {data.transaction_count} รายการ · รายรับลบรายจ่าย ไม่ใช่ยอดเงินในธนาคาร
       </p>
     </HeroCard>
   );

@@ -149,7 +149,7 @@ it.each([
 
 it("shows an error instead of the old totals when the summary cannot be read after a save", async () => {
   await start("/summary");
-  const hero = () => screen.queryByText("คงเหลือเดือนนี้")?.closest("section") ?? null;
+  const hero = () => screen.queryByText("สุทธิเดือนนี้")?.closest("section") ?? null;
   expect(hero()!.textContent).toContain("฿17,383.50");
   fireEvent.click(screen.getByText(ROW.name).closest("button")!);
   const sheet = screen.getByRole("dialog", { name: "แก้ไขรายการ" });

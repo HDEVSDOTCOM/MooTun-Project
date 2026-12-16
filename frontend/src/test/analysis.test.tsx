@@ -118,7 +118,7 @@ describe("Analysis", () => {
   it("shows exact monthly values and averages in their transaction colors, including zero", () => {
     render(<Analysis />);
     expect(screen.getByTestId("bar")).toBeTruthy();
-    const history = within(screen.getByRole("list", { name: "รายรับ รายจ่าย และคงเหลือรายเดือน" }));
+    const history = within(screen.getByRole("list", { name: "รายรับ รายจ่าย และยอดสุทธิรายเดือน" }));
     for (const amount of ["฿12.34", "฿0.01"]) {
       expect(history.getByText(amountText(amount)).closest(".text-expense-ink")).not.toBeNull();
     }
