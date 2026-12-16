@@ -1,14 +1,16 @@
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAddSheet } from "../add_sheet";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
 import { parseCalendarLink } from "../calendar";
 import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
+import { EmptyState } from "../components/EmptyState";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { bangkokToday } from "../components/TransactionSheetFields";
-import { Card, Empty, InlineError, Segmented, SkeletonRows, SkeletonText, transactionEntryOptions } from "../components/ui";
+import { btnPrimary, Card, InlineError, Segmented, SkeletonRows, SkeletonText, transactionEntryOptions } from "../components/ui";
 import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { bangkokMonth, dayLabel, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
@@ -64,6 +66,24 @@ function MonthTotals({ month }: { month: string }) {
         <dd className="ms-auto">{amount(income.data, "income")}</dd>
       </div>
     </dl>
+  );
+}
+
+const NO_ROWS: Record<Filter, string> = {
+  all: "ไม่มีรายการในเดือนนี้", expense: "ไม่มีรายจ่ายในเดือนนี้", income: "ไม่มีรายรับในเดือนนี้", transfer: "ไม่มีรายการโอนในเดือนนี้",
+};
+
+// The month as it is filtered: the next step records the kind of row being looked for.
+function NoRows({ filter }: { filter: Filter }) {
+  const { open } = useAddSheet();
+  return (
+    <EmptyState title={NO_ROWS[filter]} hint="บันทึกได้ที่นี่ หรือพิมพ์ “ข้าว 50” ในแชต"
+      action={(
+        <button type="button" className={btnPrimary}
+          onClick={() => open(filter === "expense" || filter === "income" ? { type: filter } : undefined)}>
+          บันทึกรายการ
+        </button>
+      )} />
   );
 }
 
@@ -145,10 +165,7 @@ export function Transactions() {
       {error && <InlineError onRetry={retry} />}
       {data && data.items.length === 0 && (
         <Card busy={refreshing}>
-          <Empty
-            title="ไม่มีรายการในเดือนนี้"
-            hint="กรุณากดปุ่ม + กลางแถบด้านล่าง หรือบันทึกผ่านแชต เช่น “ข้าว 50”"
-          />
+          <NoRows filter={filter} />
         </Card>
       )}
       {data && targetDay && !hasTarget && (

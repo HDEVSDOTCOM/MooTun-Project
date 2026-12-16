@@ -361,13 +361,13 @@ function GoalForm({
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
-      <div className="flex gap-3 pt-1">
+      <div className="flex flex-wrap gap-3 pt-1">
         {onCancel && (
           <button
             type="button"
             disabled={sending}
             onClick={onCancel}
-            className={`${btnSecondary} flex-1`}
+            className={`${btnSecondary} flex-[1_1_auto]`}
           >
             ยกเลิก
           </button>
@@ -375,7 +375,7 @@ function GoalForm({
         <button
           type="submit"
           disabled={sending}
-          className={`${btnPrimary} flex-1`}
+          className={`${btnPrimary} flex-[2_1_auto]`}
         >
           {sending ? "กำลังบันทึก…" : goal ? "บันทึกเป้าหมาย" : "ตั้งเป้าหมาย"}
         </button>
