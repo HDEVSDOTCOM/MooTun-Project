@@ -15,7 +15,7 @@ const EXPENSE_NAMES = [
 ].map(full);
 const INCOME_NAMES = [
   "ทุนการศึกษาจากมูลนิธิส่งเสริมนักศึกษาต่างจังหวัด", "ขายของมือสอง", "สอนพิเศษ", "ดอกเบี้ย", "เงินคืนบัตร",
-  "รับจ้างถ่ายภาพงานรับปริญญาและงานแต่งงาน", "เงินรางวัล", "ค่าลิขสิทธิ์",
+  "บริการถ่ายภาพงานรับปริญญาและงานแต่งงาน", "เงินรางวัล", "ค่าลิขสิทธิ์",
 ].map(full);
 const ICONS = ["coffee", "pets", "gifts", "games", "clothes", "phone", "fitness", "travel", "music", "beauty", "groceries", "family"];
 const HUES = ["orange", "blue", "teal", "slate", "indigo", "cyan", "violet", "amber", "grey", "green"];
