@@ -152,7 +152,7 @@ function CategoryList({ kind, status, onKindChange, onOpen }: {
                 type="button"
                 aria-label={`แก้ไขหมวด ${item.name}`}
                 onClick={() => onOpen(item)}
-                className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+                className="flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left transition-colors duration-100 active:bg-track"
               >
                 <CategoryIcon category={item.name} type={kind} look={lookOf(item)} />
                 <span className="min-w-0 flex-1">

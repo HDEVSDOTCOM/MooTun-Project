@@ -49,7 +49,7 @@ export function TransactionRow({ item, showDate = true, onSelect, accountRoute }
   return (
     <li className="@container">
       {onSelect ? (
-        <button type="button" aria-haspopup="dialog" onClick={onSelect} className={`${layout} min-h-11 scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] rounded-lg transition-colors duration-150 active:bg-inset`}>
+        <button type="button" aria-haspopup="dialog" onClick={onSelect} className={`${layout} min-h-11 scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] rounded-lg transition-colors duration-100 active:bg-inset`}>
           {content}
         </button>
       ) : (
