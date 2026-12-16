@@ -15,7 +15,9 @@ import {
   FieldHint,
   type FieldError,
 } from "../components/TransactionSheetFields";
-import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "../components/ui";
+import {
+  btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood, radioArrows,
+} from "../components/ui";
 import { canSendToChat, sendChatMessage } from "../liff";
 import { useScrollTarget } from "../scroll";
 import { useCsvExport } from "../use_csv_export";
@@ -320,6 +322,12 @@ function FeedbackCard() {
   // Reuse request_id on retries of the same payload; generate a fresh one when rating/comment changes.
   const pendingRequest = useRef<{ signature: string; id: string } | null>(null);
 
+  const rate = (stars: number) => {
+    setRating(stars);
+    setDoneMessage(null);
+    if (fieldError?.field === "rating") setFieldError(null);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!token || busy.current) return;
@@ -383,7 +391,7 @@ function FeedbackCard() {
         <div>
           <p className="text-sm text-muted">ความพึงพอใจ (1–5 ดาว)</p>
           <div role="radiogroup" aria-label="คะแนนความพึงพอใจ" className="mt-2 grid grid-cols-5 gap-2">
-            {RATINGS.map((stars) => {
+            {RATINGS.map((stars, index) => {
               const selected = rating === stars;
               const filled = rating !== null && stars <= rating;
               return (
@@ -394,11 +402,9 @@ function FeedbackCard() {
                   aria-checked={selected}
                   aria-label={`${stars} ดาว`}
                   disabled={sending}
-                  onClick={() => {
-                    setRating(stars);
-                    setDoneMessage(null);
-                    if (fieldError?.field === "rating") setFieldError(null);
-                  }}
+                  tabIndex={stars === (rating ?? RATINGS[0]) ? 0 : -1}
+                  onClick={() => rate(stars)}
+                  onKeyDown={(event) => radioArrows(event, index, RATINGS.length, (next) => rate(RATINGS[next]))}
                   // Stars fill up to the choice; the chosen one also takes the accent border.
                   className={`grid min-h-11 place-items-center rounded-[10px] border transition-[scale,color,border-color] duration-100 active:scale-[0.96] ${
                     selected ? "border-brand" : "border-line"
