@@ -14,6 +14,7 @@ import {
   FALLBACK_FIELD_HINT,
   fieldProps,
   sameValues,
+  SAVED_HOLD_MS,
   SheetDone,
   TransactionFormFields,
   validateTime,
@@ -36,7 +37,6 @@ export function deleteReceipt(id: number): string {
   return `ลบรายการ #${id} แล้ว`;
 }
 
-const DONE_MS = 800;
 const DELETE_NOTICE_MS = 1600;
 const ARM_MS = 6000;
 // A second touch this soon after arming is a double tap, not a confirmation.
@@ -109,6 +109,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const busy = useRef(false);
   // A save or delete ended without an answer: the row may have changed after all.
   const unknown = useRef(false);
+  const withApp = useRef(false);
   useState(() => {
     if (open?.id !== id) open = { id, fromChat, form: null };
   });
@@ -130,6 +131,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
   const finish = async (method: Method) => {
     rememberedEdit.forget();
     if (fromChat) {
+      withApp.current = true;
       // The bot answers these with fresh Flex cards (app.EDIT_RECEIPT / app.DELETE_RECEIPT).
       const receipt = method === "PATCH" ? editReceipt(id) : deleteReceipt(id);
       await sendToChat(receipt).catch(() => {});
@@ -182,6 +184,7 @@ export function EditSheet({ id, fromChat, onClose, onChanged }: Props) {
       title="แก้ไขรายการ"
       unsaved={unsaved && !deleted}
       onClose={close}
+      withApp={withApp}
       onUnmount={() => {
         // Hiding the app unmounts the sheet to be reopened; any other unmount ends it.
         if (!document.hidden) rememberedEdit.forget();
@@ -268,7 +271,7 @@ function EditForm({ item, categories, fromChat, busy, unknown, onUnsaved, onGone
       rememberedEdit.forget();
       const note = method === "DELETE" && !fromChat ? DELETE_UNDO_NOTE : undefined;
       setDone({ title, note });
-      later(() => onDone(method), note ? DELETE_NOTICE_MS : DONE_MS);
+      later(() => onDone(method), note ? DELETE_NOTICE_MS : SAVED_HOLD_MS);
     } catch (error) {
       busy.current = false;
       setSending(null);

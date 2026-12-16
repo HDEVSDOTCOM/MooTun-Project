@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 const colors = {
   summary: "bg-hero-summary text-on-hero-summary",
@@ -6,14 +6,13 @@ const colors = {
   savings: "bg-hero-savings text-on-hero-savings",
 };
 
-export function HeroCard({ tab, children, className = "", style, busy }: {
+export function HeroCard({ tab, children, className = "", busy }: {
   tab: keyof typeof colors;
   children: ReactNode;
   className?: string;
-  style?: CSSProperties;
   busy?: boolean;
 }) {
-  return <section style={style} aria-busy={busy || undefined} className={`rounded-3xl p-[min(1rem,5vw)] shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
+  return <section aria-busy={busy || undefined} className={`rounded-3xl p-[min(1rem,5vw)] shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
 }
 
 export function InsetTile({ children }: { children: ReactNode }) {

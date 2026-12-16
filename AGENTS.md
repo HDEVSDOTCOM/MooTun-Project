@@ -163,6 +163,22 @@ backdrop, X or Escape is used; never `window.confirm`. The phone's Back button i
 buttons say "กำลังบันทึก…" or "กำลังลบ…". Delete needs a second tap within 6 seconds, and not within
 400 ms of the first.
 
+Motion (values in `plan/active/ui_motion_brief.md` §5; no animation library, transform and opacity only):
+- A sheet closes at once: React unmounts it, and the draft, focus and scroll lock follow exactly once. What
+  slides away for 180 ms is the dropped element, put back as a picture by `playSheetExit` (`sheet_exit.ts`),
+  called only from `BottomSheetDialog`. Nothing may wait for it. It is inert, lets taps through (except the
+  rest of the double tap that closed the sheet), and goes at once when another sheet opens or the session's
+  signal is aborted (app hidden, sign-in lost). Without a running animation there is no picture.
+- `SAVED_HOLD_MS` (500) is the hold after a save; a delete with the undo note keeps 1600 ms. An edit that
+  returns to the chat sets `withApp`, so the Mini App closes without an exit.
+- `useGoalGrowth` (`goal_growth.ts`) moves the savings bar through a ref, only for the read after an amount
+  saved on this page for the same goal (title, target, deadline). When that completes the goal, the
+  celebrating pig arrives once after the bar; a reached goal opened later shows it still.
+- `HeroAmount` fades the old number out over the new one when it changes within the same month. It needs a
+  `relative` query container of its own and an opaque background from `look`.
+- `.rise` on สรุป is the hero's alone, once per page load. Ask `motionAllowed()` before starting motion from
+  JavaScript; the global reduced-motion rule in `index.css` covers CSS.
+
 Each tab gets a visually hidden `h1` with its name and the title `<ชื่อ> · MooTun` (`App.tsx`);
 the visible "หมูตุ๋น" is plain text. Radio groups use `radioArrows` (one tab stop, arrows move
 and select). Press feedback is scale on the + button, shortcut tiles and buttons, colour only

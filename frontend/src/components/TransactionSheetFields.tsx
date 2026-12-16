@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { MAIN_ACCOUNT_NAME, type useAccounts } from "../accounts";
 import type { TransactionItem } from "../api";
 import { findCategoryLook, type CategoryLookup } from "../category_lookup";
 import { CategoryIcon } from "./CategoryIcon";
 import { calendarDate } from "../money";
+import { useSession } from "../session";
+import { endSheetExit, playSheetExit } from "../sheet_exit";
 import { transactionColors } from "../theme";
 import { btnDanger, btnPrimary, inputBase, Segmented, transactionEntryOptions } from "./ui";
 
@@ -79,6 +81,9 @@ export function fieldProps(values: SheetValues, onChange: (change: Partial<Sheet
   };
 }
 
+// How long a sheet says that the entry was saved before it closes by itself.
+export const SAVED_HOLD_MS = 500;
+
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled])";
 
 interface DialogProps {
@@ -87,13 +92,16 @@ interface DialogProps {
   onUnmount?: () => void;
   // Something typed here would be lost: ask before closing.
   unsaved?: boolean;
+  // Set when the whole Mini App is closing with the sheet: it then goes without its exit.
+  withApp?: RefObject<boolean>;
   children: ReactNode;
 }
 
-export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, children }: DialogProps) {
+export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, withApp, children }: DialogProps) {
   const titleId = useId();
   const questionId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const questionRef = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -107,6 +115,18 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
   onUnmountRef.current = onUnmount;
   // Read during the first render: by the time effects run, a field inside may have taken focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+
+  const { signal } = useSession();
+  const session = useRef(signal);
+  session.current = signal;
+  const lastTap = useRef(-Infinity);
+  useLayoutEffect(() => {
+    endSheetExit();
+    const sheet = sheetRef.current;
+    return () => {
+      if (sheet && !withApp?.current) playSheetExit(sheet, lastTap.current, session.current);
+    };
+  }, [withApp]);
 
   useEffect(() => {
     // The title takes focus unless a field already did (the add form focuses its amount).
@@ -150,7 +170,8 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
   }, [asking]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div ref={sheetRef} onClickCapture={() => { lastTap.current = performance.now(); }}
+      className="fixed inset-0 z-50 flex items-end justify-center">
       {/* Taps beside the question do nothing: a double tap must not answer it. */}
       <div aria-hidden="true" onClick={asking ? undefined : requestClose} className="sheet-backdrop absolute inset-0 bg-scrim" />
       <div className="sheet relative w-full max-w-xl">

@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { transactionColors } from "../theme";
 
 const BUTTON =
@@ -24,15 +24,13 @@ export const transactionEntryOptions = [
 
 // busy: the card's values are being read, for the first time or again. It is only said to screen
 // readers; what is on screen stays as it is.
-export function Card({ children, className = "", style, busy }: {
+export function Card({ children, className = "", busy }: {
   children: ReactNode;
   className?: string;
-  style?: CSSProperties;
   busy?: boolean;
 }) {
   return (
     <section
-      style={style}
       aria-busy={busy || undefined}
       className={`rounded-2xl border border-line bg-card p-gutter shadow-card ${className}`}
     >
