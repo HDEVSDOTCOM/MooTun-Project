@@ -12,7 +12,7 @@ export interface Visit {
   id: string;
   // Back or Forward to an entry with a remembered position, which wins over link targets.
   restoring: boolean;
-  // Opened by switching page inside the app, so it starts at the top.
+  // Reached by a link or a tab inside the app, not by loading the page or coming back to it.
   switched: boolean;
 }
 
@@ -22,6 +22,9 @@ const VisitContext = createContext<Visit>({ id: "", restoring: false, switched: 
 export function useVisit(): Visit {
   return useContext(VisitContext);
 }
+
+// Link state of the tab bar: land at the top, also on the tab that is already open.
+export const TO_TOP = { top: true } as const;
 
 // How long a late block may still move the wanted position.
 const SETTLE_LIMIT_MS = 10_000;
@@ -79,7 +82,7 @@ export function ScrollKeeper({ children }: { children: ReactNode }) {
     return {
       id: location.key,
       restoring: type === "POP" && positions.current.has(location.key),
-      switched: type !== "POP" && !samePage,
+      switched: type !== "POP",
     };
   }, [location, type]);
 
@@ -90,14 +93,19 @@ export function ScrollKeeper({ children }: { children: ReactNode }) {
     releaseScroll();
     const saved = positions.current.get(location.key);
     if (type === "POP" && saved !== undefined) restore.current = holdScroll(() => window.scrollTo?.(0, saved));
-    else if (previous.location.pathname !== location.pathname) window.scrollTo?.(0, 0);
+    else if (previous.location.pathname !== location.pathname
+      // Scrolled here, not on tap, so the entry being left keeps the position it had.
+      || (type !== "POP" && (location.state as { top?: boolean } | null)?.top)) window.scrollTo?.(0, 0);
   }, [location, type, visit]);
 
   useEffect(() => {
     const before = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
-    // Coming back to the app is not a page switch: a screen may bring its own item into view.
-    const hidden = () => { shown.current.visit.switched = false; };
+    // Coming back to the app is like loading the page: screens may bring their own item into view.
+    const hidden = () => {
+      shown.current.visit.switched = false;
+      shown.current.visit.restoring = false;
+    };
     document.addEventListener("visibilitychange", hidden);
     return () => {
       window.history.scrollRestoration = before;

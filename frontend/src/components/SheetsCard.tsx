@@ -35,7 +35,7 @@ export function SheetsCard() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const running = useRef(false);
-  const acted = useRef(false);
+  const acted = useRef<string | null>(null); // the visit a button here was last used in
   const section = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,10 +47,10 @@ export function SheetsCard() {
   const pending = link?.status === "pending";
   // "เชื่อมชีต" in chat opens /settings?section=sheets. A waiting code is also brought into view
   // after an action here or when LINE reloads the page on the way back from the sheet, but not
-  // on a plain tab switch, which starts at the top.
-  const { switched } = useVisit();
+  // after a tab or link inside the app, which starts at the top.
+  const { id: visit, switched } = useVisit();
   const linked = new URLSearchParams(window.location.search).get("section");
-  const code = pending && !linked && (!switched || acted.current);
+  const code = pending && !linked && (!switched || acted.current === visit);
   useScrollTarget(!shown ? null : linked === "sheets" ? "sheets" : code ? "code" : null, true,
     () => section.current?.scrollIntoView?.({ block: "start" }));
 
@@ -60,7 +60,7 @@ export function SheetsCard() {
     onDone?: (result: T | null) => void, onError?: (reason: unknown) => void) => {
     if (!token || signal?.aborted || running.current) return;
     running.current = true;
-    acted.current = true;
+    acted.current = visit;
     setBusy(name);
     setFieldError(null);
     setError(null);

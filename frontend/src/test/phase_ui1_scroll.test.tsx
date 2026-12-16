@@ -134,6 +134,33 @@ it("does not pull a plain tab switch down to a waiting sheet code", async () => 
   expect(intoView).not.toHaveBeenCalled();
 });
 
+it("stays at the top when the open ตั้งค่า tab is tapped while a sheet code waits", async () => {
+  start("/settings?section=sheets", "pending");
+  await screen.findByLabelText(/^รหัส /);
+  await waitFor(() => expect(intoView).toHaveBeenCalledOnce());
+  intoView.mockClear();
+  // First from the linked address to the bare one, then on the bare one itself.
+  for (let tap = 0; tap < 2; tap += 1) {
+    scrollTo.mockClear();
+    page.y = 900;
+    fireEvent.click(tab("ตั้งค่า"));
+    await waitFor(() => expect(positions()).toEqual([0]));
+  }
+  expect(intoView).not.toHaveBeenCalled();
+});
+
+it("keeps the left entry's position when its own tab is tapped, for Back", async () => {
+  start("/transactions?date=2026-12-09");
+  await screen.findByText("หนังสือเรียน");
+  page.y = 640;
+  fireEvent.click(tab("รายการ"));
+  expect(window.location.search).toBe("");
+  page.y = 0;
+  scrollTo.mockClear();
+  act(() => window.history.back());
+  await waitFor(() => expect(positions()).toEqual([640]));
+});
+
 it("still brings a waiting sheet code into view when the page is loaded on it", async () => {
   start("/settings", "pending");
   await screen.findByLabelText(/^รหัส /);
