@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AddSheet, type AddPrefill } from "./components/AddSheet";
 import { useSession } from "./session";
+import { forgetSheet } from "./sheet_draft";
 import { DataBumpContext, DataVersionContext } from "./data_version";
 
 type AddOptions = { type?: "expense" | "income"; prefill?: AddPrefill };
@@ -27,7 +28,9 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
 
   // Someone else may sign in next.
   useEffect(() => {
-    if (phase === "auth") setSheet(null);
+    if (phase !== "auth") return;
+    setSheet(null);
+    forgetSheet();
   }, [phase]);
 
   return (

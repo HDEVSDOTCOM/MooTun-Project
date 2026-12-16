@@ -3,6 +3,7 @@ import {
   ApiError,
   createRequestId,
   sendMe,
+  type Categories,
   type CategoryCreateBody,
   type CategoryDeleteResponse,
   type CategoryItem,
@@ -12,13 +13,17 @@ import { useCategories, useRefreshCategories } from "../categories";
 import type { CategoryLook } from "../category_lookup";
 import { HUE_KEYS, ICON_KEYS, iconPath, isHueKey, isIconKey, type HueKey, type IconKey } from "../category_style";
 import { useBumpDataVersion } from "../data_version";
-import { useSession } from "../session";
+import { useSession, type Resource } from "../session";
+import { forgetSheet, useEditedRow, useSheetEditor, useSheetForm } from "../sheet_draft";
 import { CategoryIcon } from "./CategoryIcon";
 import {
   BottomSheetDialog,
   CONFLICT_HINT,
   FALLBACK_FIELD_HINT,
   FieldHint,
+  refusal,
+  useSheetLeave,
+  useShowRefusal,
   type FieldError,
 } from "./TransactionSheetFields";
 import {
@@ -67,48 +72,68 @@ function sameWord(a: string, b: string): boolean {
   return a.toLocaleLowerCase("th") === b.toLocaleLowerCase("th");
 }
 
-type View = { mode: "list" } | { mode: "edit"; item: CategoryItem | null };
+// A new category is of the type the list was showing.
+const newOf = (kind: Kind) => `new-${kind}`;
+const isNew = (editing: string | null) => editing?.startsWith("new-") === true;
 
 /** Settings -> หมวดหมู่: the 14 defaults (read-only) plus the user's own categories. */
 export function CategoriesSheet({ onClose }: { onClose: () => void }) {
-  const [kind, setKind] = useState<Kind>("expense");
-  const [view, setView] = useState<View>({ mode: "list" });
+  const categories = useCategories();
+  const [editing, setEditing] = useSheetEditor("categories");
+  const [unsaved, setUnsaved] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const title = view.mode === "list" ? "หมวดหมู่" : view.item ? "แก้ไขหมวด" : "เพิ่มหมวด";
+  const busy = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const items = categories.data?.items;
+  const row = useEditedRow(editing, items?.find((one) => one.id !== null && String(one.id) === editing));
+  const item = isNew(editing) ? null : row;
+  // Back in the app, the category is read again before its editor can open.
+  const waiting = editing !== null && !isNew(editing) && !row && !items;
+  const editor = editing !== null && item !== undefined;
+  const [kind, setKind] = useState<Kind>(editing === newOf("income") ? "income" : "expense");
+  const title = isNew(editing) ? "เพิ่มหมวด" : editor || waiting ? "แก้ไขหมวด" : "หมวดหมู่";
 
   // The sheet itself scrolls; user rows sit below the 9-14 defaults, so without this the editor
-  // (and the list after a save, whose notice is at the top) would open part-way down.
+  // (and the list after a save, whose notice is at the top) would open part-way down. What was
+  // tapped is gone with the view, so the focus starts at the title too.
   useLayoutEffect(() => {
-    const sheet = bodyRef.current?.closest<HTMLElement>('[role="dialog"], dialog');
+    const sheet = bodyRef.current?.closest<HTMLElement>('[role="dialog"]');
     if (sheet) sheet.scrollTop = 0;
-  }, [view]);
+    sheet?.querySelector("h2")?.focus();
+  }, [editor]);
 
   return (
-    <BottomSheetDialog title={title} onClose={onClose}>
+    <BottomSheetDialog title={title} unsaved={editor && unsaved}
+      onClose={() => { if (!busy.current) onClose(); }}
+      // Hiding the app takes the sheet down to be opened again; any other end forgets it.
+      onUnmount={() => { if (!document.hidden) forgetSheet(); }}>
       <div ref={bodyRef}>
-      {view.mode === "edit" ? (
+      {editor ? (
         <CategoryEditor
-          key={view.item?.id ?? "new"}
-          kind={view.item?.transaction_type ?? kind}
-          item={view.item}
-          onCancel={() => setView({ mode: "list" })}
+          key={editing}
+          editing={editing}
+          kind={item?.transaction_type ?? kind}
+          item={item}
+          busy={busy}
+          onUnsaved={setUnsaved}
+          onCancel={() => setEditing(null)}
           onDone={(message) => {
             setStatus(message);
-            setView({ mode: "list" });
+            setEditing(null);
           }}
         />
-      ) : (
+      ) : waiting && !categories.error ? <Skeleton className="h-48" /> : (
         <CategoryList
+          categories={categories}
           kind={kind}
           status={status}
           onKindChange={(next) => {
             setKind(next);
             setStatus(null);
           }}
-          onOpen={(item) => {
+          onOpen={(one) => {
             setStatus(null);
-            setView({ mode: "edit", item });
+            setEditing(one ? String(one.id) : newOf(kind));
           }}
         />
       )}
@@ -117,13 +142,14 @@ export function CategoriesSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-function CategoryList({ kind, status, onKindChange, onOpen }: {
+function CategoryList({ categories, kind, status, onKindChange, onOpen }: {
+  categories: Resource<Categories>;
   kind: Kind;
   status: string | null;
   onKindChange: (next: Kind) => void;
   onOpen: (item: CategoryItem | null) => void;
 }) {
-  const { data, error, retry } = useCategories();
+  const { data, error, refreshing, retry } = categories;
   const all: CategoryItem[] = data?.items
     ?? (data ? (["expense", "income"] as const).flatMap((type) => data[type].map((name) => ({
       id: null, name, transaction_type: type, icon: "other", hue: "grey", keywords: [], is_default: true,
@@ -138,7 +164,10 @@ function CategoryList({ kind, status, onKindChange, onOpen }: {
   else if (rows.length === 0) body = <Empty title="ยังไม่มีหมวด" />;
   else {
     body = (
-      <ul aria-label={kind === "expense" ? "หมวดรายจ่าย" : "หมวดรายรับ"} className="divide-y divide-line">
+      // Not tappable while read again: the editor sends the whole category back, so opening it on
+      // the old values would undo the change just saved.
+      <ul aria-label={kind === "expense" ? "หมวดรายจ่าย" : "หมวดรายรับ"} inert={refreshing}
+        aria-busy={refreshing || undefined} className="divide-y divide-line">
         {rows.map((item) => (
           <li key={`${item.is_default ? "d" : "u"}:${item.id ?? item.name}`}>
             {item.is_default ? (
@@ -184,7 +213,7 @@ function CategoryList({ kind, status, onKindChange, onOpen }: {
       </p>
       <button
         type="button"
-        disabled={!data || full}
+        disabled={!data || refreshing || full}
         onClick={() => onOpen(null)}
         className={`${btnPrimary} w-full gap-2`}
       >
@@ -198,9 +227,12 @@ function CategoryList({ kind, status, onKindChange, onOpen }: {
   );
 }
 
-function CategoryEditor({ kind, item, onCancel, onDone }: {
+function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone }: {
+  editing: string;
   kind: Kind;
   item: CategoryItem | null;
+  busy: { current: boolean };
+  onUnsaved: (unsaved: boolean) => void;
   onCancel: () => void;
   onDone: (message: string) => void;
 }) {
@@ -209,21 +241,27 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
   const bump = useBumpDataVersion();
   const nameId = useId();
   const keywordId = useId();
-  const [name, setName] = useState(item?.name ?? "");
-  const [icon, setIcon] = useState<IconKey>(
-    item && isIconKey(item.icon) ? item.icon : kind === "income" ? "other-income" : "other",
-  );
-  const [hue, setHue] = useState<HueKey>(item && isHueKey(item.hue) ? item.hue : "blue");
-  const [keywords, setKeywords] = useState<string[]>(item?.keywords ?? []);
-  const [draft, setDraft] = useState("");
+  const leave = useSheetLeave();
+  const form = useSheetForm("categories", editing, () => ({
+    name: item?.name ?? "",
+    icon: (item && isIconKey(item.icon) ? item.icon : kind === "income" ? "other-income" : "other") as IconKey,
+    hue: (item && isHueKey(item.hue) ? item.hue : "blue") as HueKey,
+    keywords: item?.keywords ?? [],
+    // The word being typed, before it joins the list.
+    word: "",
+  }));
+  const { name, icon, hue, keywords, word: draft } = form.values;
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+  const [action, setAction] = useState<"save" | "delete" | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const busy = useRef(false);
-  // Same request_id while retrying identical values; a fresh one once anything changes.
-  const pendingRequest = useRef<{ signature: string; id: string } | null>(null);
+  const element = useRef<HTMLFormElement>(null);
+  const sending = action !== null;
+  const unsaved = form.unsaved && !sending;
   const editingId = item?.id ?? null;
+
+  useLayoutEffect(() => onUnsaved(unsaved), [onUnsaved, unsaved]);
+  useShowRefusal(element, fieldError);
 
   const errorFor = (field: string) => (fieldError?.field === field ? fieldError.message : null);
   const clearField = (field: string) => {
@@ -253,8 +291,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
   const addKeyword = () => {
     const next = withDraft(keywords);
     if (!next || next === keywords) return;
-    setKeywords(next);
-    setDraft("");
+    form.change({ keywords: next, word: "" });
     clearField("keywords");
   };
 
@@ -291,47 +328,47 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
     // A word still in the box counts, so nothing typed is silently dropped.
     const words = withDraft(keywords);
     if (!words) return;
-    if (words !== keywords) {
-      setKeywords(words);
-      setDraft("");
-    }
+    const typed = words === keywords ? form.values : { ...form.values, keywords: words, word: "" };
+    if (typed !== form.values) form.change(typed);
     const base: CategoryUpdateBody = { name: trimmed, icon, hue, keywords: words };
 
     busy.current = true;
-    setSending(true);
+    setAction("save");
     setFieldError(null);
     try {
       if (editingId !== null) {
         await sendMe<CategoryItem>("PATCH", `/api/me/categories/${editingId}`, token, base);
       } else {
         const signature = JSON.stringify([kind, base]);
-        if (pendingRequest.current?.signature !== signature) {
-          pendingRequest.current = { signature, id: createRequestId() };
-        }
-        const body: CategoryCreateBody = { request_id: pendingRequest.current.id, transaction_type: kind, ...base };
+        // Same request_id while retrying identical values, also after the app was hidden; a fresh
+        // one once anything changes.
+        if (form.draft.sent?.signature !== signature) form.draft.sent = { signature, id: createRequestId() };
+        const body: CategoryCreateBody = { request_id: form.draft.sent.id, transaction_type: kind, ...base };
         await sendMe<CategoryItem>("POST", "/api/me/categories", token, body);
-        pendingRequest.current = null;
       }
       busy.current = false;
+      form.saved(typed);
       refresh();
       bump();
       onDone(editingId !== null ? `บันทึกหมวด ${trimmed} เรียบร้อยแล้ว` : `เพิ่มหมวด ${trimmed} เรียบร้อยแล้ว`);
     } catch (error) {
       busy.current = false;
-      setSending(false);
+      setAction(null);
       handleError(error, "บันทึกหมวดไม่สำเร็จ กรุณาลองอีกครั้ง");
     }
   };
 
   const remove = async () => {
     if (!token || editingId === null || busy.current) return;
+    const typed = form.values;
     busy.current = true;
-    setSending(true);
+    setAction("delete");
     setErrorMessage(null);
     setFieldError(null);
     try {
       const result = await sendMe<CategoryDeleteResponse>("DELETE", `/api/me/categories/${editingId}`, token, { confirm: true });
       busy.current = false;
+      form.saved(typed);
       refresh();
       bump();
       const moved = typeof result?.moved === "number" ? result.moved : 0;
@@ -339,7 +376,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       onDone(moved > 0 ? `ลบหมวด ${item?.name} เรียบร้อยแล้ว ย้าย ${moved} รายการไปที่ ${target}` : `ลบหมวด ${item?.name} เรียบร้อยแล้ว`);
     } catch (error) {
       busy.current = false;
-      setSending(false);
+      setAction(null);
       handleError(error, "ลบหมวดไม่สำเร็จ กรุณาลองอีกครั้ง");
     }
   };
@@ -349,7 +386,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
   const keywordError = errorFor("keywords");
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-5">
+    <form ref={element} onSubmit={(event) => void submit(event)} noValidate className="space-y-5">
       <div className="flex items-center gap-3 rounded-xl bg-track p-3">
         <CategoryIcon category={name.trim() || "หมวดใหม่"} type={kind} look={look} />
         <div className="min-w-0">
@@ -361,21 +398,20 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       <div>
         <label htmlFor={nameId} className="text-sm text-muted">ชื่อหมวด</label>
         <input
-          id={nameId}
+          {...refusal(nameId, nameError)}
           name="name"
           value={name}
           maxLength={MAX_CATEGORY_NAME}
           disabled={sending}
           autoComplete="off"
           placeholder="เช่น กาแฟ"
-          aria-invalid={nameError !== null}
           onChange={(event) => {
-            setName(event.target.value);
+            form.change({ name: event.target.value });
             clearField("name");
           }}
           className={`mt-1 ${inputBase}${nameError ? " border-negative" : ""}`}
         />
-        <FieldHint message={nameError} />
+        <FieldHint id={`${nameId}-hint`} message={nameError} />
       </div>
 
       <div>
@@ -392,7 +428,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
                 aria-label={ICON_LABELS[key]}
                 disabled={sending}
                 onClick={() => {
-                  setIcon(key);
+                  form.change({ icon: key });
                   clearField("icon");
                 }}
                 className={`grid min-h-11 aspect-square place-items-center rounded-xl border-2 transition-colors duration-150 ${
@@ -425,7 +461,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
                 aria-label={HUE_LABELS[key]}
                 disabled={sending}
                 onClick={() => {
-                  setHue(key);
+                  form.change({ hue: key });
                   clearField("hue");
                 }}
                 className={`grid min-h-11 place-items-center rounded-full border-2 transition-colors duration-150 ${
@@ -458,15 +494,14 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
         <p className="text-xs text-muted">เมื่อข้อความในแชตมีคำเหล่านี้ ระบบจะจัดเข้าหมวดนี้</p>
         <div className="mt-2 flex gap-2">
           <input
-            id={keywordId}
+            {...refusal(keywordId, keywordError)}
             value={draft}
             maxLength={MAX_CATEGORY_KEYWORD}
             disabled={sending}
             autoComplete="off"
             placeholder="เช่น ลาเต้"
-            aria-invalid={keywordError !== null}
             onChange={(event) => {
-              setDraft(event.target.value);
+              form.change({ word: event.target.value });
               clearField("keywords");
             }}
             onKeyDown={(event) => {
@@ -486,7 +521,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
             เพิ่มคำ
           </button>
         </div>
-        <FieldHint message={keywordError} />
+        <FieldHint id={`${keywordId}-hint`} message={keywordError} />
         {keywords.length > 0 && (
           <ul aria-label="คำที่ใช้จับคู่" className="mt-2 flex flex-wrap gap-2">
             {keywords.map((word) => (
@@ -497,7 +532,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
                   aria-label={`ลบคำ ${word}`}
                   disabled={sending}
                   onClick={() => {
-                    setKeywords(keywords.filter((existing) => existing !== word));
+                    form.change({ keywords: keywords.filter((existing) => existing !== word) });
                     clearField("keywords");
                   }}
                   className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:text-ink"
@@ -516,11 +551,11 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
       {errorMessage && <InlineError message={errorMessage} />}
 
       <div className="flex gap-3">
-        <button type="button" disabled={sending} onClick={onCancel} className={`${btnSecondary} flex-1`}>
+        <button type="button" disabled={sending} onClick={() => leave(onCancel)} className={`${btnSecondary} flex-1`}>
           ยกเลิก
         </button>
         <button type="submit" disabled={sending} className={`${btnPrimary} flex-1`}>
-          {sending && !confirming ? "กำลังบันทึก…" : "บันทึก"}
+          {action === "save" ? "กำลังบันทึก…" : "บันทึก"}
         </button>
       </div>
 
@@ -550,7 +585,7 @@ function CategoryEditor({ kind, item, onCancel, onDone }: {
                   ยกเลิก
                 </button>
                 <button type="button" disabled={sending} onClick={() => void remove()} className={`${btnDangerSolid} flex-1`}>
-                  {sending ? "กำลังลบ…" : "ยืนยันลบ"}
+                  {action === "delete" ? "กำลังลบ…" : "ยืนยันลบ"}
                 </button>
               </div>
             </div>

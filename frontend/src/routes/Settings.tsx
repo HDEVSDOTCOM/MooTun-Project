@@ -21,6 +21,7 @@ import {
 import { canSendToChat, sendChatMessage } from "../liff";
 import { useScrollTarget } from "../scroll";
 import { useCsvExport } from "../use_csv_export";
+import { useSheetOpen } from "../sheet_draft";
 import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { CategoriesSheet } from "../components/CategoriesSheet";
@@ -125,7 +126,7 @@ function Privacy() {
 }
 
 function AccountsRow() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useSheetOpen("accounts");
   return (
     <div className={settingsRowPart}>
       <SettingsRow label="จัดการบัญชี" kind="sheet" onClick={() => setOpen(true)} />
@@ -136,7 +137,7 @@ function AccountsRow() {
 
 // Opens as a sheet, so no new path joins SPA_TABS.
 function CategoriesRow() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useSheetOpen("categories");
   return (
     <div className={settingsRowPart}>
       <SettingsRow label="จัดการหมวดหมู่" kind="sheet" onClick={() => setOpen(true)}

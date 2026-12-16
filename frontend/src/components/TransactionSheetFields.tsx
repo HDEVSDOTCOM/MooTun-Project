@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { MAIN_ACCOUNT_NAME, type useAccounts } from "../accounts";
 import type { TransactionItem } from "../api";
 import { findCategoryLook, type CategoryLookup } from "../category_lookup";
@@ -97,6 +97,14 @@ interface DialogProps {
   children: ReactNode;
 }
 
+// Runs what would lose the typed values at once, or after the question when there are any.
+const LeaveContext = createContext<(leave: () => void) => void>((leave) => leave());
+
+/** For a button inside the sheet that gives up its form: back to a list, for one. */
+export function useSheetLeave(): (leave: () => void) => void {
+  return useContext(LeaveContext);
+}
+
 export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, withApp, children }: DialogProps) {
   const titleId = useId();
   const questionId = useId();
@@ -106,12 +114,18 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
   const questionRef = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
-  const [asked, setAsked] = useState(false);
-  const asking = asked && unsaved;
-  const requestClose = () => (unsaved ? setAsked(true) : onClose());
+  // What to do once the typed values may go. Null while nothing is asked.
+  const [asked, setAsked] = useState<{ leave: () => void } | null>(null);
+  const asking = asked !== null && unsaved;
+  const requestLeave = (leave: () => void) => (unsaved ? setAsked({ leave }) : leave());
+  const requestClose = () => requestLeave(onClose);
+  const discard = () => {
+    setAsked(null);
+    asked?.leave();
+  };
   const onEscapeRef = useRef(requestClose);
   const onUnmountRef = useRef(onUnmount);
-  onEscapeRef.current = asking ? () => setAsked(false) : requestClose;
+  onEscapeRef.current = asking ? () => setAsked(null) : requestClose;
   onUnmountRef.current = onUnmount;
   // Read during the first render: by the time effects run, a field inside may have taken focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -208,7 +222,7 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
               </svg>
             </button>
           </div>
-          {children}
+          <LeaveContext.Provider value={requestLeave}>{children}</LeaveContext.Provider>
         </div>
         {asking && (
           <div className="sheet-backdrop absolute inset-0 flex flex-col justify-end rounded-t-2xl bg-scrim">
@@ -221,8 +235,8 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
             >
               <p id={questionId} className="font-medium">ละทิ้งข้อมูลที่กรอกไว้หรือไม่</p>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button ref={keepRef} type="button" onClick={() => setAsked(false)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
-                <button type="button" onClick={onClose} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
+                <button ref={keepRef} type="button" onClick={() => setAsked(null)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
+                <button type="button" onClick={discard} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
               </div>
             </div>
           </div>
@@ -470,6 +484,26 @@ function AccountSelect({ label, value, accounts, original, message, onChange, op
       <FieldHint message={message} />
     </div>
   );
+}
+
+/** What a field says about its own refusal; its FieldHint takes `${id}-hint`. */
+export function refusal(id: string, message: string | null) {
+  return { id, "aria-invalid": message !== null, "aria-describedby": message !== null ? `${id}-hint` : undefined };
+}
+
+// A refused form is taken to the field to correct: with a long sheet the message is otherwise above
+// the screen, and the button seems to do nothing. What is already in view does not move.
+export function useShowRefusal(form: RefObject<HTMLElement | null>, error: object | null): void {
+  useEffect(() => {
+    if (!error) return;
+    const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const hint = field?.getAttribute("aria-describedby");
+    field?.focus({ preventScroll: true });
+    const label = (field as HTMLInputElement | null | undefined)?.labels?.[0];
+    for (const part of [hint && document.getElementById(hint), field, label]) {
+      if (part) part.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [form, error]);
 }
 
 export function FieldHint({ id, message }: { id?: string; message: string | null }) {
