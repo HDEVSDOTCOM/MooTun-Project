@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAddSheet } from "../add_sheet";
 import type { Insights } from "../api";
 import { previewMode } from "../dev/mode";
-import { Card, CardTitle } from "./ui";
+import { Card, CardTitle, Skeleton, SkeletonRows } from "./ui";
 
 type ChecklistData = Insights["checklist"];
 const storageKey = "mootun:checklist-done";
@@ -12,34 +12,46 @@ const labels: Record<ChecklistData["items"][number]["key"], string> = {
   savings_goal: "ตั้งเป้าหมายการออม",
   three_day_streak: "บันทึกครบ 3 วันติดต่อกัน",
 };
+const persist = () => !(import.meta.env.DEV && previewMode);
+
+/** Whether this device has seen the checklist complete: the mark of someone who is past starting. */
+export function checklistFinished(): boolean {
+  try {
+    return persist() && localStorage.getItem(storageKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
 const row = "flex min-h-11 w-full items-center gap-3 px-1 py-2 text-start text-sm";
 const actionable = `${row} rounded-lg font-medium text-ink transition-colors duration-100 hover:bg-inset active:bg-track`;
 
-export function Checklist({ checklist }: { checklist: ChecklistData | null }) {
+export function Checklist({ checklist, loading = false }: { checklist: ChecklistData | null; loading?: boolean }) {
   const { open } = useAddSheet();
   const title = useId();
-  const persist = !(import.meta.env.DEV && previewMode);
-  const [finished, setFinished] = useState(() => {
-    try {
-      return persist && localStorage.getItem(storageKey) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [finished, setFinished] = useState(checklistFinished);
 
   const complete = checklist?.complete;
   useEffect(() => {
     if (!complete) return;
     setFinished(true);
-    if (!persist) return;
+    if (!persist()) return;
     try {
       localStorage.setItem(storageKey, "1");
     } catch {
       // Storage may be blocked in a WebView; still remember while mounted.
     }
-  }, [complete, persist]);
+  }, [complete]);
 
-  if (!checklist || complete || finished) return null;
+  if (complete || finished) return null;
+  if (!checklist) {
+    return loading ? (
+      <Card busy>
+        <Skeleton className="mb-4 h-[1.8rem] w-44" />
+        <SkeletonRows rows={3} height="h-11" className="divide-y divide-line" />
+      </Card>
+    ) : null;
+  }
 
   return (
     <section aria-labelledby={title}>

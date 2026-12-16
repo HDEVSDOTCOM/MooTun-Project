@@ -6,7 +6,7 @@ import { parseCalendarLink } from "../calendar";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
-import { Card, Empty, InlineError, Segmented, Skeleton, transactionEntryOptions } from "../components/ui";
+import { Card, Empty, InlineError, Segmented, SkeletonRows, SkeletonText, transactionEntryOptions } from "../components/ui";
 import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
@@ -46,17 +46,18 @@ function MonthTotals({ month }: { month: string }) {
   const expense = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=expense`, version);
   const income = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=income`, version);
   if (expense.error || income.error) return null;
-  if (!expense.data || !income.data) return <Skeleton className="h-[88px] rounded-2xl" />;
+  const amount = (totals: CategoryTotals | null) => totals ? baht(totals.total_baht) : <SkeletonText className="w-28" />;
   return (
     // Rows, not two columns: a five-digit amount stays whole at 320px. The month is the picker's.
-    <dl className="rounded-2xl border border-line bg-card px-5 py-2">
+    <dl aria-busy={expense.loading || expense.refreshing || income.loading || income.refreshing || undefined}
+      className="rounded-2xl border border-line bg-card px-5 py-2">
       <div className="flex items-baseline justify-between gap-3 py-1">
         <dt className="text-sm text-expense-ink">รายจ่าย</dt>
-        <dd className="font-medium tabular-nums text-expense-ink">{baht(expense.data.total_baht)}</dd>
+        <dd className="font-medium tabular-nums text-expense-ink">{amount(expense.data)}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-line py-1">
         <dt className="text-sm text-income-ink">รายรับ</dt>
-        <dd className="font-medium tabular-nums text-income-ink">{baht(income.data.total_baht)}</dd>
+        <dd className="font-medium tabular-nums text-income-ink">{amount(income.data)}</dd>
       </div>
     </dl>
   );
@@ -95,7 +96,7 @@ export function Transactions() {
   };
   const targetGroup = useRef<HTMLDivElement>(null);
   const type = filter === "all" ? "" : `&type=${filter}`;
-  const { data, error, loading, retry } = useMe<MonthTransactions>(
+  const { data, error, loading, refreshing, retry } = useMe<MonthTransactions>(
     `/api/me/transactions?month=${monthParam(month.yearCe, month.month)}${type}`,
     useDataVersion(),
   );
@@ -131,13 +132,14 @@ export function Transactions() {
         onChange={(next) => { setMonth(month); setFilter(next); clearDate(); }} options={FILTERS} />
 
       {loading && (
-        <Card>
-          <div className="space-y-3"><Skeleton className="h-5 w-24" /><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
+        // Most of a screen, whatever the month holds: the page stays long enough to keep its position.
+        <Card busy className="h-[80dvh] overflow-hidden">
+          <SkeletonRows rows={12} height="h-[4.5rem]" className="divide-y divide-dashed divide-line" />
         </Card>
       )}
       {error && <InlineError onRetry={retry} />}
       {data && data.items.length === 0 && (
-        <Card>
+        <Card busy={refreshing}>
           <Empty
             title="ไม่มีรายการในเดือนนี้"
             hint="กรุณากดปุ่ม + กลางแถบด้านล่าง หรือบันทึกผ่านแชต เช่น “ข้าว 50”"
@@ -150,7 +152,7 @@ export function Transactions() {
           : "ไม่พบรายการของวันที่เลือก"}</p>
       )}
       {groups.length > 0 && (
-        <Card>
+        <Card busy={refreshing}>
           {/* One card for the month; each day is a group, so the list reads as one ledger. */}
           <div className="-mb-3 space-y-5">
             {groups.map(([day, items]) => {

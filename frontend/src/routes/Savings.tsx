@@ -24,7 +24,7 @@ import { useDataVersion } from "../data_version";
 const MAX_SAVINGS_TITLE = 200;
 
 export function Savings() {
-  const { data, error, loading, retry } = useMe<SavingsData>("/api/me/savings", useDataVersion());
+  const { data, error, loading, refreshing, retry } = useMe<SavingsData>("/api/me/savings", useDataVersion());
   const [editingGoal, setEditingGoal] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const goal = data?.goal ?? null;
@@ -66,6 +66,7 @@ export function Savings() {
         <>
           <Goal
             goal={goal}
+            busy={refreshing}
             editing={editingGoal}
             onAddSavings={() => progressInput.current?.focus()}
             onToggleEdit={() => {
@@ -120,11 +121,13 @@ export function pacePlan(goal: SavingsGoal, today = bangkokToday()): string | nu
 
 function Goal({
   goal,
+  busy,
   editing,
   onAddSavings,
   onToggleEdit,
 }: {
   goal: SavingsGoal;
+  busy: boolean;
   editing: boolean;
   onAddSavings: () => void;
   onToggleEdit: () => void;
@@ -135,7 +138,7 @@ function Goal({
   const pace = pacePlan(goal, today);
   const overdue = !done && goal.deadline !== null && goal.deadline < today;
   return (
-    <Card>
+    <Card busy={busy}>
       <div className="mb-5 flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-income-soft text-income-ink">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5">

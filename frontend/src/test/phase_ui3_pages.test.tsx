@@ -80,11 +80,13 @@ async function start(path: string) {
   await waitFor(() => {
     expect(document.querySelector("main .space-y-6, main .space-y-5")).toBeTruthy();
     expect(skeletons()).toBe(0);
+    expect(document.querySelector("main [aria-busy]")).toBeNull();
   });
   reads = [];
 }
 
 beforeEach(() => {
+  localStorage.removeItem("mootun:checklist-done"); // The full fixture completes it.
   reads = [];
   bodies = [];
   held = null;
@@ -134,11 +136,13 @@ it.each([
   expect(text()).not.toContain(after);
   expect(skeletons()).toBe(0);
   expect(card.isConnected).toBe(true);
+  expect(card.getAttribute("aria-busy")).toBe("true");
 
   await release();
   await waitFor(() => expect(text()).toContain(after));
   expect(text()).not.toContain(before);
   expect(card.isConnected).toBe(true);
+  expect(document.querySelector("main [aria-busy]")).toBeNull();
   expect(reads).toHaveLength(expected.length);
 });
 
@@ -155,11 +159,13 @@ it("keeps the goal card and the form in place while added savings load", async (
   expect(reads).toEqual(["/api/me/savings"]);
   expect(text()).toContain("฿4,650.50");
   expect(skeletons()).toBe(0);
+  expect(card.getAttribute("aria-busy")).toBe("true");
   await release();
   await waitFor(() => expect(text()).toContain("฿4,750.50"));
   expect(screen.getByRole("heading", { name: "เงินเก็บไปเที่ยวเชียงใหม่" }).closest("section")).toBe(card);
   expect(screen.getByRole("progressbar")).toBe(bar);
   expect(screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)")).toBe(amount);
+  expect(card.hasAttribute("aria-busy")).toBe(false);
   expect(bodies).toHaveLength(1);
 });
 
@@ -194,4 +200,85 @@ it("never shows a number under a month, filter or range it was not read for", as
   expect(text()).toContain("฿10,644.75"); // The month's totals do not follow the filter.
   await release();
   await screen.findByText("รับค่าช่วยจัดงาน");
+});
+
+it("keeps the calendar and the comparison card in place while another month loads, without old values", async () => {
+  await start("/analysis");
+  const comparison = screen.getByRole("heading", { name: "รายจ่ายสะสมเทียบเดือนก่อน" }).closest("section")!;
+  const calendar = screen.getByRole("heading", { name: "ปฏิทินรายจ่าย" }).closest("section")!;
+  expect(comparison.textContent).toContain("฿11,116.50");
+  held = [];
+  fireEvent.click(button("เดือนปฏิทินรายจ่าย: เดือนก่อนหน้า"));
+
+  expect(reads).toEqual(["/api/me/analytics/daily?month=2026-11"]);
+  expect(screen.getByRole("heading", { name: "รายจ่ายสะสมเทียบเดือนก่อน" }).closest("section")).toBe(comparison);
+  for (const card of [comparison, calendar]) {
+    expect(card.getAttribute("aria-busy")).toBe("true");
+    expect(card.textContent).not.toMatch(/฿/);
+  }
+  expect(comparison.textContent).not.toMatch(/2569/);
+  // November's own weeks and blank days, out of reach until they can be used.
+  expect(calendar.querySelectorAll("tbody tr")).toHaveLength(5);
+  expect(calendar.querySelectorAll("tbody span")).toHaveLength(30);
+  expect(within(calendar).queryByRole("table")).toBeNull();
+
+  await release();
+  expect(await within(calendar).findAllByRole("button", { name: /พ\.ย\. 2569 รายจ่าย/ })).toHaveLength(30);
+  expect(comparison.textContent).toContain("฿10,644.75");
+  expect(comparison.isConnected).toBe(true);
+});
+
+it("gives the history one placeholder row per month of the chosen range", async () => {
+  await start("/analysis");
+  const card = screen.getByRole("heading", { name: "ประวัติรายรับรายจ่าย" }).closest("section")!;
+  held = [];
+  fireEvent.click(screen.getByRole("radio", { name: "12 เดือน" }));
+  expect(card.textContent).not.toMatch(/฿/);
+  expect(card.querySelectorAll(".h-16")).toHaveLength(12);
+  await release();
+  await waitFor(() => expect(within(card).getAllByRole("listitem")).toHaveLength(12));
+});
+
+// Opens สรุป with the reads after the session's own held back, as its first picture.
+async function startHeld(over: (path: string) => object | null) {
+  window.history.replaceState({}, "", "/app/summary");
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path !== "/api/me/summary") await new Promise<void>((resolve) => (held ??= []).push(resolve));
+    return Response.json({ ...(answer(path) as object), ...over(path) });
+  }));
+  render(<App />);
+  return screen.findByRole("region", { name: "จากหมูตุ๋น" });
+}
+const placeholder = (region: HTMLElement) => region.querySelector(":scope section .animate-pulse");
+const tips = (advice: string[], complete = false) => (path: string) => path === "/api/me/insights"
+  ? { advice, checklist: { items: [{ key: "first_transaction", done: true }, { key: "savings_goal", done: false },
+      { key: "three_day_streak", done: false }], done_count: 1, total: 3, complete } } : null;
+
+it("holds the place of the greeting and the tips from the first render", async () => {
+  const region = await startHeld(tips(["ข้อแรก"]));
+  expect(region.getAttribute("aria-busy")).toBe("true");
+  expect(placeholder(region)).toBeTruthy();
+  await release();
+  await screen.findByText("ข้อแรก");
+  expect(screen.getByRole("region", { name: "จากหมูตุ๋น" })).toBe(region);
+  expect(placeholder(region)).toBeNull();
+  expect(region.hasAttribute("aria-busy")).toBe(false);
+});
+
+it("gives the place of the tips up when there is nothing to say", async () => {
+  const region = await startHeld(tips([]));
+  expect(placeholder(region)).toBeTruthy();
+  await release();
+  await screen.findByRole("heading", { name: "สวัสดีตอนบ่าย" });
+  expect(region.querySelector("section")).toBeNull();
+});
+
+it.each([
+  [0, false, false], [2, false, false], [2, true, true], [3, false, true],
+])("with %i records and finished=%s holds a place for tips: %s", async (count, finished, expected) => {
+  if (finished) localStorage.setItem("mootun:checklist-done", "1");
+  const region = await startHeld((path) => path === "/api/me/summary" ? { transaction_count: count } : null);
+  expect(placeholder(region) !== null).toBe(expected);
+  // The checklist's place is held too, unless it was completed on this device.
+  expect(document.querySelectorAll("main .h-11.box-content")).toHaveLength(finished ? 0 : 3);
 });
