@@ -70,6 +70,19 @@ it("puts the saved notice in the place of the form's note, never above the goal"
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("leaves the goal's notice above the form when an amount is saved after it", async () => {
+  render(<Savings />);
+  fireEvent.click(screen.getByRole("button", { name: "แก้ไขเป้าหมาย" }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "บันทึกเป้าหมาย" })); });
+  const notice = screen.getByText("อัปเดตเป้าหมายการออมเรียบร้อยแล้ว");
+  fireEvent.change(screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)"), { target: { value: "100" } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "เพิ่มเงินออม" })); });
+  expect(screen.getByText("เพิ่มเงินออมเรียบร้อยแล้ว")).toBeTruthy();
+  expect(notice.isConnected).toBe(true); // Taking it away would move the button just tapped.
+  fireEvent.click(screen.getByRole("button", { name: "แก้ไขเป้าหมาย" }));
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("shows the bar and its track at 3:1 or more on mint in both themes", () => {
   const css = readFileSync("src/index.css", "utf8");
   const dark = css.slice(css.indexOf('[data-theme="dark"]'));

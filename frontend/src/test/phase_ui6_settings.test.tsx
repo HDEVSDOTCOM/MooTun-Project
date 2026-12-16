@@ -37,6 +37,7 @@ const details = (label: string) => screen.getByText(label).closest("details")!;
 
 let landed: string[];
 beforeEach(() => {
+  localStorage.removeItem("mootun:sheet-height");
   late = [];
   waiting = [];
   writes = [];
@@ -98,6 +99,26 @@ it.each([
   await release();
   await waitFor(() => expect(landed).toEqual([title]));
   expect(screen.getByRole("heading", { level: 3, name: title }).closest("details")).toBeNull();
+});
+
+it.each([
+  ["30.81", "30.81rem"], // As tall as the last time.
+  ["0", null], // The server had no such part.
+  ["secret", ""], // Not a height: the usual place.
+])("holds the late Google Sheets place for a remembered %s", async (stored, height) => {
+  localStorage.setItem("mootun:sheet-height", stored);
+  late = ["/api/me/sheet"];
+  await open();
+  const first = screen.getByRole("button", { name: "ดาวน์โหลด CSV" }).parentElement!.previousElementSibling;
+  expect(first ? (first as HTMLElement).style.height : null).toBe(height);
+});
+
+it("remembers only the height of the Google Sheets part", async () => {
+  const measured = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(493);
+  await open();
+  await screen.findByRole("button", { name: "เริ่มเชื่อมชีต" });
+  await waitFor(() => expect(localStorage.getItem("mootun:sheet-height")).toBe("30.81"));
+  measured.mockRestore();
 });
 
 it("folds the commands and the privacy text, closed at first, behind a native summary", async () => {

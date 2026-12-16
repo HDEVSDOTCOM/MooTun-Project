@@ -94,7 +94,10 @@ Answer first (สรุป and วิเคราะห์):
 - ตั้งค่า: one `SettingsGroup` (h2 plus one card) per group, in the order `phase_ui6_settings.test.tsx` fixes; Delete All
   is last, on its own card. A simple action is a `SettingsRow`; what it opens comes below it. Only the chat commands
   and the privacy text fold (`SettingsFold`, a native `details`). Never fold the AI text, the free-tier notice or
-  the provider, and keep them before the switch. The Sheets and AI parts hold their place while they are read.
+  the provider, and keep them before the switch. The Sheets and AI parts hold their place while they are read;
+  `sheet_place.ts` keeps the last height of the Sheets part, in rem and nothing else, in `localStorage`
+  (`mootun:sheet-height`; preview neither reads nor writes it). A new stored key needs the allowlist in
+  `test_webapp.py` and the privacy text in ตั้งค่า.
 
 Large text (checked at 130% and 200% of the root font): `body` uses `overflow-wrap: break-word`, so a Thai word
 never splits to make room for a neighbour; text the user typed gets `wrap-anywhere` where it shares a row. Rows
