@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type Ref } from "react";
 import { normalizeAmount } from "../amount";
 import {
   ApiError,
@@ -9,36 +9,48 @@ import {
   type SavingsGoalBody,
   type SavingsProgressBody,
 } from "../api";
-import { Amount } from "../components/Amount";
+import pigSavings from "../assets/pig-savings.webp";
+import { Amount, amountRem } from "../components/Amount";
+import { EmptyState } from "../components/EmptyState";
+import { HeroCard, InsetTile } from "../components/HeroCard";
 import {
   CONFLICT_HINT,
   FALLBACK_FIELD_HINT,
   FieldHint,
   type FieldError,
 } from "../components/TransactionSheetFields";
-import { btnPrimary, btnSecondary, Card, CardTitle, Empty, InlineError, inputBase, noticeGood, Skeleton } from "../components/ui";
+import { btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood, Skeleton } from "../components/ui";
 import { bangkokToday } from "../components/TransactionSheetFields";
 import { baht, calendarDate, fromSatang, toSatang } from "../money";
 import { useMe, useSession } from "../session";
 import { useDataVersion } from "../data_version";
 
 const MAX_SAVINGS_TITLE = 200;
+const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)"; // As on สรุป.
 
 export function Savings() {
   const { data, error, loading, refreshing, retry } = useMe<SavingsData>("/api/me/savings", useDataVersion());
   const [editingGoal, setEditingGoal] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [goalMessage, setGoalMessage] = useState<string | null>(null);
+  const [progressSaved, setProgressSaved] = useState(false);
   const goal = data?.goal ?? null;
-  const progressInput = useRef<HTMLInputElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+
+  const closeGoalForm = () => {
+    setEditingGoal(false);
+    editButton.current?.focus({ preventScroll: true }); // What had the focus leaves with the form.
+  };
 
   const handleGoalSaved = (isUpdate: boolean) => {
-    setEditingGoal(false);
-    setStatusMessage(isUpdate ? "อัปเดตเป้าหมายการออมเรียบร้อยแล้ว" : "ตั้งเป้าหมายการออมเรียบร้อยแล้ว");
+    closeGoalForm();
+    setProgressSaved(false);
+    setGoalMessage(isUpdate ? "อัปเดตเป้าหมายการออมเรียบร้อยแล้ว" : "ตั้งเป้าหมายการออมเรียบร้อยแล้ว");
     retry();
   };
 
   const handleProgressSaved = () => {
-    setStatusMessage("เพิ่มเงินออมเรียบร้อยแล้ว");
+    // A goal notice above the form stays: taking it away would move the button just tapped.
+    setProgressSaved(true);
     retry();
   };
 
@@ -46,56 +58,53 @@ export function Savings() {
   // undo the change just saved.
   return (
     <div className="space-y-6">
-      {loading && <Skeleton className="h-80 rounded-2xl" />}
+      {loading && <Skeleton className="h-[23.5rem] rounded-3xl" />}
       {error && <InlineError onRetry={retry} />}
-      {statusMessage && (
-        <div role="status" className={noticeGood}>
-          {statusMessage}
-        </div>
-      )}
       {data && !goal && (
         <Card>
           <CardTitle>เป้าหมายการออม</CardTitle>
-          <Empty
-            title="ยังไม่มีเป้าหมาย"
-            hint="กรุณาตั้งเป้าหมายด้านล่าง หรือพิมพ์ “ตั้งเป้า 1500 ซื้อหนังสือ” ในแชต"
-          />
+          <EmptyState pig={pigSavings} title="ยังไม่มีเป้าหมาย" hint="กรุณาตั้งเป้าหมายแรกด้านล่าง" />
           <div className="mt-2" inert={refreshing}>
             <GoalForm goal={null} onSaved={() => handleGoalSaved(false)} />
           </div>
+          <p className="mt-3 text-sm text-muted">
+            หรือพิมพ์ <span className="font-medium text-ink">“ตั้งเป้า 1500 ซื้อหนังสือ”</span> ในแชต
+          </p>
         </Card>
       )}
       {goal && (
-        <>
-          <Goal
-            goal={goal}
-            busy={refreshing}
-            editing={editingGoal}
-            onAddSavings={() => progressInput.current?.focus()}
-            onToggleEdit={() => {
-              setStatusMessage(null);
-              setEditingGoal((current) => !current);
-            }}
-          />
-          {editingGoal && (
-            <Card>
-              <CardTitle>แก้ไขเป้าหมายการออม</CardTitle>
-              <div inert={refreshing}>
-                <GoalForm
-                  goal={goal}
-                  onCancel={() => setEditingGoal(false)}
-                  onSaved={() => handleGoalSaved(true)}
-                />
-              </div>
-            </Card>
-          )}
-        </>
+        <Goal
+          goal={goal}
+          busy={refreshing}
+          editing={editingGoal}
+          editButton={editButton}
+          onToggleEdit={() => {
+            setGoalMessage(null);
+            setProgressSaved(false);
+            setEditingGoal((current) => !current);
+          }}
+        />
       )}
-      {/* Keep in-flight progress and its retry ID when the resource reloads. */}
-      <div hidden={!goal}>
+      {/* Below the goal, where its form was: a notice never moves the goal. */}
+      {goalMessage && (
+        <div role="status" className={noticeGood}>
+          {goalMessage}
+        </div>
+      )}
+      {goal && editingGoal && (
+        <Card>
+          <CardTitle>แก้ไขเป้าหมายการออม</CardTitle>
+          <div inert={refreshing}>
+            <GoalForm goal={goal} onCancel={closeGoalForm} onSaved={() => handleGoalSaved(true)} />
+          </div>
+        </Card>
+      )}
+      {/* Hidden, not removed, while there is no goal or the goal is edited, so the page has one main
+          button: in-flight progress and its retry ID outlive that, and a reload of the resource. */}
+      <div hidden={!goal || editingGoal}>
         <Card>
           <CardTitle>เพิ่มเงินออม</CardTitle>
-          <ProgressForm hasGoal={Boolean(goal)} inputRef={progressInput} onSaved={handleProgressSaved} />
+          <ProgressForm hasGoal={Boolean(goal)} saved={progressSaved} onEdit={() => setProgressSaved(false)} onSaved={handleProgressSaved} />
         </Card>
       </div>
     </div>
@@ -128,13 +137,13 @@ function Goal({
   goal,
   busy,
   editing,
-  onAddSavings,
+  editButton,
   onToggleEdit,
 }: {
   goal: SavingsGoal;
   busy: boolean;
   editing: boolean;
-  onAddSavings: () => void;
+  editButton: Ref<HTMLButtonElement>;
   onToggleEdit: () => void;
 }) {
   const done = goal.remaining_baht === "0.00";
@@ -142,65 +151,53 @@ function Goal({
   const today = bangkokToday();
   const pace = pacePlan(goal, today);
   const overdue = !done && goal.deadline !== null && goal.deadline < today;
+  const room = Math.max(amountRem(goal.remaining_baht, "total"), amountRem(goal.target_baht, "total"));
   return (
-    <Card busy={busy}>
-      <div className="mb-5 flex flex-wrap items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-income-soft text-income-ink">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5">
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="5" />
-            <circle cx="12" cy="12" r="1" />
-          </svg>
-        </span>
-        <div className="min-w-0 flex-[1_1_9rem]">
-          <p className="text-xs font-medium text-muted">เป้าหมายการออม</p>
-          <h2 className="wrap-anywhere text-lg font-semibold">{goal.title}</h2>
-        </div>
+    <HeroCard tab="savings" busy={busy}>
+      <div className="flex items-start justify-between gap-3">
+        {/* Up to 200 characters: the rest of a very long name is in the goal's form. */}
+        <h2 className="line-clamp-3 min-w-0 wrap-anywhere text-lg font-semibold">{goal.title}</h2>
+        <img src={pigSavings} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
 
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
-        <span className="text-muted">{goal.deadline ? `กำหนด ${calendarDate(goal.deadline)}` : "ไม่มีกำหนด"}</span>
-        <span className="font-semibold tabular-nums text-income-ink">{String(progress / 100n)}%</span>
+      <dl>
+        <dt className="text-sm">ออมแล้ว</dt>
+        <dd className="@container">
+          <Amount kind="total" value={goal.saved_baht} fit="2.25rem, max(11cqi, 1.75rem)" className="inline-block leading-[1.5]" />
+        </dd>
+      </dl>
+
+      <div className="mt-1 mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+        <span className="text-base font-bold tabular-nums">{String(progress / 100n)}%</span>
+        <span>{goal.deadline ? `กำหนด ${calendarDate(goal.deadline)}` : "ไม่มีกำหนด"}</span>
       </div>
       {/* Numeric attribute only: native progress is styled through theme tokens, not inline CSS. */}
       <progress className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม" max={10_000} value={Number(progress)} />
 
-      <div className="@container mt-4">
-      {/* One below the other once an amount of five digits no longer fits in half of the card. */}
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @max-[14.5rem]:grid-cols-1">
-        <div>
-          <dt className="text-sm text-muted">ออมแล้ว</dt>
-          <dd className="@container"><Amount kind="total" value={goal.saved_baht} fit="1.125rem" className="text-lg text-income-ink" /></dd>
-        </div>
-        <div className="border-line @min-[14.5rem]:border-s @min-[14.5rem]:ps-3">
-          <dt className="text-sm text-muted">เหลือ</dt>
-          <dd className="@container"><Amount kind="total" value={goal.remaining_baht} fit="1.125rem" className="text-lg" /></dd>
-        </div>
-        <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted @min-[14.5rem]:col-span-2">
-          <dt>ยอดเป้าหมาย</dt>
-          <dd><Amount kind="total" value={goal.target_baht} /></dd>
-        </div>
+      {/* Side by side while both amounts fit, like the tiles on สรุป. */}
+      <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--tile)),1fr))] gap-2"
+        style={{ "--tile": `${room + 1.25}rem` } as CSSProperties}>
+        <InsetTile>
+          <dt className="text-sm">เหลือ</dt>
+          <dd><Amount kind="total" value={goal.remaining_baht} fit={TILE_AMOUNT} /></dd>
+        </InsetTile>
+        <InsetTile>
+          <dt className="text-sm">ยอดเป้าหมาย</dt>
+          <dd><Amount kind="total" value={goal.target_baht} fit={TILE_AMOUNT} /></dd>
+        </InsetTile>
       </dl>
-      </div>
 
       {(done || pace) && (
-        <p className={`mt-4 rounded-xl px-3 py-2 text-sm font-medium ${done ? "bg-income-soft text-income-ink" : overdue ? "bg-expense-soft text-negative" : "bg-inset text-ink"}`}>
+        <p className={`mt-3 text-sm font-medium ${overdue ? "rounded-xl bg-expense-soft px-3 py-2 text-negative" : ""}`}>
           {done ? "ถึงเป้าหมายแล้ว" : pace}
         </p>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-        <button type="button" onClick={onAddSavings} className={`${btnPrimary} gap-1.5 text-sm`}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-4">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          ออมเพิ่ม
-        </button>
-        <button type="button" onClick={onToggleEdit} aria-expanded={editing} className={`${btnSecondary} text-sm`}>
-          {editing ? "ปิดฟอร์มแก้ไข" : "แก้ไขเป้าหมาย"}
-        </button>
-      </div>
-    </Card>
+      <button ref={editButton} type="button" onClick={onToggleEdit} aria-expanded={editing}
+        className="-mx-2 -mb-2 mt-1 min-h-11 rounded-lg px-2 text-sm font-semibold underline underline-offset-4 transition-colors duration-100 active:bg-on-hero-savings/10">
+        {editing ? "ปิดฟอร์มแก้ไข" : "แก้ไขเป้าหมาย"}
+      </button>
+    </HeroCard>
   );
 }
 
@@ -364,13 +361,13 @@ function GoalForm({
 
       {errorMessage !== null && <InlineError message={errorMessage || undefined} />}
 
-      <div className="flex gap-3 pt-1">
+      <div className="flex flex-wrap gap-3 pt-1">
         {onCancel && (
           <button
             type="button"
             disabled={sending}
             onClick={onCancel}
-            className={`${btnSecondary} flex-1`}
+            className={`${btnSecondary} flex-[1_1_auto]`}
           >
             ยกเลิก
           </button>
@@ -378,7 +375,7 @@ function GoalForm({
         <button
           type="submit"
           disabled={sending}
-          className={`${btnPrimary} flex-1`}
+          className={`${btnPrimary} flex-[2_1_auto]`}
         >
           {sending ? "กำลังบันทึก…" : goal ? "บันทึกเป้าหมาย" : "ตั้งเป้าหมาย"}
         </button>
@@ -387,7 +384,12 @@ function GoalForm({
   );
 }
 
-function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputRef: Ref<HTMLInputElement>; onSaved: () => void }) {
+function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
+  hasGoal: boolean;
+  saved: boolean;
+  onEdit: () => void;
+  onSaved: () => void;
+}) {
   const { token, requireAuth } = useSession();
   const amountId = useId();
   const [amount, setAmount] = useState("");
@@ -448,13 +450,14 @@ function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputR
 
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
-      <p className="text-sm text-muted">
-        ยอดออมแยกจากรายรับรายจ่ายของเดือน สามารถบันทึกที่นี่หรือพิมพ์ <span className="font-medium text-ink">“ออม 100”</span> ในแชต
-      </p>
+      {/* The notice takes the place of this note, so the button just tapped stays where it was. */}
+      <div className="grid *:col-start-1 *:row-start-1">
+        <p className={`text-sm text-muted ${saved ? "invisible" : ""}`}>ยอดออมแยกจากรายรับรายจ่ายของเดือน</p>
+        {saved && <div role="status" className={`-my-2 self-center ${noticeGood}`}>เพิ่มเงินออมเรียบร้อยแล้ว</div>}
+      </div>
       <div>
         <label htmlFor={amountId} className="text-sm text-muted">จำนวนเงินที่ต้องการออม (บาท)</label>
         <input
-          ref={inputRef}
           id={amountId}
           inputMode="decimal"
           autoComplete="off"
@@ -463,6 +466,7 @@ function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputR
           placeholder="เช่น 100 หรือ 1,200.50"
           onChange={(event) => {
             setAmount(event.target.value);
+            onEdit();
             if (fieldError?.field === "amount_baht") setFieldError(null);
           }}
           aria-invalid={fieldError?.field === "amount_baht"}
@@ -480,6 +484,9 @@ function ProgressForm({ hasGoal, inputRef, onSaved }: { hasGoal: boolean; inputR
       >
         {sending ? "กำลังบันทึก…" : "เพิ่มเงินออม"}
       </button>
+      <p className="text-sm text-muted">
+        หรือพิมพ์ <span className="font-medium text-ink">“ออม 100”</span> ในแชต
+      </p>
     </form>
   );
 }

@@ -154,7 +154,7 @@ describe("Transactions", () => {
     expect(screen.getByText(/แสดง 500 รายการล่าสุดของเดือน/)).toBeTruthy();
     cleanup();
     state.resource.data = { items: [], truncated: false, limit: 500 };
-    renderAt(<Transactions />);
+    renderAt(<AddSheetProvider><Transactions /></AddSheetProvider>);
     expect(screen.getByText("ไม่มีรายการในเดือนนี้")).toBeTruthy();
   });
 
@@ -167,17 +167,38 @@ describe("Transactions", () => {
   });
 });
 
+describe("Transactions without rows", () => {
+  it.each([
+    ["ทั้งหมด", "ไม่มีรายการในเดือนนี้", "รายจ่าย"],
+    ["รายรับ", "ไม่มีรายรับในเดือนนี้", "รายรับ"],
+    ["โอน", "ไม่มีรายการโอนในเดือนนี้", "รายจ่าย"],
+  ])("filtered by %s says so and opens the add sheet", (filter, title, type) => {
+    state.phase = "ready";
+    state.resource.data = { items: [], truncated: false, limit: 500 };
+    state.categories = { expense: ["อาหาร", "อื่นๆ"], income: ["เงินเดือน"] };
+    renderAt(<AddSheetProvider><Transactions /></AddSheetProvider>);
+    fireEvent.click(screen.getByRole("radio", { name: filter }));
+    const card = screen.getByText(title).closest("section")!;
+    // The example in the hint is of the kind being looked for.
+    expect(card.textContent!.includes("ข้าว 50")).toBe(filter === "ทั้งหมด");
+    expect(card.querySelector("img")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "บันทึกรายการ" }));
+    const sheet = screen.getByRole("dialog", { name: "เพิ่มรายการ" });
+    expect(within(sheet).getByRole("radio", { name: type }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
 describe("Transactions edit entry", () => {
   it("opens the sheet for ?edit= from a chat card", () => {
     state.resource.data = { items: [], truncated: false, limit: 500 };
-    renderAt(<Transactions />, "/transactions?edit=12");
+    renderAt(<AddSheetProvider><Transactions /></AddSheetProvider>, "/transactions?edit=12");
     expect(screen.getByRole("dialog", { name: "แก้ไขรายการ" })).toBeTruthy();
     expect(state.paths).toContain("/api/me/transactions/12");
   });
 
   it.each(["abc", "1.5", "1234567890", ""])("ignores ?edit=%s", (value) => {
     state.resource.data = { items: [], truncated: false, limit: 500 };
-    renderAt(<Transactions />, `/transactions?edit=${value}`);
+    renderAt(<AddSheetProvider><Transactions /></AddSheetProvider>, `/transactions?edit=${value}`);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -213,7 +234,7 @@ describe("Transactions edit entry", () => {
     renderAt(<AddSheetProvider><Transactions /><TabBar /></AddSheetProvider>);
 
     expect(state.listVersion).toBe(0);
-    expect(screen.getByText(/กดปุ่ม \+ กลางแถบด้านล่าง/)).toBeTruthy();
+    expect(screen.getByText(/บันทึกได้ที่นี่/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "เพิ่มรายการ" }));
     expect(screen.getByRole("dialog", { name: "เพิ่มรายการ" })).toBeTruthy();
 

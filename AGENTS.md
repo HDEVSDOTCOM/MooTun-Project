@@ -85,6 +85,17 @@ Answer first (สรุป and วิเคราะห์):
   in the lazy Analysis chunk. A tap on the cumulative chart shows that day's `runningTotal` (whole satang) for both
   months; the table below it is the accessible version.
 
+การออม and ตั้งค่า:
+- การออม: the goal is the mint `HeroCard`, and the form right below it has the page's only `btnPrimary`. Editing the
+  goal hides that form (`hidden`, never unmounted: it holds the amount, an in-flight save and its `request_id`).
+  The saved notice takes the place of the form's note, and a goal notice sits below the hero, so nothing above the
+  tapped button moves. `.savings-progress` is outlined in its fill colour: 3:1 or more on mint, tested.
+- Empty pages use `EmptyState` (pig, one line, next step). Leave out `action` when the next step is the form below it.
+- ตั้งค่า: one `SettingsGroup` (h2 plus one card) per group, in the order `phase_ui6_settings.test.tsx` fixes; Delete All
+  is last, on its own card. A simple action is a `SettingsRow`; what it opens comes below it. Only the chat commands
+  and the privacy text fold (`SettingsFold`, a native `details`). Never fold the AI text, the free-tier notice or
+  the provider, and keep them before the switch. The Sheets and AI parts hold their place while they are read.
+
 Large text (checked at 130% and 200% of the root font): `body` uses `overflow-wrap: break-word`, so a Thai word
 never splits to make room for a neighbour; text the user typed gets `wrap-anywhere` where it shares a row. Rows
 use `flex-wrap` or a container query in rem (`@max-[13.2rem]:`), which follows the root font. Page margins, card

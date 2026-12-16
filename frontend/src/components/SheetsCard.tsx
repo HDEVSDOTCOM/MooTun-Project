@@ -3,8 +3,9 @@ import { ApiError, createRequestId, sendMe, type SheetExport, type SheetLink, ty
 import { openExternalUrl } from "../liff";
 import { useScrollTarget, useVisit } from "../scroll";
 import { useMe, useSession } from "../session";
+import { settingsPart, SettingsRow } from "./SettingsList";
 import { FieldHint } from "./TransactionSheetFields";
-import { btnDanger, btnGhost, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "./ui";
+import { btnDanger, btnGhost, btnPrimary, btnSecondary, InlineError, inputBase, noticeGood, Skeleton } from "./ui";
 
 export const SHEET_PATH = "/api/me/sheet";
 const MAX_NICKNAME = 40;
@@ -24,10 +25,10 @@ interface StepProps {
   fieldError: { field: string; message: string } | null;
 }
 
-/** Link the user's own Google Sheet. Hidden unless the server has a service account. */
+/** Link the user's own Google Sheet: a part of ตั้งค่า. Hidden unless the server has a service account. */
 export function SheetsCard() {
   const { token, signal, requireAuth } = useSession();
-  const { data, retry } = useMe<SheetState>(SHEET_PATH);
+  const { data, loading, retry } = useMe<SheetState>(SHEET_PATH);
   // The last answer stays on screen while a fresh one loads.
   const [state, setState] = useState<SheetState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,6 +55,9 @@ export function SheetsCard() {
   useScrollTarget(!shown ? null : linked === "sheets" ? "sheets" : code ? "code" : null, true,
     () => section.current?.scrollIntoView?.({ block: "start" }));
 
+  // Its place is held while the server is asked whether the feature is on, and for the one render
+  // between the answer and the state it sets.
+  if (!state && (loading || data)) return <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>;
   if (!shown || !state) return null;
 
   const run: Run = async <T,>(name: string, method: WriteMethod, path: string, body: WriteBody,
@@ -94,23 +98,21 @@ export function SheetsCard() {
   const steps = { run, busy, fieldError };
 
   return (
-    <div ref={section} className="scroll-mt-4">
-      <Card>
-        <CardTitle>เชื่อม Google Sheets</CardTitle>
-        <div className="space-y-4">
-          {done && <p role="status" className={noticeGood}>{done}</p>}
-          {link === null ? <StartSteps {...steps} email={state.service_account_email ?? ""} />
-            : link.status === "pending" ? <CodeSteps {...steps} link={link} onLinked={() => setDone("เชื่อมชีตเรียบร้อยแล้ว")} />
-              : <Linked {...steps} link={link} email={state.service_account_email ?? ""} onDone={setDone} />}
-          {error && <InlineError message={error} />}
-          {link && (
-            <Unlink pending={pending} run={run} busy={busy} onDone={() => {
-              setState({ ...state, link: null });
-              setDone(pending ? null : "ยกเลิกการเชื่อมแล้ว แถวเดิมในชีตยังอยู่ครบ");
-            }} />
-          )}
-        </div>
-      </Card>
+    <div ref={section} className={`scroll-mt-4 ${settingsPart}`}>
+      <h3 className="mb-1 font-semibold">เชื่อม Google Sheets</h3>
+      <div className="space-y-4">
+        {done && <p role="status" className={noticeGood}>{done}</p>}
+        {link === null ? <StartSteps {...steps} email={state.service_account_email ?? ""} />
+          : link.status === "pending" ? <CodeSteps {...steps} link={link} onLinked={() => setDone("เชื่อมชีตเรียบร้อยแล้ว")} />
+            : <Linked {...steps} link={link} email={state.service_account_email ?? ""} onDone={setDone} />}
+        {error && <InlineError message={error} />}
+        {link && (
+          <Unlink pending={pending} run={run} busy={busy} onDone={() => {
+            setState({ ...state, link: null });
+            setDone(pending ? null : "ยกเลิกการเชื่อมแล้ว แถวเดิมในชีตยังอยู่ครบ");
+          }} />
+        )}
+      </div>
     </div>
   );
 }
@@ -163,7 +165,7 @@ function StartSteps({ run, busy, fieldError, email }: StepProps & { email: strin
   if (!open) {
     return (
       <>
-        <p className="text-sm text-muted">บันทึกทุกการเปลี่ยนแปลงของรายการลงในชีตของคุณโดยอัตโนมัติ เริ่มตั้งแต่เวลาที่เชื่อม</p>
+        <p className="mb-2 text-sm text-muted">บันทึกทุกการเปลี่ยนแปลงของรายการลงในชีตของคุณโดยอัตโนมัติ เริ่มตั้งแต่เวลาที่เชื่อม</p>
         <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>เริ่มเชื่อมชีต</button>
       </>
     );
@@ -253,8 +255,10 @@ function Linked({ run, busy, fieldError, link, email, onDone }: StepProps & {
         <p className="text-sm text-muted">เชื่อมแล้ว ระบบส่งทุกการเปลี่ยนแปลงของรายการไปที่แท็บ “MooTun” ในชีตของคุณ</p>
       )}
       {link.queued > 0 && <p className="text-sm text-ink-2 tabular-nums">รอส่ง {link.queued.toLocaleString("th-TH")} รายการ</p>}
-      <button type="button" onClick={() => openExternalUrl(link.sheet_url)} className={`${btnSecondary} w-full`}>เปิดชีต</button>
-      {!broken && <ExportTab run={run} busy={busy} onDone={onDone} />}
+      <div>
+        <SettingsRow label="เปิดชีต" kind="outside" onClick={() => openExternalUrl(link.sheet_url)} />
+        {!broken && <ExportTab run={run} busy={busy} onDone={onDone} />}
+      </div>
       <Nickname key={link.nickname ?? ""} run={run} busy={busy} fieldError={fieldError} saved={link.nickname} onDone={onDone} />
     </>
   );
@@ -273,13 +277,8 @@ function ExportTab({ run, busy, onDone }: Pick<StepProps, "run" | "busy"> & { on
     });
   };
   return (
-    <div className="space-y-2 border-t border-line pt-4">
-      <p className="font-medium">ส่งออกรายการทั้งหมด</p>
-      <p className="text-sm text-muted">ระบบจะสร้างแท็บใหม่และใส่รายการทั้งหมดที่มีอยู่ รวมถึงรายการก่อนเชื่อมชีต</p>
-      <button type="button" disabled={busy !== null} onClick={submit} className={`${btnSecondary} w-full`}>
-        {busy === "export" ? "กำลังส่งออก…" : "ส่งออกไปที่ชีต"}
-      </button>
-    </div>
+    <SettingsRow label={busy === "export" ? "กำลังส่งออก…" : "ส่งออกไปที่ชีต"} kind="upload" disabled={busy !== null} onClick={submit}
+      help="สร้างแท็บใหม่และใส่รายการทั้งหมดที่มีอยู่ รวมถึงรายการก่อนเชื่อมชีต" />
   );
 }
 
@@ -321,18 +320,21 @@ function Unlink({ pending, run, busy, onDone }: { pending: boolean; run: Run; bu
       </button>
     );
   }
-  if (!confirming) {
-    return <button type="button" disabled={busy !== null} onClick={() => setConfirming(true)} className={`${btnGhost} w-full`}>ยกเลิกการเชื่อม</button>;
-  }
   return (
-    <div role="alert" className="space-y-3 rounded-xl border border-line bg-track p-4">
-      <p className="text-sm text-ink-2">ระบบจะหยุดส่งรายการและลบรายการที่รอส่ง ส่วนแถวที่อยู่ในชีตแล้วจะไม่ถูกลบ</p>
-      <div className="flex gap-3">
-        <button type="button" disabled={busy !== null} onClick={() => setConfirming(false)} className={`${btnSecondary} flex-1`}>กลับ</button>
-        <button type="button" disabled={busy !== null} onClick={remove} className={`${btnDanger} flex-1`}>
-          {busy === "unlink" ? "กำลังยกเลิก…" : "ยืนยัน"}
-        </button>
-      </div>
+    <div className="border-t border-line pt-1">
+      <SettingsRow label="ยกเลิกการเชื่อม" kind="below" expanded={confirming} disabled={busy !== null}
+        onClick={() => setConfirming((current) => !current)} />
+      {confirming && (
+        <div role="alert" className="mt-1 space-y-3 rounded-xl border border-line bg-track p-4">
+          <p className="text-sm text-ink-2">ระบบจะหยุดส่งรายการและลบรายการที่รอส่ง ส่วนแถวที่อยู่ในชีตแล้วจะไม่ถูกลบ</p>
+          <div className="flex gap-3">
+            <button type="button" disabled={busy !== null} onClick={() => setConfirming(false)} className={`${btnSecondary} flex-1`}>กลับ</button>
+            <button type="button" disabled={busy !== null} onClick={remove} className={`${btnDanger} flex-1`}>
+              {busy === "unlink" ? "กำลังยกเลิก…" : "ยืนยัน"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

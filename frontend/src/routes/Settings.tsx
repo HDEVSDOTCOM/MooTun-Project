@@ -16,7 +16,7 @@ import {
   type FieldError,
 } from "../components/TransactionSheetFields";
 import {
-  btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood, radioArrows,
+  btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, InlineError, inputBase, noticeGood, radioArrows, Skeleton,
 } from "../components/ui";
 import { canSendToChat, sendChatMessage } from "../liff";
 import { useScrollTarget } from "../scroll";
@@ -25,6 +25,7 @@ import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { CategoriesSheet } from "../components/CategoriesSheet";
 import { AccountsSheet } from "../components/AccountsSheet";
+import { SettingsFold, SettingsGroup, settingsPart, SettingsRow, settingsRowPart } from "../components/SettingsList";
 import { SheetsCard } from "../components/SheetsCard";
 import { transactionColors } from "../theme";
 
@@ -58,84 +59,98 @@ const COMMANDS: [command: string, meaning: string, kind?: keyof typeof transacti
 export function Settings() {
   return (
     <div className="space-y-6">
-      <Card>
-        <CardTitle>ธีม</CardTitle>
-        <ThemeToggle />
-      </Card>
-      <AccountsCard />
-      <CategoriesCard />
-      <ExportCard />
-      <SheetsCard />
-      <LearnedWordsCard />
-      <AiConsentCard />
-      <FeedbackCard />
-      <ProblemReportCard />
-      <Card>
-        <CardTitle>คำสั่งในแชต</CardTitle>
-        <p className="mb-3 text-sm text-muted">
-          สามารถเพิ่ม แก้ไข หรือลบรายการได้ในแท็บ “รายการ” ส่วนการตั้งเป้าหมายการออม ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมด ทำได้ใน Mini App หรือพิมพ์คำสั่งในแชต
-        </p>
-        <ul className="divide-y divide-dashed divide-line">
-          {COMMANDS.map(([command, meaning, kind]) => (
-            <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
-              {/* font-sans: monospace fonts have no Thai glyphs, so Thai fell back to a mismatched face. */}
-              <code className={`rounded-md bg-track px-2 py-0.5 font-sans text-sm ${kind ? transactionColors[kind].text : "text-ink"}`}>{command}</code>
-              <span className="text-sm text-muted">{meaning}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <Card>
-        <CardTitle>ความเป็นส่วนตัว</CardTitle>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-ink-2">
-          <li>ใช้การยืนยันตัวตน LINE เพื่อเรียกดูเฉพาะข้อมูลของคุณ ไม่ขอชื่อ รูปโปรไฟล์ หรืออีเมล</li>
-          <li>Mini App จำเฉพาะธีมที่คุณเลือกในเบราว์เซอร์ โดยไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวร การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
-          <li>เมื่อออกจากหน้านี้ ข้อมูลที่แสดงจะถูกล้าง และจะโหลดใหม่เมื่อกลับมา การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE แล้ว</li>
-          <li>ยอดสุทธิของเดือนไม่ใช่ยอดเงินในธนาคาร และการออมแยกจากรายรับรายจ่าย</li>
-        </ul>
-      </Card>
-      {/* Irreversible, so it sits last, like the ref's ข้อมูล section. */}
-      <DeleteAllCard />
-      <p className="pb-2 text-center text-xs text-muted">MooTun · Developing</p>
+      <SettingsGroup title="บัญชีและหมวดหมู่">
+        <AccountsRow />
+        <CategoriesRow />
+        <LearnedWordsRow />
+      </SettingsGroup>
+      <SettingsGroup title="การแสดงผล">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+          <h3 className="font-semibold">ธีม</h3>
+          <ThemeToggle />
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title="ข้อมูลและการเชื่อมต่อ">
+        <SheetsCard />
+        <ExportRow />
+        <AiConsentPart />
+      </SettingsGroup>
+      <SettingsGroup title="ช่วยเหลือ">
+        <ChatCommands />
+        <ProblemReportRow />
+        <FeedbackPart />
+      </SettingsGroup>
+      <SettingsGroup title="ความเป็นส่วนตัว">
+        <Privacy />
+      </SettingsGroup>
+      {/* Irreversible, so it sits last and apart, like the ref's ข้อมูล section. */}
+      <div className="pt-4">
+        <DeleteAllCard />
+      </div>
+      <p className="pb-2 text-center text-xs text-muted">MooTun</p>
     </div>
   );
 }
 
-function AccountsCard() {
+function ChatCommands() {
+  return (
+    <SettingsFold name="commands" label="คำสั่งในแชต">
+      <p className="mb-3 text-sm text-muted">
+        สามารถเพิ่ม แก้ไข หรือลบรายการได้ในแท็บ “รายการ” ส่วนการตั้งเป้าหมายการออม ส่งออก CSV ส่งข้อเสนอแนะ และลบข้อมูลทั้งหมด ทำได้ใน Mini App หรือพิมพ์คำสั่งในแชต
+      </p>
+      <ul className="divide-y divide-dashed divide-line">
+        {COMMANDS.map(([command, meaning, kind]) => (
+          <li key={command} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
+            {/* font-sans: monospace fonts have no Thai glyphs, so Thai fell back to a mismatched face. */}
+            <code className={`rounded-md bg-track px-2 py-0.5 font-sans text-sm ${kind ? transactionColors[kind].text : "text-ink"}`}>{command}</code>
+            <span className="text-sm text-muted">{meaning}</span>
+          </li>
+        ))}
+      </ul>
+    </SettingsFold>
+  );
+}
+
+function Privacy() {
+  return (
+    <SettingsFold name="privacy" label="การใช้และจัดเก็บข้อมูลของคุณ">
+      <ul className="list-disc space-y-2 pl-5 text-sm text-ink-2">
+        <li>ใช้การยืนยันตัวตน LINE เพื่อเรียกดูเฉพาะข้อมูลของคุณ ไม่ขอชื่อ รูปโปรไฟล์ หรืออีเมล</li>
+        <li>Mini App จำเฉพาะธีมที่คุณเลือกในเบราว์เซอร์ โดยไม่บันทึกโทเคนหรือข้อมูลการเงินลงพื้นที่จัดเก็บถาวร การจัดเก็บภายใน LINE / LIFF เป็นไปตามการทำงานของแพลตฟอร์ม</li>
+        <li>เมื่อออกจากหน้านี้ ข้อมูลที่แสดงจะถูกล้าง และจะโหลดใหม่เมื่อกลับมา การปิดหน้านี้ไม่ได้รับประกันว่าออกจากระบบ LINE แล้ว</li>
+        <li>ยอดสุทธิของเดือนไม่ใช่ยอดเงินในธนาคาร และการออมแยกจากรายรับรายจ่าย</li>
+      </ul>
+    </SettingsFold>
+  );
+}
+
+function AccountsRow() {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <CardTitle>บัญชี</CardTitle>
-      <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>
-        จัดการบัญชี
-      </button>
+    <div className={settingsRowPart}>
+      <SettingsRow label="จัดการบัญชี" kind="sheet" onClick={() => setOpen(true)} />
       {open && <AccountsSheet onClose={() => setOpen(false)} />}
-    </Card>
+    </div>
   );
 }
 
 // Opens as a sheet, so no new path joins SPA_TABS.
-function CategoriesCard() {
+function CategoriesRow() {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <CardTitle>หมวดหมู่</CardTitle>
-      <p className="mb-3 text-sm text-muted">
-        สามารถเพิ่มหมวดของคุณเอง โดยเลือกไอคอน สี และคำที่ใช้จับคู่ หมวดตั้งต้น 14 หมวดยังอยู่ครบ
-      </p>
-      <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} w-full`}>
-        จัดการหมวดหมู่
-      </button>
+    <div className={settingsRowPart}>
+      <SettingsRow label="จัดการหมวดหมู่" kind="sheet" onClick={() => setOpen(true)}
+        help="เพิ่มหมวดของคุณเอง พร้อมไอคอน สี และคำที่ใช้จับคู่ หมวดตั้งต้น 14 หมวดยังอยู่ครบ" />
       {open && <CategoriesSheet onClose={() => setOpen(false)} />}
-    </Card>
+    </div>
   );
 }
 
 const AI_CONSENT_PATH = "/api/me/ai-consent";
 
-function AiConsentCard() {
+function AiConsentPart() {
   const { token, signal, requireAuth } = useSession();
-  const { data } = useMe<AiConsent>(AI_CONSENT_PATH);
+  const { data, loading } = useMe<AiConsent>(AI_CONSENT_PATH);
   const [saved, setSaved] = useState<{ data: AiConsent; signal: typeof signal } | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -148,6 +163,8 @@ function AiConsentCard() {
   // The chat consent card's "อ่านรายละเอียด" opens /settings?section=ai.
   const linked = new URLSearchParams(window.location.search).get("section") === "ai";
   useScrollTarget(linked ? "ai" : null, shown, () => section.current?.scrollIntoView?.({ block: "start" }));
+  // Its place is held while the server is asked whether there is an AI to offer.
+  if (loading && !consent) return <div className={settingsPart}><Skeleton className="h-[18.5rem] max-[350px]:h-[22.5rem]" /></div>;
   if (consent?.enabled !== true) return null;
   const checked = consent.consented === true;
 
@@ -170,58 +187,38 @@ function AiConsentCard() {
   };
 
   return (
-    <div ref={section}>
-    <Card>
-      <CardTitle><span id={label}>ให้ AI ช่วยอ่านข้อความ</span></CardTitle>
-      <p id={help} className="mb-3 text-sm text-muted">
+    <div ref={section} className={`scroll-mt-4 ${settingsPart}`}>
+      <h3 id={label} className="mb-1 font-semibold">ให้ AI ช่วยอ่านข้อความ</h3>
+      <p id={help} className="mb-2 text-sm text-muted">
         เมื่อระบบไม่สามารถอ่านรายการได้ ระบบจะส่งข้อความนั้น วันที่ปัจจุบัน ชื่อหมวดหมู่และชื่อบัญชีให้บริการ AI ภายนอก (ผ่าน API) โดยไม่ส่ง LINE user ID คุณต้องตรวจและกดบันทึกเอง สามารถปิดได้ตลอดเวลา
       </p>
-      {consent.notice && <p className="mb-3 text-sm font-semibold">{consent.notice}</p>}
-      {consent.provider && <p className="mb-3 text-xs text-muted">ผู้ให้บริการ: {consent.provider}</p>}
+      {consent.notice && <p className="mb-2 text-sm font-semibold">{consent.notice}</p>}
+      {consent.provider && <p className="mb-2 text-xs text-muted">ผู้ให้บริการ: {consent.provider}</p>}
       <button type="button" role="switch" aria-checked={checked} aria-labelledby={label} aria-describedby={help}
         disabled={!token || sending} className={`${btnSecondary} w-full`} onClick={() => void toggle()}>
         {sending ? "กำลังบันทึก…" : checked ? "เปิดอยู่ · แตะเพื่อปิด" : "ปิดอยู่ · แตะเพื่อเปิด"}
       </button>
       {failed && <InlineError message="บันทึกการตั้งค่าไม่สำเร็จ กรุณาลองอีกครั้ง" />}
-    </Card>
     </div>
   );
 }
 
-function ExportCard() {
+function ExportRow() {
   const { available, sending, statusMessage, errorMessage, handleExport } = useCsvExport();
   if (!available) return null;
 
   return (
-    <Card>
-      <CardTitle>ส่งออกข้อมูล</CardTitle>
-      <p className="mb-3 text-sm text-muted">
-        ดาวน์โหลดรายการรายรับ รายจ่าย และโอนทั้งหมดเป็นไฟล์ CSV ลิงก์มีอายุ 10 นาที
-      </p>
-      {statusMessage && (
-        <div role="status" className={`mb-3 ${noticeGood}`}>
-          {statusMessage}
-        </div>
-      )}
-      {errorMessage && (
-        <div className="mb-3">
-          <InlineError message={errorMessage} />
-        </div>
-      )}
-      <button
-        type="button"
-        disabled={sending}
-        onClick={() => void handleExport()}
-        className={`${btnSecondary} w-full`}
-      >
-        {sending ? "กำลังสร้างไฟล์…" : "ดาวน์โหลด CSV"}
-      </button>
-    </Card>
+    <div className={settingsRowPart}>
+      <SettingsRow label={sending ? "กำลังสร้างไฟล์…" : "ดาวน์โหลด CSV"} kind="download" disabled={sending}
+        help="รายรับ รายจ่าย และโอนทั้งหมดเป็นไฟล์ CSV ลิงก์มีอายุ 10 นาที" onClick={() => void handleExport()} />
+      {statusMessage && <div role="status" className={`mb-2 ${noticeGood}`}>{statusMessage}</div>}
+      {errorMessage && <div className="mb-2"><InlineError message={errorMessage} /></div>}
+    </div>
   );
 }
 
 // Words the bot learned when the user changed a category. Clearing never touches the transactions.
-function LearnedWordsCard() {
+function LearnedWordsRow() {
   const { token, requireAuth } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
@@ -255,35 +252,18 @@ function LearnedWordsCard() {
   };
 
   return (
-    <Card>
-      <CardTitle>คำที่จำไว้</CardTitle>
-      <p className="mb-3 text-sm text-muted">
-        เมื่อคุณแก้ไขหมวดหมู่ของรายการ ระบบจะจำคำนั้นไว้ใช้ในการบันทึกครั้งต่อไป สามารถล้างได้ตลอดเวลา โดยรายการที่บันทึกไว้จะไม่ถูกลบ
-      </p>
-      {doneMessage && (
-        <div role="status" className={`mb-3 ${noticeGood}`}>
-          {doneMessage}
-        </div>
-      )}
-      {errorMessage && (
-        <div className="mb-3">
-          <InlineError message={errorMessage} />
-        </div>
-      )}
-      {!confirming ? (
-        <button
-          type="button"
-          onClick={() => {
-            setConfirming(true);
-            setDoneMessage(null);
-            setErrorMessage(null);
-          }}
-          className={`${btnSecondary} w-full`}
-        >
-          ล้างคำที่จำไว้
-        </button>
-      ) : (
-        <div role="alert" className="space-y-3 rounded-xl border border-line bg-track p-4">
+    <div className={settingsRowPart}>
+      <SettingsRow label="ล้างคำที่จำไว้" kind="below" expanded={confirming} disabled={sending}
+        help="ระบบจำคำจากการแก้ไขหมวดหมู่ไว้ใช้ครั้งต่อไป การล้างไม่ลบรายการที่บันทึกไว้"
+        onClick={() => {
+          setConfirming((current) => !current);
+          setDoneMessage(null);
+          setErrorMessage(null);
+        }} />
+      {doneMessage && <div role="status" className={`mb-2 ${noticeGood}`}>{doneMessage}</div>}
+      {errorMessage && <div className="mb-2"><InlineError message={errorMessage} /></div>}
+      {confirming && (
+        <div role="alert" className="mb-2 space-y-3 rounded-xl border border-line bg-track p-4">
           <p className="text-sm text-ink-2">
             ระบบจะลบคำที่จำจากการแก้ไขหมวดหมู่ทั้งหมด และจัดหมวดตามเกณฑ์มาตรฐานแทน
           </p>
@@ -305,11 +285,11 @@ function LearnedWordsCard() {
           </div>
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
-function FeedbackCard() {
+function FeedbackPart() {
   const { token, requireAuth } = useSession();
   const commentId = useId();
   const [rating, setRating] = useState<number | null>(null);
@@ -385,8 +365,8 @@ function FeedbackCard() {
   };
 
   return (
-    <Card>
-      <CardTitle>ให้คะแนนและข้อเสนอแนะ</CardTitle>
+    <div className={settingsPart}>
+      <h3 className="mb-1 font-semibold">ให้คะแนนและข้อเสนอแนะ</h3>
       <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
         <div>
           <p className="text-sm text-muted">ความพึงพอใจ (1–5 ดาว)</p>
@@ -425,7 +405,7 @@ function FeedbackCard() {
           <label htmlFor={commentId} className="text-sm text-muted">ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)</label>
           <textarea
             id={commentId}
-            rows={3}
+            rows={2}
             maxLength={MAX_FEEDBACK_COMMENT}
             disabled={sending}
             value={comment}
@@ -451,18 +431,18 @@ function FeedbackCard() {
         <button
           type="submit"
           disabled={sending}
-          className={`${btnPrimary} w-full`}
+          className={`${btnSecondary} w-full`}
         >
           {sending ? "กำลังส่ง…" : "ส่งข้อเสนอแนะ"}
         </button>
       </form>
-    </Card>
+    </div>
   );
 }
 
 // Sends "แจ้งปัญหา <ข้อความ>" into the chat as the user; the bot stores it and answers with PR-<id>.
 // Nothing is sent to /api/me and the text is never logged or kept after sending.
-function ProblemReportCard() {
+function ProblemReportRow() {
   const textId = useId();
   const counterId = useId();
   const [open, setOpen] = useState(false);
@@ -508,39 +488,26 @@ function ProblemReportCard() {
   };
 
   return (
-    <Card>
-      <CardTitle>แจ้งปัญหา</CardTitle>
-      <p className="mb-3 text-sm text-muted">
-        หากพบปัญหาในการใช้งาน กรุณาส่งรายละเอียดให้ทีมงาน ระบบจะตอบรหัสอ้างอิง PR- ในแชต โดยไม่กระทบรายการที่บันทึกไว้
-      </p>
+    <div className={settingsRowPart}>
+      <SettingsRow label="แจ้งปัญหา" kind="below" expanded={open} disabled={!available || sending}
+        help="ส่งรายละเอียดให้ทีมงาน และรับรหัสอ้างอิง PR- ในแชต โดยไม่กระทบรายการที่บันทึกไว้"
+        onClick={() => {
+          setOpen((current) => !current);
+          setFieldMessage(null);
+          setDoneMessage(null);
+          setErrorMessage(null);
+        }} />
 
       {!available && (
-        <p role="note" className="mb-3 rounded-xl bg-track px-3 py-2 text-sm text-ink-2">
+        <p role="note" className="mb-2 rounded-xl bg-track px-3 py-2 text-sm text-ink-2">
           สามารถส่งได้เมื่อเปิดหน้านี้จากแชตในแอป LINE หรือพิมพ์ “แจ้งปัญหา &lt;ข้อความ&gt;” ในแชต
         </p>
       )}
 
-      {doneMessage && (
-        <div role="status" className={`mb-3 ${noticeGood}`}>
-          {doneMessage}
-        </div>
-      )}
+      {doneMessage && <div role="status" className={`mb-2 ${noticeGood}`}>{doneMessage}</div>}
 
-      {!open ? (
-        <button
-          type="button"
-          disabled={!available}
-          onClick={() => {
-            setOpen(true);
-            setDoneMessage(null);
-            setErrorMessage(null);
-          }}
-          className={`${btnSecondary} w-full`}
-        >
-          แจ้งปัญหา
-        </button>
-      ) : (
-        <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3">
+      {open && (
+        <form onSubmit={(event) => void submit(event)} noValidate className="space-y-3 pt-1 pb-2">
           <div>
             <label htmlFor={textId} className="text-sm text-muted">รายละเอียดปัญหา</label>
             <textarea
@@ -589,7 +556,7 @@ function ProblemReportCard() {
           </div>
         </form>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -694,7 +661,7 @@ function DeleteAllCard() {
 
   return (
     <Card>
-      <CardTitle>ลบข้อมูลทั้งหมด</CardTitle>
+      <h2 className="mb-1 text-lg font-semibold">ลบข้อมูลทั้งหมด</h2>
       <p className="mb-3 text-sm text-muted">
         ลบรายการรายรับรายจ่าย เป้าหมายการออม ข้อเสนอแนะ และรายงานปัญหาทั้งหมดอย่างถาวร ไม่สามารถกู้คืนได้
       </p>

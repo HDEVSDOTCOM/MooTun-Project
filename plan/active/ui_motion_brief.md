@@ -31,7 +31,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 3 | Steady data | automatic | done 2026-12-16, Vitest 381 in 42 files; numbers and leftovers in the note below |
 | 4 | One visual language, readable at any size | owner | done 2026-12-16, approved by the owner, Vitest 416 in 46 files; numbers and leftovers in the note below |
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | done 2026-12-16, approved by the owner, Vitest 437 in 48 files; numbers and leftovers in the note below |
-| 6 | การออม and ตั้งค่า | owner | not started |
+| 6 | การออม and ตั้งค่า | owner | done 2026-12-16, approved by the owner, Vitest 451 in 50 files; numbers and leftovers in the note below |
 | 7 | Motion | owner | not started |
 | 8 | Unseen screens and real phones | owner, on devices | not started |
 
@@ -50,6 +50,10 @@ Phase 4 leftovers: large text was simulated with the root font size, not on a ph
 Phase 5 results (preview): at 375x812 the hero ends at 377 px on สรุป and 290 px on วิเคราะห์, above the tab bar at 755, in all three scenarios; at 320 px at most 360 and 302. Main bundle 566.11 -> 567.55 kB, Chart.js only in the Analysis chunk (179.16 -> 182.70 kB). `?section=categories` lands with the card 16 px from the top at 320 and 375 px, also with `&delay=1200`. All 85 chat cards pass LINE's validator. Layout shift on load 0.004, except สรุป full 0.038 (preview never remembers a finished checklist, so its place is held and then given up) and วิเคราะห์ new 0.052 (one category where six are held).
 
 Phase 5 leftovers: someone with no records last month still reads "ถึงวันนี้ใช้มากกว่าเดือนก่อน" in the app, while the chat card says there is no data (owner's choice 2026-12-16). A month that holds only transfers counts as one without records, because the monthly API sends no count. The tapped day on the cumulative chart has no keyboard way in; the table and the calendar stand for it. Not tried inside LINE on a phone (phase 8).
+
+Phase 6 results (preview): ตั้งค่า at 375 px 4237 -> 2167 px, the same way measured; 2171 px simulated as in LINE with the CSV row, 2262 px with the CSV row outside LINE. Layout shift on loading ตั้งค่า 0.071 -> 0.005, on loading การออม at 320 px 0.096 -> 0.004. At 375x812 the "เพิ่มเงินออม" button ends at 706 px, above the tab bar at 755. `?section=ai` and `?section=sheets` land 16 px from the top at 320 and 375 px, also with `&delay=1200`. The bar is at least 5:1 on mint and 6:1 on its track. Main bundle 567.55 -> 570.88 kB; Chart.js still only in the Analysis chunk.
+
+Phase 6 leftovers: with a linked sheet ตั้งค่า is about 2540 px, and its rows below the sheet move once when the link is read (shift 0.13), because the placeholder has the height of the unlinked part. The goal, savings and feedback forms still lose typed text when the app hides (phase 2 note). The privacy text says the browser only remembers the theme, but the finished-checklist flag and the start page's step are kept there too. Not tried inside LINE on a phone (phase 8).
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 

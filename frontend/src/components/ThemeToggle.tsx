@@ -9,5 +9,5 @@ const options: { value: ThemePreference; label: string }[] = [
 
 export function ThemeToggle() {
   const preference = useThemePreference();
-  return <Segmented label="ธีม" options={options} value={preference} onChange={setThemePreference} />;
+  return <Segmented label="ธีม" className="flex-[1_1_11rem]" options={options} value={preference} onChange={setThemePreference} />;
 }
