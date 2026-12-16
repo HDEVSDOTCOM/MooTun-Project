@@ -278,7 +278,9 @@ it("gives the history one placeholder row per month of the chosen range", async 
   expect(card.textContent).not.toMatch(/฿/);
   expect(card.querySelectorAll(".h-16")).toHaveLength(12);
   await release();
-  await waitFor(() => expect(within(card).getAllByRole("listitem")).toHaveLength(12));
+  // Two months have records; the other ten share one line.
+  await waitFor(() => expect(within(card).getAllByRole("listitem")).toHaveLength(3));
+  expect(within(card).getByText("ไม่มีรายการ 10 เดือน")).toBeTruthy();
 });
 
 // Opens สรุป with the reads after the session's own held back, as its first picture.

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { DailyAnalytics } from "../api";
@@ -106,4 +106,39 @@ it("draws only the current days to date and makes the previous series dashed", a
   expect(data.datasets[0].borderDash).toBeUndefined();
   expect(data.datasets[1].borderDash).toEqual([5, 4]);
   expect(options.animation).toBe(false);
+});
+
+// The chart is a stand-in here: a tap is its own onClick with the position of a day.
+function tap(index: number) {
+  const { options } = chart.line.mock.calls.at(-1)![0];
+  act(() => options.onClick({ x: 40 }, [], { scales: { x: { getValueForPixel: () => index } } }));
+}
+const readout = () => screen.getByText(/^(แตะกราฟ|ยอดสะสมถึงวันที่ \d+$)/).parentElement!;
+
+it("shows the running total of a tapped day for both months, and keeps the table", () => {
+  render(<CumulativeChart data={daily} />);
+  expect(readout().textContent).toBe("แตะกราฟเพื่อดูยอดสะสมของแต่ละวันธ.ค. 2569พ.ย. 2569");
+  tap(8);
+  expect(readout().textContent).toBe("ยอดสะสมถึงวันที่ 9ธ.ค. 2569฿9,819.00พ.ย. 2569฿7,505.00");
+  expect(chart.line.mock.calls.at(-1)![0].options.plugins.dayLine.index).toBe(8);
+  // Today's running total is the server's own.
+  tap(12);
+  expect(readout().textContent).toContain(`฿${"11,116.50"}`);
+  expect(readout().textContent).toContain(`฿${"8,424.25"}`);
+  expect(within(screen.getByRole("table", { name: /ยอดรายจ่ายสะสมถึงวันที่ 13/ })).getAllByRole("row")).toHaveLength(2);
+});
+
+it("says so for a day still to come, and takes a shorter month whole", () => {
+  render(<CumulativeChart data={daily} />);
+  tap(30);
+  expect(readout().textContent).toBe("ยอดสะสมถึงวันที่ 31ธ.ค. 2569ยังไม่ถึงวันที่ 31พ.ย. 2569฿10,644.75");
+});
+
+it("forgets the tapped day when another month is shown, and keeps it when the same one is read again", () => {
+  const { rerender } = render(<CumulativeChart data={daily} />);
+  tap(4);
+  rerender(<CumulativeChart data={{ ...daily }} busy />);
+  expect(readout().textContent).toContain("ยอดสะสมถึงวันที่ 5");
+  rerender(<CumulativeChart data={previewRead("/api/me/analytics/daily?month=2026-11") as DailyAnalytics} />);
+  expect(readout().textContent).toContain("แตะกราฟ");
 });

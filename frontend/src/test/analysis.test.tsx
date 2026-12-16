@@ -123,7 +123,10 @@ describe("Analysis", () => {
       expect(history.getByText(amountText(amount)).closest(".text-expense-ink")).not.toBeNull();
     }
     expect(history.getByText(amountText("฿500.00")).closest(".text-income-ink")).not.toBeNull();
-    expect(history.getAllByText(amountText("฿0.00")).some((node) => node.closest(".text-expense-ink"))).toBe(true);
+    // February's income. January has no records at all and is only counted.
+    expect(history.getByText(amountText("฿0.00")).closest(".text-income-ink")).not.toBeNull();
+    expect(history.getAllByRole("listitem").map((row) => row.firstElementChild?.firstElementChild?.textContent ?? row.textContent))
+      .toEqual(["ก.พ. 2569", "ธ.ค. 2568", "ไม่มีรายการ 1 เดือน"]);
     for (const [label, amount, className] of [
       ["รายจ่ายเฉลี่ย/เดือน", "−฿6.18", "text-expense-ink"],
       ["รายรับเฉลี่ย/เดือน", "+฿250.00", "text-income-ink"],

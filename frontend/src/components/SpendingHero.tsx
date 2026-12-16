@@ -33,7 +33,12 @@ export function SpendingHero({ month, daily }: { month: YearMonth; daily: Resour
                 className="inline-block rounded-lg bg-expense-soft px-2 leading-[1.6]" />}
       </p>
       <div aria-hidden="true" className="mt-3 mb-3 border-t border-dashed border-current/60" />
-      {data && nothingSpent(data) ? <p className="text-sm">เมื่อบันทึกรายจ่าย ระบบจะเทียบกับเดือนก่อน</p> : (
+      {data && nothingSpent(data) ? (
+        <>
+          <p className="text-sm">เมื่อบันทึกรายจ่าย ระบบจะเทียบกับเดือนก่อน</p>
+          <p className="mt-1 text-xs">แตะปุ่ม + ด้านล่างเพื่อบันทึกรายการ</p>
+        </>
+      ) : (
         <>
           <HeroComparison daily={daily} />
           <p className="mt-1 text-xs">เทียบช่วงวันที่เดียวกันของทั้งสองเดือน</p>

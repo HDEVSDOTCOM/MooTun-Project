@@ -68,10 +68,12 @@ function DailySpending({ daily, month, latest, onMonth }: {
   );
 }
 
+const hasEntries = (row: MonthlySeries["items"][number]) => row.income_satang !== 0 || row.expense_satang !== 0;
+
 // Monthly averages, as under the ref's history chart. Only months with any entry count, so the
 // months before someone started do not drag the average down. Exact satang, rounded half up.
 export function monthlyAverages(series: MonthlySeries): { expense: string; income: string; months: number } | null {
-  const active = series.items.filter((row) => row.income_satang !== 0 || row.expense_satang !== 0);
+  const active = series.items.filter(hasEntries);
   if (active.length === 0) return null;
   const average = (pick: (row: MonthlySeries["items"][number]) => string) =>
     fromSatang(Math.round(active.reduce((total, row) => total + toSatang(pick(row)), 0) / active.length));
@@ -102,6 +104,7 @@ function MonthlyHistory() {
   const { data, error, loading, refreshing, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
   const averages = data ? monthlyAverages(data) : null;
   const empty = data !== null && averages === null;
+  const idle = data && averages ? data.items.length - averages.months : 0;
   return (
     <Card busy={loading || refreshing}>
       {/* A break between two words, not in the middle of รายจ่าย. */}
@@ -177,7 +180,7 @@ function MonthlyHistory() {
               <span>สุทธิ</span>
             </div>
             <ul aria-label="รายรับ รายจ่าย และยอดสุทธิรายเดือน" className="@container divide-y divide-dashed divide-line">
-              {[...data.items].reverse().map((row) => {
+              {data.items.filter(hasEntries).reverse().map((row) => {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
@@ -192,6 +195,7 @@ function MonthlyHistory() {
                   </li>
                 );
               })}
+              {idle > 0 && <li className="py-3 text-sm text-muted">ไม่มีรายการ {idle} เดือน</li>}
             </ul>
           </>
         )}
@@ -205,6 +209,8 @@ function CategoryBreakdown() {
   const [pickedMonth, setMonth] = useKept<YearMonth | null>("category month", null);
   const month = pickedMonth ?? (summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth());
   const [kind, setKind] = useKept<Kind>("category type", "expense");
+  // The summary already says when this month has none, so no place is held for a list then.
+  const none = !pickedMonth && (kind === "expense" ? summary?.expense_baht : summary?.income_baht) === "0.00";
   const { data, error, loading, refreshing, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),
@@ -217,12 +223,12 @@ function CategoryBreakdown() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <div className="mt-5">
-        {loading && (
+        {loading && (none ? <Skeleton className="h-[4.6rem]" /> : (
           <>
             <div className="border-b border-dashed border-line pb-3 text-2xl"><SkeletonText className="w-full" /></div>
             <div className="mt-4"><ShareBarSkeleton /></div>
           </>
-        )}
+        ))}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (
