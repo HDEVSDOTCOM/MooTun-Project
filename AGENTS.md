@@ -4,7 +4,7 @@
 
 - Setup: `pip install -r requirements-dev.txt` (includes pytest)
 - Dev server: `uvicorn app:app --reload --port 8000`
-- Tests: `pytest -q`; single file: `pytest test_parser.py`; single test: `pytest test_parser.py::test_name`
+- Tests: `pytest -q` (run it after frontend changes too: `test_webapp.py` checks the source in `frontend/src`, e.g. no `parseFloat`); single file: `pytest test_parser.py`; single test: `pytest test_parser.py::test_name`
 - Mini App frontend (`frontend/`, Vite + React + TS): `npm ci --prefix frontend`;
   `npm run dev --prefix frontend` (proxies `/api` to :8000); `npm test --prefix frontend` (Vitest);
   `npm run build --prefix frontend` (typecheck + build into gitignored `webapp/dist/`)

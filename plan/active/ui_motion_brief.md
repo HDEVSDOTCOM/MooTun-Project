@@ -29,7 +29,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 1 | Groundwork, touch and navigation | automatic | done 2026-12-16, Vitest 311 in 38 files; leftovers in the note below |
 | 2 | Never lose work | automatic | done 2026-12-16, Vitest 356 in 40 files; leftovers in the note below |
 | 3 | Steady data | automatic | done 2026-12-16, Vitest 381 in 42 files; numbers and leftovers in the note below |
-| 4 | One visual language, readable at any size | owner | done 2026-12-16, approved by the owner, Vitest 415 in 46 files; numbers and leftovers in the note below |
+| 4 | One visual language, readable at any size | owner | done 2026-12-16, approved by the owner, Vitest 416 in 46 files; numbers and leftovers in the note below |
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | not started |
 | 6 | การออม and ตั้งค่า | owner | not started |
 | 7 | Motion | owner | not started |

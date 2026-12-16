@@ -70,6 +70,18 @@ describe("chart helpers", () => {
     expect(charts.barTooltip(SERIES, 1, 0)).toBe("รายรับ ฿500.00");
   });
 
+  it("follows the phone's font size in the canvas, between 12 and 18px", () => {
+    const style = document.documentElement.style;
+    try {
+      for (const [root, size] of [["", 12], ["14px", 12], ["16px", 12], ["20.8px", 15.6], ["32px", 18]] as const) {
+        style.fontSize = root;
+        expect(charts.chartFontSize(), root).toBeCloseTo(size, 5);
+      }
+    } finally {
+      style.fontSize = "";
+    }
+  });
+
   it("reads the colours from the current CSS tokens, with solid expense and outlined income bars", () => {
     const style = document.documentElement.style;
     style.setProperty("--color-expense", "#b72a32");

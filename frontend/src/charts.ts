@@ -30,7 +30,7 @@ export function chartColors() {
 
 // The canvas has its own text: it follows the phone's font size, up to what 12 months leave room for.
 export function chartFontSize(): number {
-  const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const root = Number(getComputedStyle(document.documentElement).fontSize.replace("px", "")) || 16;
   return Math.min(18, Math.max(12, root * 0.75));
 }
 
