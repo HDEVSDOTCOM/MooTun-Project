@@ -12,6 +12,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { initializeTheme } from "./theme";
 
+// Amounts are the first bold text on most tabs. Asked for now, the face is there when they arrive,
+// and no line changes height while the font is swapped.
+void document.fonts?.load('700 1em "IBM Plex Sans Thai"', "฿0ก").catch(() => {});
+
 initializeTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
