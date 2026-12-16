@@ -2,11 +2,12 @@ import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
 import { barData, barTooltip, chartColors } from "../charts";
+import { Amount } from "../components/Amount";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
 import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, SkeletonRows, SkeletonText, transactionOptions } from "../components/ui";
-import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
+import { bangkokMonth, fromSatang, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
 import { useDataVersion } from "../data_version";
@@ -144,11 +145,11 @@ function MonthlyHistory() {
                 <dl>
                   <div className="flex items-baseline justify-between gap-3 py-1 text-expense-ink">
                     <dt className="text-sm">รายจ่ายเฉลี่ย/เดือน</dt>
-                    <dd className="text-lg font-medium whitespace-nowrap tabular-nums">{baht(averages.expense)}</dd>
+                    <dd><Amount kind="expense" value={averages.expense} className="text-lg" /></dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-1 text-income-ink">
                     <dt className="text-sm">รายรับเฉลี่ย/เดือน</dt>
-                    <dd className="text-lg font-medium whitespace-nowrap tabular-nums">{baht(averages.income)}</dd>
+                    <dd><Amount kind="income" value={averages.income} className="text-lg" /></dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">เฉลี่ยจาก {averages.months} เดือนที่มีรายการ</p>
@@ -159,20 +160,18 @@ function MonthlyHistory() {
               <span>เดือน</span>
               <span>คงเหลือ</span>
             </div>
-            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="divide-y divide-dashed divide-line tabular-nums">
+            <ul aria-label="รายรับ รายจ่าย และคงเหลือรายเดือน" className="divide-y divide-dashed divide-line">
               {[...data.items].reverse().map((row) => {
                 const balance = monthBalance(row);
                 return (
                   <li key={`${row.year_ce}-${row.month}`} className="py-2">
                     <div className="flex items-baseline justify-between gap-3">
                       <span>{monthLabel(row.month, row.year_be)}</span>
-                      <span className={`font-medium ${isNegative(balance) ? "text-negative" : "text-ink"}`}>
-                        <span className="sr-only">คงเหลือ </span>{baht(balance)}
-                      </span>
+                      <span><span className="sr-only">คงเหลือ </span><Amount kind="total" value={balance} /></span>
                     </div>
                     <p className="flex flex-wrap gap-x-3 text-sm">
-                      <span className="whitespace-nowrap text-expense-ink">จ่าย <span>{baht(row.expense_baht)}</span></span>
-                      <span className="whitespace-nowrap text-income-ink">รับ <span>{baht(row.income_baht)}</span></span>
+                      <span className="whitespace-nowrap text-expense-ink">จ่าย <Amount kind="total" value={row.expense_baht} /></span>
+                      <span className="whitespace-nowrap text-income-ink">รับ <Amount kind="total" value={row.income_baht} /></span>
                     </p>
                   </li>
                 );
@@ -215,7 +214,7 @@ function CategoryBreakdown() {
           <>
             <div className={`flex items-baseline justify-between gap-3 border-b border-dashed border-line pb-3 ${colors.text}`}>
               <span className="text-sm">รวม</span>
-              <span className="text-2xl font-medium tabular-nums">{baht(data.total_baht)}</span>
+              <Amount kind={kind} value={data.total_baht} className="text-2xl" />
             </div>
             <ul className="mt-4 space-y-4">
               {data.items.map((item) => (
@@ -223,7 +222,7 @@ function CategoryBreakdown() {
                   <div className="flex items-baseline gap-3">
                     <span className="min-w-0 flex-1 truncate">{item.category}</span>
                     <span className="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums">{item.share_percent}%</span>
-                    <span className={`min-w-28 shrink-0 text-right whitespace-nowrap tabular-nums ${colors.text}`}>{baht(item.amount_baht)}</span>
+                    <span className="min-w-28 shrink-0 text-right"><Amount kind={kind} value={item.amount_baht} /></span>
                   </div>
                   <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full bg-track">
                     <div

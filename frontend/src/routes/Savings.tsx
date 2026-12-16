@@ -9,6 +9,7 @@ import {
   type SavingsGoalBody,
   type SavingsProgressBody,
 } from "../api";
+import { Amount } from "../components/Amount";
 import {
   CONFLICT_HINT,
   FALLBACK_FIELD_HINT,
@@ -164,18 +165,18 @@ function Goal({
       {/* Numeric attribute only: native progress is styled through theme tokens, not inline CSS. */}
       <progress className="savings-progress" aria-label="ความคืบหน้าเป้าหมายการออม" max={10_000} value={Number(progress)} />
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 tabular-nums [overflow-wrap:anywhere]">
+      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 [overflow-wrap:anywhere]">
         <div>
           <dt className="text-sm text-muted">ออมแล้ว</dt>
-          <dd className="text-lg font-semibold text-income-ink">{baht(goal.saved_baht)}</dd>
+          <dd><Amount kind="total" value={goal.saved_baht} className="text-lg text-income-ink" /></dd>
         </div>
         <div className="border-s border-line ps-3">
           <dt className="text-sm text-muted">เหลือ</dt>
-          <dd className="text-lg font-semibold">{baht(goal.remaining_baht)}</dd>
+          <dd><Amount kind="total" value={goal.remaining_baht} className="text-lg" /></dd>
         </div>
         <div className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
           <dt>ยอดเป้าหมาย</dt>
-          <dd>{baht(goal.target_baht)}</dd>
+          <dd><Amount kind="total" value={goal.target_baht} /></dd>
         </div>
       </dl>
 

@@ -3,12 +3,13 @@ import { useSearchParams } from "react-router-dom";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
 import { parseCalendarLink } from "../calendar";
+import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { Card, Empty, InlineError, Segmented, SkeletonRows, SkeletonText, transactionEntryOptions } from "../components/ui";
 import { useBumpDataVersion, useDataVersion } from "../data_version";
-import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
+import { bangkokMonth, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useMe, useSession } from "../session";
 
@@ -46,18 +47,20 @@ function MonthTotals({ month }: { month: string }) {
   const expense = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=expense`, version);
   const income = useMe<CategoryTotals>(`/api/me/analytics/categories?month=${month}&type=income`, version);
   if (expense.error || income.error) return null;
-  const amount = (totals: CategoryTotals | null) => totals ? baht(totals.total_baht) : <SkeletonText className="w-28" />;
+  const amount = (totals: CategoryTotals | null, kind: "expense" | "income") => (
+    totals ? <Amount kind={kind} value={totals.total_baht} /> : <SkeletonText className="w-28" />
+  );
   return (
     // Rows, not two columns: a five-digit amount stays whole at 320px. The month is the picker's.
     <dl aria-busy={expense.loading || expense.refreshing || income.loading || income.refreshing || undefined}
       className="rounded-2xl border border-line bg-card px-5 py-2">
       <div className="flex items-baseline justify-between gap-3 py-1">
         <dt className="text-sm text-expense-ink">รายจ่าย</dt>
-        <dd className="font-medium tabular-nums text-expense-ink">{amount(expense.data)}</dd>
+        <dd>{amount(expense.data, "expense")}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-line py-1">
         <dt className="text-sm text-income-ink">รายรับ</dt>
-        <dd className="font-medium tabular-nums text-income-ink">{amount(income.data)}</dd>
+        <dd>{amount(income.data, "income")}</dd>
       </div>
     </dl>
   );
@@ -163,12 +166,12 @@ export function Transactions() {
                 className={`scroll-mt-4 ${day === targetDay ? "rounded-lg bg-brand-soft ring-2 ring-brand-soft" : ""}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
-                  <p className="ml-auto flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm tabular-nums">
+                  <p className="ml-auto flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm">
                     {totals.expense && (
-                      <span className="whitespace-nowrap text-expense-ink"><span className="sr-only">รายจ่ายของวัน </span>−{baht(totals.expense)}</span>
+                      <span><span className="sr-only">รายจ่ายของวัน </span><Amount kind="expense" value={totals.expense} /></span>
                     )}
                     {totals.income && (
-                      <span className="whitespace-nowrap text-income-ink"><span className="sr-only">รายรับของวัน </span>+{baht(totals.income)}</span>
+                      <span><span className="sr-only">รายรับของวัน </span><Amount kind="income" value={totals.income} /></span>
                     )}
                   </p>
                 </div>

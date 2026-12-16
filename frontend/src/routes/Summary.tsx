@@ -4,7 +4,7 @@ import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { Accounts, CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
 import { AccountLine } from "../components/AccountsSheet";
 import pigRecord from "../assets/pig-record.webp";
-import { Amount } from "../components/Amount";
+import { Amount, amountRem } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
@@ -107,10 +107,14 @@ function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts
   );
 }
 
+// The same size in both tiles; only an amount that needs more room than the tile has goes below it.
+const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)";
+
 function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
   const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
     : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
+  const room = Math.max(amountRem(data.expense_baht, "expense"), amountRem(data.income_baht, "income"));
   return (
     <HeroCard tab="summary" className="rise" style={step(0)} busy={busy}>
       <div className="flex items-start justify-between gap-3">
@@ -121,18 +125,20 @@ function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
         <img src={pigRecord} alt="" width={68} height={68} className="-mt-1 -mr-1 -mb-6 size-[68px] shrink-0 select-none" />
       </div>
       <p className="@container mt-2">
-        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, 12cqi"
+        <Amount kind="balance" value={data.balance_baht} fit="2.75rem, max(12cqi, 1.86rem)" inset="1rem"
           className={`inline-block text-3xl leading-[1.6] ${tone}`} />
       </p>
       <div aria-hidden="true" className="mt-3 mb-4 border-t border-dashed border-current/60" />
-      <div className="grid grid-cols-2 gap-2">
+      {/* Side by side while both amounts fit at 1rem with the tile's padding, else one above the other. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--tile)),1fr))] gap-2"
+        style={{ "--tile": `${room + 1.25}rem` } as CSSProperties}>
         <InsetTile>
           <p className="text-sm font-semibold text-expense-ink">รายจ่าย</p>
-          <Amount kind="expense" value={data.expense_baht} fit="1.25rem, 16cqi" className="text-base" />
+          <Amount kind="expense" value={data.expense_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
         <InsetTile>
           <p className="text-sm font-semibold text-income-ink">รายรับ</p>
-          <Amount kind="income" value={data.income_baht} fit="1.25rem, 16cqi" className="text-base" />
+          <Amount kind="income" value={data.income_baht} fit={TILE_AMOUNT} className="text-base" />
         </InsetTile>
       </div>
       <p className="mt-3 text-xs">

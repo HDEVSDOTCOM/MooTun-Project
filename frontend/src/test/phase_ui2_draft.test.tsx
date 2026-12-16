@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { AddTransactionBody, EditBody, MonthTransactions, TransactionItem } from "../api";
 import { previewRead } from "../dev/fixtures";
+import { amountText } from "./amount_text";
 
 const line = vi.hoisted(() => ({ token: "test-token" as string | null }));
 vi.mock("../dev/mode", () => ({ previewMode: false, previewSheet: "" }));
@@ -417,7 +418,7 @@ describe("a save whose answer never arrived", () => {
     fireEvent.click(screen.getByRole("button", { name: "ปิด" }));
     fireEvent.click(screen.getByRole("button", { name: "ละทิ้ง" }));
     const list = await screen.findByText("ข้าวมันไก่");
-    expect(within(list.closest("li")!).getByText(/80\.00/)).toBeTruthy();
+    expect(within(list.closest("li")!).getByText(amountText("−฿80.00"))).toBeTruthy();
   });
 });
 

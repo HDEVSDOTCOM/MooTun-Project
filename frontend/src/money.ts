@@ -10,10 +10,14 @@ export function baht(value: string): string {
   return `${sign ? "−" : ""}฿${grouped}.${fraction}`;
 }
 
-export function signedBaht(value: string, kind: "balance" | "income" | "expense" | "transfer") {
+// expense and income are movements and always signed. A total is a standing figure: an account, a
+// goal or a table cell, signed only below zero.
+export type AmountKind = "balance" | "income" | "expense" | "transfer" | "total";
+
+export function signedBaht(value: string, kind: AmountKind) {
   const formatted = baht(value).replace(/^−/, "");
-  const negative = kind === "expense" || (kind === "balance" && isNegative(value));
-  const sign = negative ? "−" : kind === "transfer" ? "" : "+";
+  const negative = kind === "expense" || ((kind === "balance" || kind === "total") && isNegative(value));
+  const sign = negative ? "−" : kind === "transfer" || kind === "total" ? "" : "+";
   return { whole: `${sign}${formatted.slice(0, -3)}`, satang: formatted.slice(-3), negative };
 }
 

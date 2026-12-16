@@ -1,5 +1,5 @@
 import type { TransactionItem } from "../api";
-import { baht, calendarDate } from "../money";
+import { calendarDate } from "../money";
 import { transactionColors } from "../theme";
 import { Amount } from "./Amount";
 import { CategoryIcon } from "./CategoryIcon";
@@ -37,9 +37,9 @@ export function TransactionRow({ item, showDate = true, categoryStyle = false, o
           <p className={`text-xs ${amountColor}`}>{label}</p>
         </div>
       ) : (
-        <p className={`shrink-0 tabular-nums font-medium ${amountColor}`}>
+        <p className="shrink-0">
           <span className="sr-only">{label}{" "}</span>
-          {transfer ? "" : income ? "+" : "−"}{baht(item.amount_baht)}
+          <Amount kind={item.transaction_type} value={item.amount_baht} />
         </p>
       )}
     </>

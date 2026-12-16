@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { DailyAnalytics } from "../api";
 import { monthGrid, spendingLevel } from "../calendar";
 import { baht, calendarDate, dayMonth, type YearMonth } from "../money";
+import { Amount } from "./Amount";
 import { btnSecondary } from "./ui";
 
 const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -55,9 +56,9 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
         {day ? (
           <>
             <p className="font-medium">{calendarDate(day.date)}</p>
-            <p className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
-              <span className="text-expense-ink">รายจ่าย {baht(day.expense_baht)}</span>
-              <span className="text-income-ink">รายรับ {baht(day.income_baht)}</span>
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              <span className="text-expense-ink">รายจ่าย <Amount kind="expense" value={day.expense_baht} /></span>
+              <span className="text-income-ink">รายรับ <Amount kind="income" value={day.income_baht} /></span>
             </p>
             {hasTransactions && <Link to={`/transactions?date=${day.date}`} className={`${btnSecondary} mt-3`}>ดูรายการวันที่ {dayMonth(day.date)}</Link>}
           </>

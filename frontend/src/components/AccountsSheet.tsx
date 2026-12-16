@@ -4,8 +4,8 @@ import { normalizeAmount } from "../amount";
 import { ApiError, createRequestId, sendMe, type AccountBody, type AccountItem } from "../api";
 import { HUE_KEYS, ICON_KEYS, isHueKey, isIconKey } from "../category_style";
 import { useBumpDataVersion } from "../data_version";
-import { baht, isNegative } from "../money";
 import { useSession } from "../session";
+import { Amount } from "./Amount";
 import { HUE_LABELS, ICON_LABELS } from "./CategoriesSheet";
 import { CategoryIcon } from "./CategoryIcon";
 import { BottomSheetDialog, FieldHint, type FieldError } from "./TransactionSheetFields";
@@ -14,7 +14,6 @@ import { btnDanger, btnGhost, btnPrimary, btnSecondary, InlineError, inputBase, 
 export function AccountLine({ item }: { item: AccountItem }) {
   const look = isIconKey(item.icon) && isHueKey(item.hue) ? { icon: item.icon, hue: item.hue } : null;
   const debt = item.kind === "debt";
-  const negative = isNegative(item.balance_baht);
   return (
     <>
       <CategoryIcon category="" look={look} />
@@ -24,9 +23,7 @@ export function AccountLine({ item }: { item: AccountItem }) {
           {ACCOUNT_KINDS[item.kind]}{item.archived && " · เก็บถาวร"}
         </p>
       </div>
-      <span className={`max-w-[52%] break-words text-end text-sm font-bold tabular-nums ${debt || negative ? "text-expense-ink" : "text-ink"}`}>
-        {baht(item.balance_baht)}
-      </span>
+      <Amount kind="total" value={item.balance_baht} className={`text-sm ${debt ? "text-expense-ink" : ""}`} />
     </>
   );
 }
