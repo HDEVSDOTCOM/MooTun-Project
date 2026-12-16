@@ -9,7 +9,7 @@ import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { Card, Empty, InlineError, Segmented, Skeleton, transactionEntryOptions } from "../components/ui";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
-import { useScrollTarget } from "../scroll";
+import { useKept, useScrollTarget } from "../scroll";
 import { useMe, useSession } from "../session";
 
 type Filter = "all" | TransactionItem["transaction_type"];
@@ -82,9 +82,9 @@ export function Transactions() {
   const linkedMonth = parseCalendarLink(requestedDate);
   const targetDay = linkedMonth ? requestedDate : null;
   const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
-  const [pickedMonth, setMonth] = useState<YearMonth | null>(null);
+  const [pickedMonth, setMonth] = useKept<YearMonth | null>("month", null);
   const month = linkedMonth ?? pickedMonth ?? latest;
-  const [pickedFilter, setFilter] = useState<Filter>("all");
+  const [pickedFilter, setFilter] = useKept<Filter>("filter", "all");
   const filter = targetDay ? "all" : pickedFilter;
   const clearDate = () => {
     if (!targetDay) return;
