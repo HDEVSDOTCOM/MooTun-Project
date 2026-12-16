@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { useDataVersion } from "../add_sheet";
 import { Link } from "react-router-dom";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { Accounts, CategoryTotals, RecentTransactions, Summary as SummaryData } from "../api";
@@ -9,14 +8,15 @@ import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { EmptyState } from "../components/EmptyState";
 import { HeroCard, InsetTile } from "../components/HeroCard";
-import { Checklist } from "../components/Checklist";
-import { InsightCard } from "../components/InsightCard";
+import { Checklist, checklistFinished } from "../components/Checklist";
+import { InsightCard, InsightCardSkeleton } from "../components/InsightCard";
 import { ShareBar } from "../components/ShareBar";
 import { SheetStoppedNotice } from "../components/SheetStoppedNotice";
 import { Shortcuts } from "../components/Shortcuts";
 import { StreakChip } from "../components/StreakChip";
-import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton } from "../components/ui";
+import { btnGhost, btnPrimary, Card, CardTitle, InlineError, Skeleton, SkeletonRows, SkeletonText } from "../components/ui";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
+import { useBumpDataVersion, useDataVersion } from "../data_version";
 import { isNegative, monthLabel, monthParam } from "../money";
 import { useInsights, useMe, useSession } from "../session";
 
@@ -24,16 +24,15 @@ import { useInsights, useMe, useSession } from "../session";
 const step = (index: number) => ({ "--i": index }) as CSSProperties;
 
 export function Summary() {
-  const { summary, summaryError, reload, refreshSummary } = useSession();
+  const { summary, summaryError, summaryRefreshing, reload, refreshSummary } = useSession();
   const version = useDataVersion();
+  const bump = useBumpDataVersion();
   const accounts = useAccounts();
-  const { data: insights, error: insightsError, retry: retryInsights } = useInsights();
+  const insights = useInsights();
   // A recent row opens the same edit sheet as the รายการ tab. Reopen one the app was hidden on.
   const [editing, setEditing] = useState<number | null>(() => rememberedEdit()?.id ?? null);
-  // Bumped after an edit or delete so the category and recent cards load again.
-  const [revision, setRevision] = useState(0);
 
-  // Refresh the shared hero totals on entry and after saving from this tab.
+  // Refresh the shared hero totals on entry and after each write.
   useEffect(() => {
     refreshSummary?.();
   }, [refreshSummary, version]);
@@ -41,64 +40,76 @@ export function Summary() {
   return (
     <div className="space-y-6">
       <SheetStoppedNotice />
-      {summary ? <Totals data={summary} /> : summaryError && <InlineError onRetry={reload} />}
-      {insights && (
-        <section className="space-y-3" aria-label="จากหมูตุ๋น">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">{insights.greeting}</h2>
-              <p className="text-sm text-muted">บันทึกรายรับรายจ่ายกับหมูตุ๋น</p>
-            </div>
-            <StreakChip days={insights.streak.days} />
-          </div>
-          <InsightCard advice={insights.advice} />
-        </section>
-      )}
-      {insightsError && <InlineError message="โหลดข้อมูลจากหมูตุ๋นไม่สำเร็จ" onRetry={retryInsights} />}
+      {summary ? <Totals data={summary} busy={summaryRefreshing} /> : summaryError && <InlineError onRetry={reload} />}
+      <FromPig insights={insights} tipsExpected={tipsExpected(summary)} />
       <Shortcuts />
       <AccountsSection accounts={accounts} />
-      <Checklist checklist={insights?.checklist ?? null} />
-      {summary && <TopCategories key={`categories-${revision}`} data={summary} />}
-      <Recent key={`recent-${revision}`} accounts={accounts.data} onSelect={setEditing} />
+      <Checklist checklist={insights.data?.checklist ?? null} loading={insights.loading} />
+      {summary && <TopCategories data={summary} />}
+      <Recent accounts={accounts.data} onSelect={setEditing} />
       {editing !== null && (
         <EditSheet
           id={editing}
           fromChat={false}
           onClose={() => setEditing(null)}
-          onChanged={() => {
-            setRevision((value) => value + 1);
-            accounts.retry();
-            refreshSummary?.();
-          }}
+          onChanged={bump}
         />
       )}
     </div>
   );
 }
 
+// Nothing is said about a month without records, and hardly ever to someone who is just starting;
+// otherwise the tips nearly always come.
+function tipsExpected(summary: SummaryData | null): boolean {
+  const records = summary?.transaction_count ?? 0;
+  return records >= 3 || (records > 0 && checklistFinished());
+}
+
+// The greeting and the tips. They arrive after the page, so their place is held from the start.
+function FromPig({ insights, tipsExpected }: { insights: ReturnType<typeof useInsights>; tipsExpected: boolean }) {
+  const { data, error, loading, refreshing, retry } = insights;
+  if (error) return <InlineError message="โหลดข้อมูลจากหมูตุ๋นไม่สำเร็จ" onRetry={retry} />;
+  return (
+    <section className="space-y-3" aria-label="จากหมูตุ๋น" aria-busy={loading || refreshing || undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div>
+          {data ? <h2 className="text-lg font-semibold text-ink">{data.greeting}</h2>
+            : <p className="text-lg"><SkeletonText className="w-32" /></p>}
+          <p className="text-sm text-muted">บันทึกรายรับรายจ่ายกับหมูตุ๋น</p>
+        </div>
+        {data && <StreakChip days={data.streak.days} />}
+      </div>
+      {data ? <InsightCard advice={data.advice} /> : tipsExpected && <InsightCardSkeleton />}
+    </section>
+  );
+}
+
 function AccountsSection({ accounts }: { accounts: ReturnType<typeof useAccounts> }) {
   return (
-    <Card>
+    <Card busy={accounts.loading || accounts.refreshing}>
       <CardTitle action={<Link to="/settings" className={`${btnGhost} -me-3 text-sm`}>จัดการบัญชี</Link>}>บัญชี</CardTitle>
       {accounts.error && <InlineError message="โหลดยอดบัญชีไม่สำเร็จ" onRetry={accounts.retry} />}
-      {accounts.loading && <Skeleton className="h-14" />}
-      <ul className="-my-2 divide-y divide-line">
-        {accounts.data?.items?.filter((item) => !item.archived).map((item) => (
-          <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-2.5 py-3">
-            <AccountLine item={item} />
-          </li>
-        ))}
-      </ul>
+      {accounts.loading && <SkeletonRows rows={1} height="h-[4.3rem]" icon className="-my-2" />}
+      {accounts.data && (
+        <ul className="-my-2 divide-y divide-line">
+          {accounts.data.items?.filter((item) => !item.archived).map((item) => (
+            <li key={item.id ?? "main"} className="flex min-h-14 items-center gap-2.5 py-3">
+              <AccountLine item={item} />
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
 
-function Totals({ data }: { data: SummaryData }) {
+function Totals({ data, busy }: { data: SummaryData; busy: boolean }) {
   // The hero is a deep pink, so the sign's green or red sits on a soft pill to stay readable.
   const tone = isNegative(data.balance_baht) ? "rounded-lg bg-expense-soft px-2"
     : Number(data.balance_baht) > 0 ? "rounded-lg bg-income-soft px-2 text-income-ink" : "";
   return (
-    <HeroCard tab="summary" className="rise" style={step(0)}>
+    <HeroCard tab="summary" className="rise" style={step(0)} busy={busy}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold">{monthLabel(data.month, data.year_be)}</h2>
@@ -130,11 +141,16 @@ function Totals({ data }: { data: SummaryData }) {
 
 function TopCategories({ data }: { data: SummaryData }) {
   const path = `/api/me/analytics/categories?month=${monthParam(data.year_ce, data.month)}&type=expense`;
-  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(path, useDataVersion());
+  const { data: totals, error, loading, refreshing, retry } = useMe<CategoryTotals>(path, useDataVersion());
   return (
-    <Card className="rise" style={step(1)}>
+    <Card className="rise" style={step(1)} busy={loading || refreshing}>
       <CardTitle><span className="text-expense-ink">รายจ่ายตามหมวด</span></CardTitle>
-      {loading && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
+      {loading && (
+        <>
+          <Skeleton className="h-2.5" />
+          <SkeletonRows rows={6} height="h-[2.6rem]" icon className="mt-4 space-y-3" />
+        </>
+      )}
       {error && <InlineError onRetry={retry} />}
       {totals && totals.items.length === 0 && (
         <EmptyState title="ยังไม่มีรายจ่ายเดือนนี้" hint="บันทึกได้ในแท็บรายการ หรือพิมพ์ “ข้าว 50” ในแชต"
@@ -146,13 +162,13 @@ function TopCategories({ data }: { data: SummaryData }) {
 }
 
 function Recent({ onSelect, accounts }: { onSelect: (id: number) => void; accounts: Accounts | null }) {
-  const { data, error, loading, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
+  const { data, error, loading, refreshing, retry } = useMe<RecentTransactions>("/api/me/transactions/recent", useDataVersion());
   return (
-    <Card className="rise" style={step(2)}>
+    <Card className="rise" style={step(2)} busy={loading || refreshing}>
       <CardTitle action={<Link to="/transactions" className={`${btnGhost} -me-3 text-sm`}>ดูทั้งหมด</Link>}>
         รายการล่าสุด
       </CardTitle>
-      {loading && <div className="space-y-3"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}
+      {loading && <SkeletonRows rows={5} height="h-[4.1rem]" icon className="-my-2 divide-y divide-line" />}
       {error && <InlineError onRetry={retry} />}
       {data && data.items.length === 0 && (
         <EmptyState title="ยังไม่มีรายการ" hint="บันทึกได้ในแท็บรายการหรือผ่านแชต"

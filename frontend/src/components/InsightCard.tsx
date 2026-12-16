@@ -1,6 +1,22 @@
 import { useId } from "react";
 import pigRecord from "../assets/pig-record.webp";
-import { Card } from "./ui";
+import { Card, SkeletonText } from "./ui";
+
+/** Holds the place of the tips: two of them, one on a single line and one on two. */
+export function InsightCardSkeleton() {
+  return (
+    <Card className="flex items-start gap-3">
+      <span aria-hidden="true" className="size-11 shrink-0 animate-pulse rounded-full bg-track" />
+      <div aria-hidden="true" className="min-w-0 flex-1">
+        <p><SkeletonText className="w-28" /></p>
+        <div className="mt-1 space-y-1 text-sm">
+          <p><SkeletonText className="w-3/5" /></p>
+          <p><SkeletonText className="w-full" /><br /><SkeletonText className="w-2/5" /></p>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export function InsightCard({ advice }: { advice: readonly string[] }) {
   const title = useId();

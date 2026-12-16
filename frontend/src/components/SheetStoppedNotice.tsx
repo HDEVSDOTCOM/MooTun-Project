@@ -8,7 +8,7 @@ import { btnSecondary } from "./ui";
 export function SheetStoppedNotice() {
   const { token, summary, refreshSummary } = useSession();
   const stopped = summary?.sheet_stopped === true;
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(stopped);
 
   useEffect(() => {
     if (!stopped || !token) return;

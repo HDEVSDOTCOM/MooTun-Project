@@ -6,13 +6,14 @@ const colors = {
   savings: "bg-hero-savings text-on-hero-savings",
 };
 
-export function HeroCard({ tab, children, className = "", style }: {
+export function HeroCard({ tab, children, className = "", style, busy }: {
   tab: keyof typeof colors;
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
+  busy?: boolean;
 }) {
-  return <section style={style} className={`rounded-3xl p-4 shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
+  return <section style={style} aria-busy={busy || undefined} className={`rounded-3xl p-4 shadow-card sm:p-6 ${colors[tab]} ${className}`}>{children}</section>;
 }
 
 export function InsetTile({ children }: { children: ReactNode }) {

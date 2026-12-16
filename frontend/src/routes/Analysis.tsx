@@ -5,11 +5,11 @@ import { barData, barTooltip, chartColors } from "../charts";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
 import { MonthPicker } from "../components/MonthPicker";
-import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, transactionOptions } from "../components/ui";
+import { Card, CardTitle, Empty, InlineError, Segmented, Skeleton, SkeletonRows, SkeletonText, transactionOptions } from "../components/ui";
 import { bangkokMonth, baht, fromSatang, isNegative, monthLabel, monthParam, percentWidth, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useDaily, useMe, useSession } from "../session";
-import { useDataVersion } from "../add_sheet";
+import { useDataVersion } from "../data_version";
 import { transactionColors, useResolvedTheme } from "../theme";
 
 type Range = "3" | "6" | "12";
@@ -37,19 +37,18 @@ function DailySpending() {
   const [selectedMonth, setSelectedMonth] = useKept<YearMonth | null>("calendar month", null);
   const month = selectedMonth ?? latest;
   const monthKey = monthParam(month.yearCe, month.month);
-  const { data, loading, error, retry } = useDaily(monthKey);
-  const current = data?.month === monthKey ? data : null;
+  const { data, loading, refreshing, error, retry } = useDaily(monthKey);
+  const busy = loading || refreshing;
 
   return (
     <>
-      <Card className="spending-calendar-card">
+      <Card className="spending-calendar-card" busy={busy}>
         <CardTitle>ปฏิทินรายจ่าย</CardTitle>
         <MonthPicker value={month} onChange={setSelectedMonth} latest={latest} label="เดือนปฏิทินรายจ่าย" />
-        {(loading || (data && !current)) && <Skeleton className="mt-4 h-64" />}
-        {error && <div className="mt-4"><InlineError onRetry={retry} /></div>}
-        {current && <MonthCalendar key={monthKey} data={current} month={month} />}
+        {error ? <div className="mt-4"><InlineError onRetry={retry} /></div>
+          : <MonthCalendar key={monthKey} data={data} month={month} />}
       </Card>
-      {current && <CumulativeChart data={current} />}
+      {!error && <CumulativeChart data={data} busy={busy} />}
     </>
   );
 }
@@ -68,20 +67,33 @@ export function monthBalance(row: MonthlySeries["items"][number]): string {
   return fromSatang(toSatang(row.income_baht) - toSatang(row.expense_baht));
 }
 
+// As tall as the history of that many months: the chart, its legend, the averages and the list.
+function HistorySkeleton({ months }: { months: number }) {
+  return (
+    <>
+      <Skeleton className="h-60" />
+      <Skeleton className="mt-3 h-[1.4rem] w-40" />
+      <Skeleton className="mt-4 h-[6.6rem]" />
+      <Skeleton className="mt-4 h-[1.4rem]" />
+      <SkeletonRows rows={months} height="h-16" className="divide-y divide-dashed divide-line" />
+    </>
+  );
+}
+
 function MonthlyHistory() {
   const theme = useResolvedTheme();
   const colors = chartColors();
   const [range, setRange] = useKept<Range>("range", "6");
-  const { data, error, loading, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
+  const { data, error, loading, refreshing, retry } = useMe<MonthlySeries>(`/api/me/analytics/monthly?months=${range}`, useDataVersion());
   const averages = data ? monthlyAverages(data) : null;
   const empty = data !== null && averages === null;
   return (
-    <Card>
+    <Card busy={loading || refreshing}>
       <CardTitle>ประวัติรายรับรายจ่าย</CardTitle>
       <Segmented label="ช่วงเวลา" value={range} onChange={setRange}
         options={[{ value: "3", label: "3 เดือน" }, { value: "6", label: "6 เดือน" }, { value: "12", label: "12 เดือน" }]} />
       <div className="mt-5">
-        {loading && <Skeleton className="h-60" />}
+        {loading && <HistorySkeleton months={Number(range)} />}
         {error && <InlineError onRetry={retry} />}
         {data && empty && <Empty title="ยังไม่มีข้อมูลในช่วงนี้" hint="กรุณาบันทึกรายการในแชต แล้วกลับมาดูกราฟ" />}
         {data && !empty && (
@@ -178,22 +190,25 @@ function CategoryBreakdown() {
   const [pickedMonth, setMonth] = useKept<YearMonth | null>("category month", null);
   const month = pickedMonth ?? (summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth());
   const [kind, setKind] = useKept<Kind>("category type", "expense");
-  const { data: totals, error, loading, retry } = useMe<CategoryTotals>(
+  const { data, error, loading, refreshing, retry } = useMe<CategoryTotals>(
     `/api/me/analytics/categories?month=${monthParam(month.yearCe, month.month)}&type=${kind}`,
     useDataVersion(),
   );
-  // The previous response can still exist during the render that switches filters.
-  const data = totals?.type === kind ? totals : null;
   const colors = transactionColors[kind];
   return (
-    <Card>
+    <Card busy={loading || refreshing}>
       <CardTitle><span className={colors.text}>{kind === "expense" ? "รายจ่ายตามหมวด" : "รายรับตามหมวด"}</span></CardTitle>
       <div className="space-y-4">
         <Segmented label="ประเภท" value={kind} onChange={setKind} options={transactionOptions} />
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <div className="mt-5">
-        {(loading || (totals && !data)) && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>}
+        {loading && (
+          <>
+            <div className="border-b border-dashed border-line pb-3 text-2xl"><SkeletonText className="w-full" /></div>
+            <SkeletonRows rows={6} height="h-[2.225rem]" className="mt-4 space-y-4" />
+          </>
+        )}
         {error && <InlineError onRetry={retry} />}
         {data && data.items.length === 0 && <Empty title="ไม่มีรายการในเดือนนี้" />}
         {data && data.items.length > 0 && (

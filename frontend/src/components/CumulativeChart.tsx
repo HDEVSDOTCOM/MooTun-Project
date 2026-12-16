@@ -4,7 +4,7 @@ import { cumulativeSatang } from "../calendar";
 import { chartColors } from "../charts";
 import { baht, monthLabel } from "../money";
 import { useResolvedTheme } from "../theme";
-import { Card, CardTitle, Empty } from "./ui";
+import { Card, CardTitle, Empty, Skeleton, SkeletonRows } from "./ui";
 
 function thaiMonth(month: string) {
   const [year, number] = month.split("-").map(Number);
@@ -17,7 +17,24 @@ export function comparisonCaption({ month, today, comparison }: DailyAnalytics):
   return `${prefix}ใช้${direction}เดือนก่อน ${baht(comparison.difference_baht)}`;
 }
 
-export function CumulativeChart({ data }: { data: DailyAnalytics }) {
+/** The card stays while another month loads, with no month and no amount of the last one in it. */
+export function CumulativeChart({ data, busy }: { data: DailyAnalytics | null; busy?: boolean }) {
+  return (
+    <Card busy={busy}>
+      <CardTitle>รายจ่ายสะสมเทียบเดือนก่อน</CardTitle>
+      {data ? <Comparison data={data} /> : (
+        <>
+          <Skeleton className="h-44" />
+          <Skeleton className="mt-3 h-[1.4rem] w-44" />
+          <div className="mt-4 border-t border-line pt-3"><Skeleton className="h-[1.4rem] w-4/5" /></div>
+          <SkeletonRows rows={2} height="h-[1.9rem]" className="mt-2" />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Comparison({ data }: { data: DailyAnalytics }) {
   const theme = useResolvedTheme();
   const colors = chartColors();
   const month = thaiMonth(data.month);
@@ -28,8 +45,7 @@ export function CumulativeChart({ data }: { data: DailyAnalytics }) {
   const width = Math.max(currentPoints.length, previousPoints.length);
   const empty = !currentPoints.some((value) => value) && !previousPoints.some((value) => value);
   return (
-    <Card>
-      <CardTitle>รายจ่ายสะสมเทียบเดือนก่อน</CardTitle>
+    <>
       {empty ? <Empty title="ยังไม่มีรายจ่ายให้เปรียบเทียบ" /> : (
         <>
           <div className="relative h-44 min-w-0">
@@ -66,6 +82,6 @@ export function CumulativeChart({ data }: { data: DailyAnalytics }) {
           <tr><th scope="row" className="py-1 text-start font-normal text-muted">{previous}</th><td className="text-end">{baht(comparison.previous_expense_baht)}</td></tr>
         </tbody>
       </table>
-    </Card>
+    </>
   );
 }

@@ -7,29 +7,31 @@ import { btnSecondary } from "./ui";
 
 const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
-export function MonthCalendar({ data, month }: { data: DailyAnalytics; month: YearMonth }) {
+/** Without data it is the same calendar with blank days, so nothing moves when the days arrive. */
+export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; month: YearMonth }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const day = data.days.find((item) => item.date === selected);
-  const max = Math.max(0, ...data.days.map((item) => item.expense_satang));
+  const day = data?.days.find((item) => item.date === selected);
+  const max = Math.max(0, ...(data?.days ?? []).map((item) => item.expense_satang));
   const hasTransactions = day && (day.expense_baht !== "0.00" || day.income_baht !== "0.00");
 
   return (
     <div className="mt-4">
-      <table className="w-full table-fixed text-center text-sm" aria-label="ปฏิทินรายจ่ายรายวัน">
+      <table className="w-full table-fixed text-center text-sm" aria-label="ปฏิทินรายจ่ายรายวัน" aria-hidden={data ? undefined : true}>
         <thead>
           <tr>{weekdays.map((name) => <th key={name} scope="col" className="pb-1 font-medium text-muted">{name}</th>)}</tr>
         </thead>
-        <tbody>
+        <tbody className={data ? undefined : "animate-pulse"}>
           {monthGrid(month).map((week, index) => (
             <tr key={index}>
               {week.map((number, column) => {
-                const item = number === null ? null : data.days[number - 1];
+                const item = number === null ? null : data?.days[number - 1];
                 return (
                   <td key={column} className="p-px">
+                    {number !== null && !data && <span className="block min-h-11 rounded-lg bg-track" />}
                     {item && (
                       <button type="button" className="spending-day min-h-11 w-full rounded-lg border border-line font-medium tabular-nums transition-colors duration-100"
                         data-level={spendingLevel(item.expense_satang, max)}
-                        aria-current={item.date === data.today ? "date" : undefined}
+                        aria-current={item.date === data?.today ? "date" : undefined}
                         aria-pressed={item.date === selected}
                         aria-label={`${calendarDate(item.date)} รายจ่าย ${baht(item.expense_baht)}`}
                         onClick={() => setSelected(item.date)}>
@@ -48,7 +50,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics; month: Ye
         {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} className="spending-day size-3.5 rounded-sm border border-line" />)}
         <span className="ms-1">จ่ายมาก</span>
       </div>
-      {max === 0 && <p className="mt-3 text-sm text-muted">ไม่มีรายจ่ายในเดือนนี้</p>}
+      {data && max === 0 && <p className="mt-3 text-sm text-muted">ไม่มีรายจ่ายในเดือนนี้</p>}
       <div className="mt-3 border-t border-line pt-3 text-sm" aria-live="polite">
         {day ? (
           <>

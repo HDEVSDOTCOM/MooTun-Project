@@ -22,10 +22,18 @@ export const transactionEntryOptions = [
   ...transactionOptions, { value: "transfer", label: "โอน", tone: "transfer" },
 ] as const;
 
-export function Card({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+// busy: the card's values are being read, for the first time or again. It is only said to screen
+// readers; what is on screen stays as it is.
+export function Card({ children, className = "", style, busy }: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  busy?: boolean;
+}) {
   return (
     <section
       style={style}
+      aria-busy={busy || undefined}
       className={`rounded-2xl border border-line bg-card p-5 shadow-card ${className}`}
     >
       {children}
@@ -92,8 +100,35 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   );
 }
 
+// Placeholders hold the place of what is loading, so that nothing moves when it arrives. Their
+// heights are in rem, or come from the line of text around them, to fit a larger root font too.
 export function Skeleton({ className = "" }: { className?: string }) {
   return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-track ${className}`} />;
+}
+
+/** Stands where a value will be, inside that value's own line of text. */
+export function SkeletonText({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`inline-block h-[0.8em] max-w-full animate-pulse rounded-md bg-track ${className}`} />;
+}
+
+/** The rows of a list, each as tall as a real one (`height`). One pulse for all of them. */
+export function SkeletonRows({ rows, height, icon = false, className = "" }: {
+  rows: number;
+  height: string;
+  icon?: boolean;
+  className?: string;
+}) {
+  return (
+    <div aria-hidden="true" className={`animate-pulse ${className}`}>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className={`box-content flex items-center gap-2.5 ${height}`}>
+          {icon && <span className="size-9 shrink-0 rounded-xl bg-track" />}
+          <span className="h-4 w-2/5 rounded-md bg-track" />
+          <span className="ms-auto h-4 w-1/5 rounded-md bg-track" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function InlineError({ onRetry, message }: { onRetry?: () => void; message?: string }) {

@@ -15,6 +15,8 @@ export interface SessionState {
   token: string | null;
   summary: Summary | null;
   summaryError: ApiError | null;
+  // The summary on screen is being read again.
+  summaryRefreshing: boolean;
   // Aborted whenever the page hides, reloads, or authentication is lost.
   signal: AbortSignal | null;
 }
@@ -66,7 +68,7 @@ export function failureDetail(error: unknown, blocked: Iterable<string> = blocke
   return parts.join(" · ");
 }
 
-const EMPTY = { token: null, summary: null, summaryError: null, signal: null } as const;
+const EMPTY = { token: null, summary: null, summaryError: null, summaryRefreshing: false, signal: null } as const;
 
 const SessionContext = createContext<Session | null>(null);
 
@@ -75,6 +77,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ...EMPTY, phase: "connecting", message: MESSAGES.connecting, canLogin: false, detail: "",
   });
   const controller = useRef<AbortController | null>(null);
+  // Counts the summary refreshes, so an answer that a newer one has overtaken is ignored.
+  const summaryTurn = useRef(0);
 
   // Drop every rendered financial value and cancel in-flight reads.
   const invalidate = useCallback((phase: Phase, message: string, canLogin = false, detail = "") => {
@@ -118,7 +122,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         summaryError = error;
       }
       if (!isCurrent()) return;
-      setState({ phase: "ready", message: "", canLogin: false, detail: "", token, summary, summaryError, signal: active.signal });
+      setState({ ...EMPTY, phase: "ready", message: "", canLogin: false, detail: "", token, summary, summaryError, signal: active.signal });
     } catch (error) {
       if (!isCurrent()) return;
       const message = error instanceof Error && error.message === "WEBAPP_UNAVAILABLE"
@@ -133,19 +137,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!active || active.signal.aborted) return;
     const token = state.token;
     if (!token) return;
+    const turn = (summaryTurn.current += 1);
+    const isCurrent = () => controller.current === active && !active.signal.aborted && summaryTurn.current === turn;
+    const update = (change: Partial<SessionState>) =>
+      setState((current) => (current.phase === "ready" ? { ...current, ...change } : current));
+    update({ summaryRefreshing: true });
     getMe<Summary>("/api/me/summary", token, active.signal).then(
       (summary) => {
-        if (controller.current !== active || active.signal.aborted) return;
-        setState((current) => (current.phase === "ready" ? { ...current, summary, summaryError: null } : current));
+        if (isCurrent()) update({ summary, summaryError: null, summaryRefreshing: false });
       },
       (error: unknown) => {
-        if (controller.current !== active || active.signal.aborted) return;
+        if (!isCurrent()) return;
         if (error instanceof ApiError && error.status === 401) {
           requireAuth();
           return;
         }
         const summaryError = error instanceof ApiError ? error : new ApiError(0, "DATA_UNAVAILABLE");
-        setState((current) => (current.phase === "ready" ? { ...current, summaryError } : current));
+        update({ summaryError, summaryRefreshing: false });
       },
     );
   }, [state.token, requireAuth]);
@@ -193,26 +201,56 @@ export function useSession(): Session {
 export interface Resource<T> {
   data: T | null;
   error: ApiError | null;
+  // Being read with nothing to show yet. Never true beside data.
   loading: boolean;
+  // The data on screen is being read again, after a write or a retry.
+  refreshing: boolean;
   retry: () => void;
 }
 
-// One financial read, cancelled on unmount and whenever the session invalidates.
-// Pass a version for reads that should run again after a write.
+interface Answer<T> {
+  // What was read, and in whose session.
+  path: string;
+  token: string;
+  signal: AbortSignal;
+  // Which read of it this answers.
+  version: number;
+  attempt: number;
+  data: T | null;
+  error: ApiError | null;
+}
+
+/**
+ * One financial read, cancelled on unmount and whenever the session invalidates. Pass a version
+ * for reads that should run again after a write.
+ *
+ * Reading the same path again keeps the last data and sets `refreshing`. Another path, session or
+ * token shows nothing from its very first render, so a value is never seen under a label it was
+ * not read for. A failed read leaves only the error.
+ */
 export function useMe<T>(path: string | null, version = 0): Resource<T> {
   const { phase, token, signal, requireAuth } = useSession();
   const [attempt, setAttempt] = useState(0);
-  const [resource, setResource] = useState<Omit<Resource<T>, "retry">>({ data: null, error: null, loading: true });
+  const [answer, setAnswer] = useState<Answer<T> | null>(null);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+
+  // Worked out while rendering on purpose: an effect would leave one frame with the old value.
+  const own = answer?.path === path && answer.token === token && answer.signal === signal ? answer : null;
+  const settled = own !== null && own.version === version && own.attempt === attempt;
+  const data = own?.data ?? null;
 
   useEffect(() => {
+    // Forget an answer that no longer applies, so going back to it reads it as new.
+    setAnswer((last) => (last?.path === path && last.token === token && last.signal === signal ? last : null));
     if (phase !== "ready" || !token || !signal || !path) return;
     const local = new AbortController();
     const abort = () => local.abort();
+    const settle = (result: Pick<Answer<T>, "data" | "error">) =>
+      setAnswer({ path, token, signal, version, attempt, ...result });
     signal.addEventListener("abort", abort);
-    setResource({ data: null, error: null, loading: true });
     getMe<T>(path, token, local.signal).then(
       (data) => {
-        if (!local.signal.aborted) setResource({ data, error: null, loading: false });
+        if (!local.signal.aborted) settle({ data, error: null });
       },
       (error: unknown) => {
         if (local.signal.aborted) return;
@@ -220,8 +258,7 @@ export function useMe<T>(path: string | null, version = 0): Resource<T> {
           requireAuth();
           return;
         }
-        const apiError = error instanceof ApiError ? error : new ApiError(0, "DATA_UNAVAILABLE");
-        setResource({ data: null, error: apiError, loading: false });
+        settle({ data: null, error: error instanceof ApiError ? error : new ApiError(0, "DATA_UNAVAILABLE") });
       },
     );
     return () => {
@@ -230,7 +267,13 @@ export function useMe<T>(path: string | null, version = 0): Resource<T> {
     };
   }, [phase, token, signal, path, requireAuth, attempt, version]);
 
-  return { ...resource, retry: () => setAttempt((value) => value + 1) };
+  return {
+    data,
+    error: settled ? own.error : null,
+    loading: path !== null && !settled && data === null,
+    refreshing: !settled && data !== null,
+    retry,
+  };
 }
 
 // Omit month to use the server's current Bangkok month.

@@ -62,7 +62,7 @@ The raised `+` in `TabBar.tsx` sits between the second and third tabs on all fiv
 `App.tsx` mounts one `AddSheetProvider` (`frontend/src/add_sheet.tsx`): call
 `useAddSheet().open({ type })` for a preselected `expense` or `income`, or `open()` for the
 normal sheet. After a successful save, `useDataVersion()` lets the current page refresh its
-reads. The Summary checklist hides once complete and remembers completion with only a
+reads (see "Steady data" below). The Summary checklist hides once complete and remembers completion with only a
 `"1"` flag in `localStorage` (`mootun:checklist-done`); preview neither reads nor writes it.
 Analysis links a calendar day to `/app/transactions?date=YYYY-MM-DD`: Transactions loads
 that month and scrolls to the matching day group if present. Invalid or duplicate `date`
@@ -90,6 +90,23 @@ comes back is kept in memory only, never in `localStorage`/`sessionStorage`:
   in `sent`; `store()` resends exactly that pair before anything else, then PATCHes the row if the
   values changed since. Never mint a new `request_id` while a pair is unsettled, and never let an
   attempt that was let go (`live()` false) clear it.
+
+Steady data: every read goes through `useMe(path, version)` (`session.tsx`), which follows one rule.
+- Reading the same path again keeps the last `data` and sets `refreshing`; `loading` is true only when
+  there is nothing to show, never beside `data`. Another path, session or token returns no data from
+  its very first render, so a number cannot appear under a month, filter or range it was not read for.
+  A failed read leaves only the error. Hiding the app or losing the sign-in drops everything, and late
+  or overtaken answers are ignored. Pages keep no copy of a previous answer and need no check for one.
+- After a write that moves money, call `useBumpDataVersion()` once. Never add a `retry()` of the same
+  read or a `key` that remounts a card. A save reads each path on the open tab once, and no other tab's.
+- While `refreshing`, numbers are not dimmed, blurred or covered: the region only says so with
+  `aria-busy` (`busy` on `Card` and `HeroCard`). A form that sends a whole record (account, goal) is
+  `inert` until the new values are in, or it would put the old ones back.
+- Placeholders are as tall as what they stand for, in rem or inside the value's own line (`Skeleton`,
+  `SkeletonText`, `SkeletonRows`): change a row's height and its placeholder together. A list of unknown
+  length holds one fixed height. `MonthCalendar`, `CumulativeChart` and `MonthTotals` stay mounted and
+  blank while another month loads. On สรุป the tips hold their place when they are likely to come
+  (`tipsExpected`), and so does the checklist until this device has seen it complete.
 
 `BottomSheetDialog` asks "ละทิ้งข้อมูลที่กรอกไว้หรือไม่" inside the sheet when `unsaved` is set (add
 and edit sheets: the values differ from those the sheet opened with, prefill included) and the
