@@ -1,7 +1,7 @@
 import { Bar } from "react-chartjs-2";
 import { useSearchParams } from "react-router-dom";
 import type { CategoryTotals, MonthlySeries } from "../api";
-import { barData, barTooltip, chartColors } from "../charts";
+import { barData, barTooltip, chartColors, chartFontSize } from "../charts";
 import { Amount } from "../components/Amount";
 import { CumulativeChart } from "../components/CumulativeChart";
 import { MonthCalendar } from "../components/MonthCalendar";
@@ -115,6 +115,7 @@ function MonthlyHistory() {
                       border: { display: false },
                       ticks: {
                         color: colors.muted,
+                        font: { size: chartFontSize() },
                         maxRotation: 0,
                         callback(value) {
                           return String(this.getLabelForValue(Number(value))).split(" ")[0];
@@ -138,8 +139,8 @@ function MonthlyHistory() {
               />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm whitespace-nowrap">
-              <span className="flex items-center gap-2 text-expense-ink"><i className="size-2.5 rounded-full bg-expense" />รายจ่าย</span>
-              <span className="flex items-center gap-2 text-income-ink"><i className="size-2.5 rounded-full bg-income" />รายรับ</span>
+              <span className="flex items-center gap-2 text-expense-ink"><i className="h-3.5 w-2.5 rounded-[3px] bg-expense" />รายจ่าย</span>
+              <span className="flex items-center gap-2 text-income-ink"><i className="h-3.5 w-2.5 rounded-[3px] border-2 border-income bg-card" />รายรับ</span>
             </div>
             {averages && (
               // Label and amount on one row each, so a five-digit average never splits at 320px.

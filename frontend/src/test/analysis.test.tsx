@@ -70,19 +70,22 @@ describe("chart helpers", () => {
     expect(charts.barTooltip(SERIES, 1, 0)).toBe("รายรับ ฿500.00");
   });
 
-  it("reads the income and expense fills from the current CSS tokens", () => {
+  it("reads the colours from the current CSS tokens, with solid expense and outlined income bars", () => {
     const style = document.documentElement.style;
     style.setProperty("--color-expense", "#b72a32");
     style.setProperty("--color-income", "#208961");
+    style.setProperty("--color-card", "#ffffff");
     try {
       const bars = charts.barData(SERIES);
       expect(bars.datasets[0].backgroundColor).toBe("#b72a32");
-      expect(bars.datasets[1].backgroundColor).toBe("#208961");
+      expect(bars.datasets[0].borderWidth).toBeUndefined();
+      expect(bars.datasets[1]).toMatchObject({ backgroundColor: "#ffffff", borderColor: "#208961", borderWidth: 2, borderSkipped: false });
       style.setProperty("--color-expense", "#ff9290");
       expect(charts.barData(SERIES).datasets[0].backgroundColor).toBe("#ff9290");
     } finally {
       style.removeProperty("--color-expense");
       style.removeProperty("--color-income");
+      style.removeProperty("--color-card");
     }
   });
 });
@@ -137,6 +140,15 @@ describe("Analysis", () => {
     expect(category.classList.contains("text-income-ink")).toBe(true);
     expect(bars("เงินเดือน").at(-1)).toBe("var(--color-salary)");
     expect(screen.getByRole("heading", { name: "รายรับตามหมวด" }).querySelector("[class*='text-income']")).toBeNull();
+  });
+
+  it("marks expense and income in the legend as their bars are drawn: solid and outlined", () => {
+    render(<Analysis />);
+    const mark = (label: string) => screen.getAllByText(label, { selector: "span" })
+      .map((node) => node.querySelector("i")).find(Boolean)!;
+    expect([...mark("รายจ่าย").classList]).toEqual(expect.arrayContaining(["bg-expense"]));
+    expect(mark("รายจ่าย").className).not.toContain("border");
+    expect([...mark("รายรับ").classList]).toEqual(expect.arrayContaining(["border-2", "border-income", "bg-card"]));
   });
 
   it("lists categories with their share instead of drawing a second chart", () => {
