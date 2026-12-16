@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { transactionAccountRoute, useAccounts } from "../accounts";
 import type { CategoryTotals, MonthTransactions, TransactionItem } from "../api";
@@ -9,6 +9,7 @@ import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
 import { Card, Empty, InlineError, Segmented, Skeleton, transactionEntryOptions } from "../components/ui";
 import { bangkokMonth, baht, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
+import { useScrollTarget } from "../scroll";
 import { useMe, useSession } from "../session";
 
 type Filter = "all" | TransactionItem["transaction_type"];
@@ -92,7 +93,6 @@ export function Transactions() {
     setParams(next, { replace: true });
   };
   const targetGroup = useRef<HTMLDivElement>(null);
-  const scrolledTo = useRef<string | null>(null);
   // Bumped after an edit or delete so the month totals load again.
   const [revision, setRevision] = useState(0);
   const type = filter === "all" ? "" : `&type=${filter}`;
@@ -106,16 +106,17 @@ export function Transactions() {
   const accounts = useAccounts(visible?.items.some((item) => item.account_id != null || item.to_account_id != null) ?? false);
   const groups = visible ? groupByDay(visible.items) : [];
   const hasTarget = targetDay !== null && groups.some(([day]) => day === targetDay);
-  useEffect(() => {
-    if (!targetDay) scrolledTo.current = null;
-    if (!targetDay || !hasTarget || scrolledTo.current === targetDay) return;
+  useScrollTarget(targetDay, hasTarget, (first) => {
     const group = targetGroup.current;
     if (!group) return;
-    scrolledTo.current = targetDay;
+    if (!first) {
+      group.scrollIntoView?.({ block: "start" });
+      return;
+    }
     group.focus({ preventScroll: true });
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     group.scrollIntoView?.({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
-  }, [targetDay, hasTarget]);
+  });
 
   const handleChanged = () => {
     retry();

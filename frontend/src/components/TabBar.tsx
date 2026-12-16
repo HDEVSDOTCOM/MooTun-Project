@@ -1,6 +1,7 @@
 import { Fragment } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useAddSheet } from "../add_sheet";
+import { releaseScroll } from "../scroll";
 import { useSession } from "../session";
 
 const ICONS: Record<string, string> = {
@@ -23,6 +24,7 @@ export const TABS = [
 export function TabBar() {
   const { phase } = useSession();
   const { open } = useAddSheet();
+  const { pathname } = useLocation();
   const canAdd = phase === "ready";
 
   return (
@@ -52,6 +54,12 @@ export function TabBar() {
             <li className="min-w-0">
               <NavLink
                 to={`/${tab.path}`}
+                // Tapping the tab that is already open goes back to the top.
+                onClick={() => {
+                  if (pathname !== `/${tab.path}`) return;
+                  releaseScroll();
+                  window.scrollTo?.(0, 0);
+                }}
                 className={({ isActive }) =>
                   `flex min-h-[var(--tab-bar-height)] flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors duration-100 active:bg-track ${isActive ? "font-medium text-brand" : "text-muted"}`
                 }

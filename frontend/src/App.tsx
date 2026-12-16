@@ -11,6 +11,7 @@ import { Settings } from "./routes/Settings";
 import { Start } from "./routes/Start";
 import { Summary } from "./routes/Summary";
 import { Transactions } from "./routes/Transactions";
+import { ScrollKeeper } from "./scroll";
 import { SessionProvider, useSession } from "./session";
 
 // Chart.js only loads when the Analysis tab opens.
@@ -19,13 +20,15 @@ const Analysis = lazy(() => import("./routes/Analysis").then((module) => ({ defa
 export function App() {
   return (
     <BrowserRouter basename="/app">
-      <SessionProvider>
-        <AddSheetProvider>
-          <CategoryLookupProvider>
-            <Layout />
-          </CategoryLookupProvider>
-        </AddSheetProvider>
-      </SessionProvider>
+      <ScrollKeeper>
+        <SessionProvider>
+          <AddSheetProvider>
+            <CategoryLookupProvider>
+              <Layout />
+            </CategoryLookupProvider>
+          </AddSheetProvider>
+        </SessionProvider>
+      </ScrollKeeper>
     </BrowserRouter>
   );
 }

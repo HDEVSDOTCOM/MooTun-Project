@@ -17,6 +17,7 @@ import {
 } from "../components/TransactionSheetFields";
 import { btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Card, CardTitle, InlineError, inputBase, noticeGood } from "../components/ui";
 import { canSendToChat, sendChatMessage } from "../liff";
+import { useScrollTarget } from "../scroll";
 import { useCsvExport } from "../use_csv_export";
 import { useMe, useSession } from "../session";
 import { ThemeToggle } from "../components/ThemeToggle";
@@ -143,11 +144,8 @@ function AiConsentCard() {
   const consent = saved && saved.signal === signal ? saved.data : data;
   const shown = consent?.enabled === true;
   // The chat consent card's "อ่านรายละเอียด" opens /settings?section=ai.
-  useEffect(() => {
-    if (shown && new URLSearchParams(window.location.search).get("section") === "ai") {
-      section.current?.scrollIntoView?.({ block: "start" });
-    }
-  }, [shown]);
+  const linked = new URLSearchParams(window.location.search).get("section") === "ai";
+  useScrollTarget(linked ? "ai" : null, shown, () => section.current?.scrollIntoView?.({ block: "start" }));
   if (consent?.enabled !== true) return null;
   const checked = consent.consented === true;
 
