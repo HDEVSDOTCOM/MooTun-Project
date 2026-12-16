@@ -46,7 +46,7 @@ def test_monthly_summary_and_delete_follow_chat_commands(db_session):
     assert "สรุปเดือนกันยายน 2569" in summary_reply
     assert "รายรับ 1,000 บาท" in summary_reply
     assert "รายจ่าย 120.50 บาท" in summary_reply
-    assert "เหลือ 879.50 บาท" in summary_reply
+    assert "สุทธิ 879.50 บาท" in summary_reply
 
     delete_reply = handle_text_message("U-test", "ลบล่าสุด", moment, db_session)
     assert "ต้องการลบรายการนี้หรือไม่" in delete_reply
