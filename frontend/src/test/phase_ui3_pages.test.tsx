@@ -169,14 +169,34 @@ it("keeps the goal card and the form in place while added savings load", async (
   expect(bodies).toHaveLength(1);
 });
 
+it("holds the goal form back until the goal just saved has been read", async () => {
+  await start("/savings");
+  fireEvent.click(button("แก้ไขเป้าหมาย"));
+  held = [];
+  fireEvent.click(button("บันทึกเป้าหมาย"));
+  await screen.findByText("อัปเดตเป้าหมายการออมเรียบร้อยแล้ว");
+  fireEvent.click(button("แก้ไขเป้าหมาย"));
+  const form = screen.getByLabelText("ชื่อเป้าหมาย").closest("form")!;
+  expect(form.parentElement!.hasAttribute("inert")).toBe(true);
+  await release();
+  await waitFor(() => expect(form.parentElement!.hasAttribute("inert")).toBe(false));
+});
+
 it("reads the accounts once after one is changed in its sheet, with the list still there", async () => {
   await start("/settings");
   fireEvent.click(button("จัดการบัญชี"));
   fireEvent.click(await screen.findByRole("button", { name: /บัตรเครดิต/ }));
   reads = [];
+  held = [];
   fireEvent.click(button("บันทึกบัญชี"));
   await screen.findByText("บันทึกบัญชีเรียบร้อยแล้ว");
-  await screen.findByRole("button", { name: /บัตรเครดิต/ });
+  // Still the old rows, so none can be opened: its form would send the old values back.
+  const list = screen.getByRole("button", { name: /บัตรเครดิต/ }).closest("ul")!;
+  expect(list.hasAttribute("inert")).toBe(true);
+  expect(list.getAttribute("aria-busy")).toBe("true");
+  await release();
+  await waitFor(() => expect(list.hasAttribute("inert")).toBe(false));
+  expect(list.isConnected).toBe(true);
   expect(reads.filter((path) => path === "/api/me/accounts")).toHaveLength(1);
 });
 

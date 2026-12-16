@@ -41,6 +41,8 @@ export function Savings() {
     retry();
   };
 
+  // The goal forms wait while the goal is read again: they send it whole, and the old values would
+  // undo the change just saved.
   return (
     <div className="space-y-6">
       {loading && <Skeleton className="h-80 rounded-2xl" />}
@@ -57,7 +59,7 @@ export function Savings() {
             title="ยังไม่มีเป้าหมาย"
             hint="กรุณาตั้งเป้าหมายด้านล่าง หรือพิมพ์ “ตั้งเป้า 1500 ซื้อหนังสือ” ในแชต"
           />
-          <div className="mt-2">
+          <div className="mt-2" inert={refreshing}>
             <GoalForm goal={null} onSaved={() => handleGoalSaved(false)} />
           </div>
         </Card>
@@ -77,11 +79,13 @@ export function Savings() {
           {editingGoal && (
             <Card>
               <CardTitle>แก้ไขเป้าหมายการออม</CardTitle>
-              <GoalForm
-                goal={goal}
-                onCancel={() => setEditingGoal(false)}
-                onSaved={() => handleGoalSaved(true)}
-              />
+              <div inert={refreshing}>
+                <GoalForm
+                  goal={goal}
+                  onCancel={() => setEditingGoal(false)}
+                  onSaved={() => handleGoalSaved(true)}
+                />
+              </div>
             </Card>
           )}
         </>

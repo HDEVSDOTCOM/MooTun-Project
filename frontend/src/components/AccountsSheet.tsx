@@ -60,7 +60,9 @@ export function AccountsSheet({ onClose }: { onClose: () => void }) {
             {status && <p role="status" className={noticeGood}>{status}</p>}
             {accounts.error && <InlineError onRetry={accounts.retry} />}
             {accounts.loading && <Skeleton className="h-28" />}
-            <ul className="divide-y divide-line">
+            {/* Not tappable while read again: the editor sends the whole account back, so opening it
+                on the old values would undo the change just saved. */}
+            <ul inert={accounts.refreshing} aria-busy={accounts.refreshing || undefined} className="divide-y divide-line">
               {accounts.data?.items?.map((item) => (
                 <li key={item.id ?? "main"}>
                   <button type="button" onClick={() => setEditing(item)}
