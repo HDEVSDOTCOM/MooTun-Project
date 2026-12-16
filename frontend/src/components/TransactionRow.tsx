@@ -32,7 +32,14 @@ export function TransactionRow({ item, showDate = true, onSelect, accountRoute }
       </div>
       <div className="shrink-0 text-end text-sm">
         <Amount kind={item.transaction_type} value={item.amount_baht} />
-        <p className={`text-xs ${transactionColors[item.transaction_type].text}`}>{label}</p>
+        <p className={`flex items-center justify-end gap-0.5 text-xs ${transactionColors[item.transaction_type].text}`}>
+          {label}
+          {/* The quiet sign that the row opens something; the whole row is the button. */}
+          {onSelect && (
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="-me-1 size-4 text-muted" fill="none" stroke="currentColor"
+              strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 4 4 4-4 4" /></svg>
+          )}
+        </p>
       </div>
     </>
   );
@@ -40,7 +47,7 @@ export function TransactionRow({ item, showDate = true, onSelect, accountRoute }
   return (
     <li>
       {onSelect ? (
-        <button type="button" onClick={onSelect} className={`${layout} min-h-11 rounded-lg transition-colors duration-150 active:bg-inset`}>
+        <button type="button" aria-haspopup="dialog" onClick={onSelect} className={`${layout} min-h-11 scroll-mt-14 rounded-lg transition-colors duration-150 active:bg-inset`}>
           {content}
         </button>
       ) : (

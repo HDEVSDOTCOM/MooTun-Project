@@ -7,9 +7,10 @@ import { Amount } from "../components/Amount";
 import { EditSheet, rememberedEdit } from "../components/EditSheet";
 import { MonthPicker } from "../components/MonthPicker";
 import { TransactionRow, transactionKey } from "../components/TransactionRow";
+import { bangkokToday } from "../components/TransactionSheetFields";
 import { Card, Empty, InlineError, Segmented, SkeletonRows, SkeletonText, transactionEntryOptions } from "../components/ui";
 import { useBumpDataVersion, useDataVersion } from "../data_version";
-import { bangkokMonth, calendarDate, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
+import { bangkokMonth, dayLabel, fromSatang, monthParam, toSatang, type YearMonth } from "../money";
 import { useKept, useScrollTarget } from "../scroll";
 import { useMe, useSession } from "../session";
 
@@ -86,6 +87,7 @@ export function Transactions() {
   const requestedDate = params.getAll("date").length === 1 ? params.get("date") : null;
   const linkedMonth = parseCalendarLink(requestedDate);
   const targetDay = linkedMonth ? requestedDate : null;
+  const today = bangkokToday();
   const latest = summary ? { yearCe: summary.year_ce, month: summary.month } : bangkokMonth();
   const [pickedMonth, setMonth] = useKept<YearMonth | null>("month", null);
   const month = linkedMonth ?? pickedMonth ?? latest;
@@ -157,15 +159,17 @@ export function Transactions() {
       {groups.length > 0 && (
         <Card busy={refreshing}>
           {/* One card for the month; each day is a group, so the list reads as one ledger. */}
-          <div className="-mb-3 space-y-5">
+          <div className="-mt-1.5 -mb-3 space-y-4">
             {groups.map(([day, items]) => {
               const totals = dayTotals(items);
               return (
               <div key={day} id={`transactions-${day}`} data-day={day}
                 ref={day === targetDay ? targetGroup : undefined} tabIndex={day === targetDay ? -1 : undefined}
-                className={`scroll-mt-4 ${day === targetDay ? "rounded-lg bg-brand-soft ring-2 ring-brand-soft" : ""}`}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <h2 className="text-sm text-muted">{calendarDate(day)}</h2>
+                className={`scroll-mt-4 ${day === targetDay ? "-mx-2 rounded-lg bg-brand-soft px-2 ring-2 ring-brand-soft" : ""}`}>
+                {/* Stays at the top while its own day scrolls. It is in the flow of its day, so a day
+                    brought into view starts with it, and no row of that day is behind it. */}
+                <div className={`sticky top-[env(safe-area-inset-top)] z-[1] flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-1.5 ${day === targetDay ? "rounded-t-lg bg-brand-soft" : "bg-card"}`}>
+                  <h2 className="font-semibold">{dayLabel(day, today)}</h2>
                   <p className="ml-auto flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm">
                     {totals.expense && (
                       <span><span className="sr-only">รายจ่ายของวัน </span><Amount kind="expense" value={totals.expense} /></span>

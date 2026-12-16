@@ -62,6 +62,14 @@ export function calendarDate(value: string): string {
   return `${dayMonth(value)} ${year + 543}`;
 }
 
+// The heading of a day: "วันนี้ · 13 ธ.ค.", "เมื่อวาน · 12 ธ.ค.", "11 ธ.ค.", or with its year when
+// that is not the year of `today`. Both are ISO dates on the Bangkok calendar.
+export function dayLabel(value: string, today: string): string {
+  if (value === today) return `วันนี้ · ${dayMonth(value)}`;
+  if (Date.parse(today) - Date.parse(value) === 86_400_000) return `เมื่อวาน · ${dayMonth(value)}`;
+  return value.slice(0, 4) === today.slice(0, 4) ? dayMonth(value) : calendarDate(value);
+}
+
 export function monthParam(yearCe: number, month: number): string {
   return `${yearCe}-${String(month).padStart(2, "0")}`;
 }

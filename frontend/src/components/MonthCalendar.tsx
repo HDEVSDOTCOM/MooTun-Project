@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DailyAnalytics } from "../api";
 import { monthGrid, spendingLevel } from "../calendar";
-import { baht, calendarDate, dayMonth, type YearMonth } from "../money";
+import { baht, calendarDate, dayLabel, dayMonth, type YearMonth } from "../money";
 import { Amount } from "./Amount";
 import { btnSecondary } from "./ui";
 
@@ -55,7 +55,7 @@ export function MonthCalendar({ data, month }: { data: DailyAnalytics | null; mo
       <div className="mt-3 border-t border-line pt-3 text-sm" aria-live="polite">
         {day ? (
           <>
-            <p className="font-medium">{calendarDate(day.date)}</p>
+            <p className="text-base font-semibold">{dayLabel(day.date, data!.today)}</p>
             <p className="flex flex-wrap gap-x-3 gap-y-1">
               <span className="text-expense-ink">รายจ่าย <Amount kind="expense" value={day.expense_baht} /></span>
               <span className="text-income-ink">รายรับ <Amount kind="income" value={day.income_baht} /></span>
