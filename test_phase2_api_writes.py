@@ -298,6 +298,54 @@ def test_post_savings_progress_idempotent_replay_and_missing_goal_404(web):
     assert after_delete.status_code == 404
 
 
+def test_savings_progress_that_replaces_unsettled_tries_counts_once(web):
+    client, engine, _ = web
+    ids = [character * 32 for character in "abcdef"]
+
+    def add(amount, request_id, *replaces, token=TOKEN_EMPTY):
+        body = {"request_id": request_id, "amount_baht": amount}
+        response = _post_progress(client, {**body, "replaces": list(replaces)} if replaces else body, token=token)
+        assert response.status_code == 200, response.text
+        return response.json()["goal"]["saved_baht"]
+
+    assert _put_goal(client, BASE_GOAL, token=TOKEN_EMPTY).status_code == 200
+    assert add("500", "9" * 32) == "500.00"
+
+    # The first try counted and only its answer was lost; more, then less than it.
+    assert add("100", ids[0]) == "600.00"
+    assert add("150.25", ids[1], ids[0]) == "650.25"
+    assert add("20", ids[2], ids[1], ids[0]) == "520.00"
+    # Sending the last one again, or an overtaken one arriving late, changes nothing.
+    assert add("20", ids[2], ids[1], ids[0]) == "520.00"
+    assert add("100", ids[0]) == "520.00"
+
+    # The first try never arrived: nothing is taken back, and it counts for nothing if it still comes.
+    assert add("50", ids[4], ids[3]) == "570.00"
+    assert add("100", ids[3]) == "570.00"
+
+    # Another owner's request_id is not theirs to take back.
+    with Session(engine) as session:
+        repository.set_savings_goal(A, "ของอีกคน", "10000", session=session)
+        session.commit()
+    assert add("10", ids[5], ids[4], token=None) == "10.00"
+    assert repository.get_savings_goal(EMPTY).saved_satang == 57_000
+
+
+def test_replaced_savings_progress_belongs_to_its_own_goal(web):
+    client, engine, _ = web
+    assert _put_goal(client, BASE_GOAL, token=TOKEN_EMPTY).status_code == 200
+    _post_progress(client, BASE_PROGRESS, token=TOKEN_EMPTY)
+    key = _web_key(EMPTY, "POST /api/me/savings/progress", REQ_1)
+    with Session(engine) as session:
+        # As if the goal had been deleted and set again since.
+        claim = session.get(ProcessedWebhookEvent, key)
+        goal = session.scalar(select(SavingsGoal).where(SavingsGoal.line_user_id == EMPTY))
+        claim.response_text = f"{goal.id + 1}:120025"
+        session.commit()
+    again = _post_progress(client, {"request_id": REQ_2, "amount_baht": "1", "replaces": [REQ_1]}, token=TOKEN_EMPTY)
+    assert again.json()["goal"]["saved_baht"] == "1201.25"
+
+
 def test_atomic_savings_progress_has_no_lost_updates_and_guards_bigint_overflow(web):
     _, engine, _ = web
     with Session(engine) as session:
@@ -524,6 +572,11 @@ def test_put_savings_validation(web, change, expected_field):
         ({"amount_baht": "0"}, "amount_baht"),
         ({"amount_baht": "1,2,3"}, "amount_baht"),
         ({"extra": 1}, "body"),
+        ({"replaces": REQ_2}, "replaces"),
+        ({"replaces": [REQ_1]}, "replaces"),
+        ({"replaces": [REQ_2, REQ_2]}, "replaces"),
+        ({"replaces": ["BAD"]}, "replaces"),
+        ({"replaces": [f"{number:032x}" for number in range(21)]}, "replaces"),
     ],
 )
 def test_post_savings_progress_validation_before_claiming_request_id(web, change, expected_field):

@@ -221,8 +221,34 @@ describe("Savings forms", () => {
     expect(thirdBody.request_id).toMatch(/^[0-9a-f]{32}$/);
     expect(thirdBody.request_id).not.toBe(firstBody.request_id);
     expect(thirdBody.amount_baht).toBe("1200.50");
+    // The first amount may have counted: this one replaces it.
+    expect(firstBody).not.toHaveProperty("replaces");
+    expect(thirdBody).toHaveProperty("replaces", [firstBody.request_id]);
     expect(retry).toHaveBeenCalledOnce();
     expect((amountInput as HTMLInputElement).value).toBe("");
+
+    // Settled: the next entry stands on its own.
+    fireEvent.change(amountInput, { target: { value: "1,200.50" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "เพิ่มเงินออม" }));
+    });
+    const fourthBody = state.send.mock.calls[3][3] as { request_id: string };
+    expect(fourthBody).not.toHaveProperty("replaces");
+    expect(fourthBody.request_id).not.toBe(thirdBody.request_id);
+  });
+
+  it("replaces every unsettled try, newest first, when the amount changes more than once", async () => {
+    const goal = { title: "หนังสือ", target_baht: "1500.00", saved_baht: "500.00", remaining_baht: "1000.00", progress_percent: "33.33", deadline: null };
+    state.resource = { data: { goal, as_of: "2026-01-03T12:00:00+07:00" }, error: null, loading: false, retry: vi.fn() };
+    state.send.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<Savings />);
+    for (const value of ["100", "150", "100"]) {
+      fireEvent.change(screen.getByLabelText("จำนวนเงินที่ต้องการออม (บาท)"), { target: { value } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "เพิ่มเงินออม" })); });
+    }
+    const [first, second, third] = state.send.mock.calls.map((call) => call[3] as { request_id: string; replaces?: string[] });
+    expect(second.replaces).toEqual([first.request_id]);
+    expect(third.replaces).toEqual([second.request_id, first.request_id]);
   });
 });
 
