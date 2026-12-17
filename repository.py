@@ -1642,9 +1642,12 @@ def add_savings_progress(
     line_user_id: str,
     amount: MoneyInput,
     *,
+    undo_satang: int = 0,
     now: datetime | None = None,
     session: Session | None = None,
 ) -> SavingsGoal:
+    """Add to the goal. ``undo_satang`` is what an earlier try of the same entry added."""
+
     user_id = _validate_user_id(line_user_id)
     amount_satang = baht_to_satang(amount)
     if amount_satang > MAX_BIGINT:
@@ -1655,16 +1658,17 @@ def add_savings_progress(
         if current_time.tzinfo is None
         else current_time.astimezone(timezone.utc)
     )
-    max_existing_saved = MAX_BIGINT - amount_satang
+    max_existing_saved = MAX_BIGINT - max(0, amount_satang - undo_satang)
     with _session_context(session) as db:
         result = db.execute(
             update(SavingsGoal)
             .where(
                 SavingsGoal.line_user_id == user_id,
                 SavingsGoal.saved_satang <= max_existing_saved,
+                SavingsGoal.saved_satang >= undo_satang,
             )
             .values(
-                saved_satang=SavingsGoal.saved_satang + amount_satang,
+                saved_satang=SavingsGoal.saved_satang + (amount_satang - undo_satang),
                 updated_at=current_time,
             )
             .execution_options(synchronize_session=False)

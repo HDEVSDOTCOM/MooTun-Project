@@ -213,6 +213,8 @@ export interface SavingsGoalBody {
 export interface SavingsProgressBody {
   request_id: string;
   amount_baht: string;
+  // Earlier tries of this entry whose answer never came, newest first: only this amount counts.
+  replaces?: string[];
 }
 
 export interface FeedbackBody {

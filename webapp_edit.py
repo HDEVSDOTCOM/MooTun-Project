@@ -32,6 +32,7 @@ CATEGORY_FIELDS = frozenset({"name", "icon", "hue", "keywords"})
 CREATE_CATEGORY_FIELDS = frozenset({"request_id", "transaction_type", *CATEGORY_FIELDS})
 SAVINGS_GOAL_FIELDS = frozenset({"title", "target_baht", "deadline"})
 SAVINGS_PROGRESS_FIELDS = frozenset({"request_id", "amount_baht"})
+MAX_REPLACED_REQUESTS = 20
 FEEDBACK_FIELDS = frozenset({"request_id", "rating", "comment"})
 CATEGORY_VISIBILITY_FIELDS = frozenset({"expense_hidden", "income_hidden"})
 ONBOARDING_FIELDS = frozenset({"request_id", "source"})
@@ -91,6 +92,8 @@ class SavingsGoalFields:
 class SavingsProgressFields:
     request_id: str
     amount_baht: str
+    # Earlier tries of this entry whose answer never came, newest first.
+    replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -391,11 +394,17 @@ def parse_savings_goal_body(raw: bytes) -> SavingsGoalFields:
 def parse_savings_progress_body(raw: bytes) -> SavingsProgressFields:
     """Strictly validate a savings progress increment body."""
 
-    body = _parse_json_object(raw, SAVINGS_PROGRESS_FIELDS)
+    body = _parse_json_object(raw, SAVINGS_PROGRESS_FIELDS, optional_fields=frozenset({"replaces"}))
     request_id = parse_request_id(body["request_id"])
     amount_baht = normalize_amount_baht(body["amount_baht"])
+    raw_replaces = body.get("replaces", [])
+    if not isinstance(raw_replaces, list) or len(raw_replaces) > MAX_REPLACED_REQUESTS:
+        raise _invalid("replaces", "รหัสคำขอไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง")
+    replaces = tuple(parse_request_id(item, field="replaces") for item in raw_replaces)
+    if len({request_id, *replaces}) != len(replaces) + 1:
+        raise _invalid("replaces", "รหัสคำขอไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง")
 
-    return SavingsProgressFields(request_id, amount_baht)
+    return SavingsProgressFields(request_id, amount_baht, replaces)
 
 
 def parse_ai_consent_body(raw: bytes) -> bool:

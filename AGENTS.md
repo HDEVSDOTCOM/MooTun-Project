@@ -250,6 +250,10 @@ lowercase hex `request_id` and claim
 `web:<sha256(owner|route|request_id)>` via `repository.mark_webhook_processed` in the same
 DB transaction (`reply_sent=True`; `response_text` holds only the created row id when needed
 for `200` replay).
+Savings progress cannot be edited, so a changed amount after a lost answer is a new `request_id` with the
+optional `replaces` (up to 20 earlier ids of the same entry, newest first): in one transaction the server takes
+back what those tries added and claims the ones that never came, so a late one counts for nothing. Its claim
+therefore holds `<goal id>:<satang>`, and only a try for the same goal is taken back.
 Editing, adding, or deleting rows drops conflicting pending confirmations via OCC (`409 CONFLICT` on race).
 `DELETE /api/me/transactions/{id:int}` calls `repository.delete_transaction_with_undo`
 (creating the `undo_delete` snapshot and preserving any active draft). The pencil (✎) on

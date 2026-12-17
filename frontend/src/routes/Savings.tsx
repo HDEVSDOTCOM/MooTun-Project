@@ -30,6 +30,7 @@ import { useDataVersion } from "../data_version";
 import { useGoalGrowth } from "../goal_growth";
 
 const MAX_SAVINGS_TITLE = 200;
+const MAX_TRIES = 21; // webapp_edit.MAX_REPLACED_REQUESTS, and the one being sent.
 const TILE_AMOUNT = "1.25rem, max(16cqi, 1rem)"; // As on สรุป.
 
 export function Savings() {
@@ -419,8 +420,9 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const busy = useRef(false);
-  // Reuse the same request_id when retrying identical amounts; mint a fresh id if amount changes.
-  const pendingRequest = useRef<{ signature: string; id: string } | null>(null);
+  // The tries of this entry without a good answer, newest first; any of them may have counted. The
+  // same amount goes again with its own id, another one replaces them all.
+  const tries = useRef<{ amount: string; id: string }[]>([]);
   const amountError = fieldError?.field === "amount_baht" ? fieldError.message : null;
   const form = useRef<HTMLFormElement>(null);
   useShowRefusal(form, fieldError);
@@ -436,13 +438,14 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
       return;
     }
 
-    const signature = normalized.value;
-    if (pendingRequest.current?.signature !== signature) {
-      pendingRequest.current = { signature, id: createRequestId() };
+    if (tries.current[0]?.amount !== normalized.value) {
+      tries.current = [{ amount: normalized.value, id: createRequestId() }, ...tries.current].slice(0, MAX_TRIES);
     }
+    const [current, ...earlier] = tries.current;
     const body: SavingsProgressBody = {
-      request_id: pendingRequest.current.id,
-      amount_baht: normalized.value,
+      request_id: current.id,
+      amount_baht: current.amount,
+      ...(earlier.length > 0 && { replaces: earlier.map(({ id }) => id) }),
     };
 
     busy.current = true;
@@ -451,7 +454,7 @@ function ProgressForm({ hasGoal, saved, onEdit, onSaved }: {
     try {
       const updated = await sendMe<SavingsData>("POST", "/api/me/savings/progress", token, body);
       if (!updated) throw new ApiError(500, "DATA_UNAVAILABLE");
-      pendingRequest.current = null;
+      tries.current = [];
       busy.current = false;
       setSending(false);
       setAmount("");

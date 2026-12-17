@@ -41,6 +41,7 @@ from repository import (
     WEB_DELETE_ALL_ACTION,
     account_balances,
     add_savings_progress,
+    baht_to_satang,
     add_transaction,
     add_user_feedback,
     category_totals,
@@ -742,6 +743,23 @@ def _apply_savings_goal(owner: str, fields: SavingsGoalFields) -> dict:
         raise WebAppError(503, "DATA_UNAVAILABLE") from None
 
 
+def _replace_savings_progress(owner: str, request_id: str, goal_id: int, *, session: Session) -> int:
+    """Take an earlier try out of the goal: the satang to take back, 0 if it never counted.
+
+    The try is claimed either way, so one that is still on its way counts for nothing when it arrives.
+    """
+    key = _web_request_key(owner, "POST /api/me/savings/progress", request_id)
+    mark_webhook_processed(key, session=session)
+    claim = get_webhook_event(key, session=session)
+    if claim is None:
+        raise WebAppError(503, "DATA_UNAVAILABLE")
+    # "<goal id>:<satang>"; a claim from before 2026-12-17 holds the goal id alone.
+    saved_goal, _, satang = (claim.response_text or "").partition(":")
+    claim.reply_sent = True
+    claim.response_text = f"{goal_id}:0"
+    return int(satang) if satang and saved_goal == str(goal_id) else 0
+
+
 def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
     key = _web_request_key(owner, "POST /api/me/savings/progress", fields.request_id)
     now = utc_now()
@@ -756,9 +774,16 @@ def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
             _invalidate_pending_confirmations(
                 owner, types=DELETE_ALL_ACTION_TYPES, now=now, session=session
             )
+            current = get_savings_goal(owner, session=session)
+            if current is None:
+                raise WebAppError(404, "NOT_FOUND")
+            undo_satang = sum(
+                _replace_savings_progress(owner, request_id, current.id, session=session)
+                for request_id in fields.replaces
+            )
             try:
                 goal = add_savings_progress(
-                    owner, fields.amount_baht, now=now, session=session
+                    owner, fields.amount_baht, undo_satang=undo_satang, now=now, session=session
                 )
             except LookupError:
                 raise WebAppError(404, "NOT_FOUND") from None
@@ -773,7 +798,7 @@ def _apply_savings_progress(owner: str, fields: SavingsProgressFields) -> dict:
             if claim is None:
                 raise WebAppError(503, "DATA_UNAVAILABLE")
             claim.reply_sent = True
-            claim.response_text = str(goal.id)
+            claim.response_text = f"{goal.id}:{baht_to_satang(fields.amount_baht)}"
             claim.response_messages = None
             record_pilot_event(session, owner, "active", at=now)
             session.flush()
