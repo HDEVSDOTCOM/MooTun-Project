@@ -33,7 +33,7 @@ Status: approved by the owner 2026-12-16. Every `/goal` prompt of this refresh r
 | 5 | Answer first: สรุป and วิเคราะห์ | owner | done 2026-12-16, approved by the owner, Vitest 437 in 48 files; numbers and leftovers in the note below |
 | 6 | การออม and ตั้งค่า | owner | done 2026-12-16, approved by the owner, Vitest 451 in 50 files; numbers and leftovers in the note below |
 | 7 | Motion | owner | done 2026-12-17, approved by the owner, Vitest 499 in 52 files; numbers and leftovers in the note below |
-| 8 | Unseen screens and real phones | owner, on devices | audit and fixes merged 2026-12-17 (d920c9c), Vitest 544 in 55 files; open until the owner has been through the phone checklist |
+| 8 | Unseen screens and real phones | owner, on devices | done 2026-12-17, merge approved and phone checklist passed by the owner, Vitest 548 in 55 files; numbers and leftovers in the note below |
 
 Phase 1 leftovers: not tried inside LINE on a real phone (phase 8). Segmented controls, the sheet's close button, the quick-day chips, retry buttons and the TripFund link have no pressed state (not in §4's list). The category and start-page radio groups do not have the arrow keys yet.
 
@@ -59,9 +59,9 @@ Phase 7 results (production build with the preview data, headless Chromium at 37
 
 Phase 7 leftovers, none of them in §5: the sheet snaps from the height of the form to that of the "saved" note in one frame; the question about discarding closes without an exit; the start page's steps still rise; the chips, the segmented controls and the colour pickers keep 150 ms. The phone's Back button during an exit leaves the page as usual, since the sheet is already closed. Whether VoiceOver and TalkBack stay quiet while the bar moves (`aria-valuetext` holds its end) and the frame rate on a real phone are not tested (phase 8).
 
-Phase 8 results so far (preview): 86 scenes in 9 settings (320, 375 and 768 px, light and dark, 130%) have no sideways scroll, console error, contrast failure or unlabelled control. Against §4: scroll after a tab switch 900 -> 0 px in 7 of 7; height during a month change 2696/2176/2696 -> 2825 throughout; layout shift on loading สรุป 0.128 -> 0.046 (the preview's checklist, see phase 5) and at most 0.005 on the other tabs; satang 8.4 -> 12 px; tab labels on one line at 130% and 200%; heights สรุป 2058, วิเคราะห์ 2825, รายการ 2280, การออม 851, ตั้งค่า 2167 px; calendar cell still 34 x 44 px at 320. No motion added. Main bundle 575.11 -> 581.18 kB; Chart.js still only in the Analysis chunk.
+Phase 8 results. Phones: the owner went through the 15-step checklist on the live app and reported every step passed (rich menu, chat card and calendar links, title bar, safe areas, press feedback, keyboard, date picker, leaving LINE while typing, largest font, dark mode, reduced motion, screen reader). Models and system versions were not recorded. Preview: 86 scenes in 9 settings (320, 375 and 768 px, light and dark, 130%) have no sideways scroll, console error, contrast failure or unlabelled control. Against §4: scroll after a tab switch 900 -> 0 px in 7 of 7; height during a month change 2696/2176/2696 -> 2825 throughout; layout shift on loading สรุป 0.128 -> 0.046 (the preview's checklist, see phase 5) and at most 0.005 on the other tabs; satang 8.4 -> 12 px; tab labels on one line at 130% and 200%; heights สรุป 2058, วิเคราะห์ 2825, รายการ 2280, การออม 851, ตั้งค่า 2167 px; calendar cell still 34 x 44 px at 320. No motion added. Main bundle 575.11 -> 581.69 kB; Chart.js still only in the Analysis chunk.
 
-Phase 8 leftovers: the goal, savings and feedback forms lose typed text when the app hides (owner: leave it). Rating stars are 41 px wide at 320 px. A failed วิเคราะห์ shows four retry boxes. A nine-digit amount scrolls inside its field at 320 px and 130%. The phone's Back button is not guarded.
+Phase 8 leftovers: an amount added to the savings goal whose answer was lost, then changed before the retry, can be counted twice (phase 2 note). Not tried on a phone: the retry button of a connection that hangs, the retry after a lost answer, the trip to Google Sheets and back, the start page, and the frame rate as a measured number. the goal, savings and feedback forms lose typed text when the app hides (owner: leave it). Rating stars are 41 px wide at 320 px. A failed วิเคราะห์ shows four retry boxes. A nine-digit amount scrolls inside its field at 320 px and 130%. The phone's Back button is not guarded.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 
@@ -126,6 +126,5 @@ Never add: slides between tabs, counting numbers, looping mascots, scroll reveal
 ## 8. Known limits
 
 - An edit let go when the app hid can reach the server after a newer edit and overwrite it. Only a version check on the server would stop that.
-- The add and edit sheets were read in code, not opened, during the audit.
-- Nothing was tested inside LINE on a real iPhone or Android phone. Phase 8 does that.
+- The real phones were tried once, by the owner, on 2026-12-17. What that checklist did not cover is in the phase 8 leftovers (§3).
 - Left out on purpose: the streak appears both as a chip and as an insight line, because the insight text is shared with the chat (§6.8).
