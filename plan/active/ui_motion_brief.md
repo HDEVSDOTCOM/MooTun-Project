@@ -61,7 +61,7 @@ Phase 7 leftovers, none of them in §5: the sheet snaps from the height of the f
 
 Phase 8 results so far (preview): 86 scenes in 9 settings (320, 375 and 768 px, light and dark, 130%) have no sideways scroll, console error, contrast failure or unlabelled control. Against §4: scroll after a tab switch 900 -> 0 px in 7 of 7; height during a month change 2696/2176/2696 -> 2825 throughout; layout shift on loading สรุป 0.128 -> 0.046 (the preview's checklist, see phase 5) and at most 0.005 on the other tabs; satang 8.4 -> 12 px; tab labels on one line at 130% and 200%; heights สรุป 2058, วิเคราะห์ 2825, รายการ 2280, การออม 851, ตั้งค่า 2167 px; calendar cell still 34 x 44 px at 320. No motion added. Main bundle 575.11 -> 581.18 kB; Chart.js still only in the Analysis chunk.
 
-Phase 8 leftovers: the goal, savings and feedback forms lose typed text when the app hides (owner: leave it). A new account or category whose answer was lost and whose name is then changed before the retry can be made twice. Rating stars are 41 px wide at 320 px. A failed วิเคราะห์ shows four retry boxes. A nine-digit amount scrolls inside its field at 320 px and 130%. The phone's Back button is not guarded.
+Phase 8 leftovers: the goal, savings and feedback forms lose typed text when the app hides (owner: leave it). Rating stars are 41 px wide at 320 px. A failed วิเคราะห์ shows four retry boxes. A nine-digit amount scrolls inside its field at 320 px and 130%. The phone's Back button is not guarded.
 
 Run them in this order, one session each. Phase 7 needs 3 (an element that unmounts cannot animate) and 5-6 (final layout). Phase 2 needs the preview switches from Phase 1.
 

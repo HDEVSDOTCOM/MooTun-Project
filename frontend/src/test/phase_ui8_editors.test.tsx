@@ -150,6 +150,40 @@ describe.each(Object.entries(editors))("the editor of %s", (_, ui) => {
     expect(writes[1].body).toEqual(writes[0].body);
   });
 
+  it("edits the row of a first try whose answer was lost, instead of adding a second one", async () => {
+    answer = async () => { throw new TypeError("Failed to fetch"); };
+    await open(ui.add);
+    type(ui.name, "ก่อน");
+    await tap(ui.save);
+    answer = async () => Response.json({ id: 77 });
+    await awayAndBack();
+    await screen.findByLabelText(ui.name);
+    type(ui.name, "หลัง");
+    await tap(ui.save);
+    expect(await screen.findByRole("dialog", { name: ui.list })).toBeTruthy();
+    expect(writes.map(({ method }) => method)).toEqual(["POST", "POST", "PATCH"]);
+    expect(writes[1]).toEqual(writes[0]);
+    expect(writes[2].path).toBe(`${writes[0].path}/77`);
+    expect(writes[2].body.name).toBe("หลัง");
+    expect(writes[2].body).not.toHaveProperty("request_id");
+    expect(writes[2].body).not.toHaveProperty("transaction_type");
+  });
+
+  it("adds changed values as a new row once the first try is known to have saved nothing", async () => {
+    answer = async () => { throw new TypeError("Failed to fetch"); };
+    await open(ui.add);
+    type(ui.name, "ก่อน");
+    await tap(ui.save);
+    answer = async () => (writes.length === 2
+      ? Response.json({ code: "INVALID_FIELD", field: "name", message: "ชื่อซ้ำ" }, { status: 422 })
+      : Response.json({ id: 78 }, { status: 201 }));
+    type(ui.name, "หลัง");
+    await tap(ui.save);
+    expect(await screen.findByRole("dialog", { name: ui.list })).toBeTruthy();
+    expect(writes.map(({ method, body }) => [method, body.name])).toEqual([["POST", "ก่อน"], ["POST", "ก่อน"], ["POST", "หลัง"]]);
+    expect(writes[2].body.request_id).not.toBe(writes[0].body.request_id);
+  });
+
   it("says that it is saving, and stays open until the answer", async () => {
     let finish = (_: Response) => {};
     answer = () => new Promise((resolve) => { finish = resolve; });

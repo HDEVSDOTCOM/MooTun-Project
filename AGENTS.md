@@ -169,7 +169,8 @@ buttons say "กำลังบันทึก…" or "กำลังลบ…"
 The account and category sheets in ตั้งค่า follow the same rules: `sheet_draft.ts` keeps which sheet and
 editor were open and what was typed, in memory, until it is saved, discarded, closed while visible or the
 sign-in is lost. A button inside a sheet that gives up its form (กลับ, ยกเลิก, เก็บถาวร) goes through
-`useSheetLeave()`, so it asks too. The steps to link a sheet stay open over a hide; the link typed there does not.
+`useSheetLeave()`, so it asks too. A new row goes through `addOnce` (`sheet_draft.ts`), which settles a try of unknown
+outcome before it sends anything else. The steps to link a sheet stay open over a hide; the link typed there does not.
 
 Forms and refusals: a field spreads `refusal(id, message)` and its `FieldHint` has the id `<id>-hint`;
 `useShowRefusal(formRef, error)` then moves the focus to the refused field and scrolls the message into view,

@@ -3,6 +3,7 @@
 // editor opened with and what it holds now wait here, in memory only, until the sheet is closed, the
 // value is saved or the LINE sign-in is lost (add_sheet.tsx).
 import { useEffect, useRef, useState } from "react";
+import { ApiError, createRequestId, sendMe, type WriteBody } from "./api";
 import { useVisit } from "./scroll";
 
 export type SheetName = "accounts" | "categories";
@@ -19,8 +20,18 @@ interface Open {
 export interface Draft<T> {
   start: T;
   now: T;
-  // The request_id of a new row whose answer never came, and the values it was sent with.
-  sent: { signature: string; id: string } | null;
+  // The last try to add a new row.
+  sent: Sent | null;
+}
+
+interface Sent {
+  id: string;
+  body: WriteBody;
+  // Known once its answer came. An edit of that row may have been sent since.
+  row: { id: number | null } | null;
+  edited: boolean;
+  // The server said that this try saved nothing.
+  refused: boolean;
 }
 
 let open: Open | null = null;
@@ -30,6 +41,55 @@ export function forgetSheet(): void {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Adds the new row of an editor, once (as AddSheet does): a try of unknown outcome is settled with its
+ * own request_id before anything else is sent, and if it did go through, changed values edit that row.
+ * False when the app was hidden between two steps: the rest waits for the next tap.
+ */
+export async function addOnce<T>(draft: Draft<T>, path: string, token: string, live: () => boolean,
+  create: WriteBody, update: WriteBody): Promise<boolean> {
+  const status = (error: unknown) => (error instanceof ApiError ? error.status : 0);
+  const post = async (pair: Sent) => {
+    pair.row = await sendMe<{ id: number | null }>("POST", path, token, { ...pair.body, request_id: pair.id } as WriteBody);
+    if (!pair.row) throw new ApiError(500, "DATA_UNAVAILABLE");
+  };
+  const pair = draft.sent;
+  const unchanged = pair !== null && !pair.edited && same(pair.body, create);
+  if (pair && (unchanged || !pair.refused)) {
+    if (!pair.row) {
+      try {
+        await post(pair);
+      } catch (error) {
+        // Only these say that the first try saved nothing, or that its row was deleted since.
+        if (status(error) !== 404 && status(error) !== 422) throw error;
+        if (live()) pair.refused = true;
+        if (unchanged && status(error) !== 404) throw error;
+      }
+    }
+    if (pair.row && unchanged) return true;
+    if (!live()) return false;
+    if (pair.row) {
+      pair.edited = true;
+      try {
+        await sendMe("PATCH", `${path}/${pair.row.id}`, token, update);
+        return true;
+      } catch (error) {
+        if (status(error) !== 404) throw error;
+        if (!live()) return false;
+      }
+    }
+  }
+  const fresh: Sent = { id: createRequestId(), body: create, row: null, edited: false, refused: false };
+  draft.sent = fresh;
+  try {
+    await post(fresh);
+    return true;
+  } catch (error) {
+    if (live() && [404, 409, 422].includes(status(error))) fresh.refused = true;
+    throw error;
+  }
+}
 
 /** Whether the sheet is open, also after the app was hidden with it open. */
 export function useSheetOpen(sheet: SheetName): [boolean, (next: boolean) => void] {
