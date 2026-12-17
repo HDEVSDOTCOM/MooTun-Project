@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { MAIN_ACCOUNT_NAME, type useAccounts } from "../accounts";
 import type { TransactionItem } from "../api";
 import { findCategoryLook, type CategoryLookup } from "../category_lookup";
@@ -97,6 +97,14 @@ interface DialogProps {
   children: ReactNode;
 }
 
+// Runs what would lose the typed values at once, or after the question when there are any.
+const LeaveContext = createContext<(leave: () => void) => void>((leave) => leave());
+
+/** For a button inside the sheet that gives up its form: back to a list, for one. */
+export function useSheetLeave(): (leave: () => void) => void {
+  return useContext(LeaveContext);
+}
+
 export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, withApp, children }: DialogProps) {
   const titleId = useId();
   const questionId = useId();
@@ -106,12 +114,18 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
   const questionRef = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
-  const [asked, setAsked] = useState(false);
-  const asking = asked && unsaved;
-  const requestClose = () => (unsaved ? setAsked(true) : onClose());
+  // What to do once the typed values may go. Null while nothing is asked.
+  const [asked, setAsked] = useState<{ leave: () => void } | null>(null);
+  const asking = asked !== null && unsaved;
+  const requestLeave = (leave: () => void) => (unsaved ? setAsked({ leave }) : leave());
+  const requestClose = () => requestLeave(onClose);
+  const discard = () => {
+    setAsked(null);
+    asked?.leave();
+  };
   const onEscapeRef = useRef(requestClose);
   const onUnmountRef = useRef(onUnmount);
-  onEscapeRef.current = asking ? () => setAsked(false) : requestClose;
+  onEscapeRef.current = asking ? () => setAsked(null) : requestClose;
   onUnmountRef.current = onUnmount;
   // Read during the first render: by the time effects run, a field inside may have taken focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -182,10 +196,10 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
           aria-labelledby={titleId}
           inert={asking}
           onFocus={(event) => { lastFocus.current = event.target; }}
-          className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-card px-gutter pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
+          className="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-card px-gutter pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-sheet"
         >
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none">
+            <h2 id={titleId} ref={titleRef} tabIndex={-1} className="text-lg font-medium outline-none!">
               {title}
             </h2>
             <button
@@ -208,7 +222,7 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
               </svg>
             </button>
           </div>
-          {children}
+          <LeaveContext.Provider value={requestLeave}>{children}</LeaveContext.Provider>
         </div>
         {asking && (
           <div className="sheet-backdrop absolute inset-0 flex flex-col justify-end rounded-t-2xl bg-scrim">
@@ -221,8 +235,8 @@ export function BottomSheetDialog({ title, onClose, onUnmount, unsaved = false, 
             >
               <p id={questionId} className="font-medium">ละทิ้งข้อมูลที่กรอกไว้หรือไม่</p>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button ref={keepRef} type="button" onClick={() => setAsked(false)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
-                <button type="button" onClick={onClose} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
+                <button ref={keepRef} type="button" onClick={() => setAsked(null)} className={`${btnPrimary} flex-1`}>กรอกต่อ</button>
+                <button type="button" onClick={discard} className={`${btnDanger} flex-1`}>ละทิ้ง</button>
               </div>
             </div>
           </div>
@@ -290,11 +304,12 @@ export function TransactionFormFields({
   onDateChange,
   onTimeChange,
 }: FieldsProps) {
-  const ids = { amount: useId(), category: useId(), description: useId(), date: useId(), time: useId(), timeHint: useId() };
+  const ids = { amount: useId(), category: useId(), description: useId(), date: useId(), time: useId() };
   const amountColor = transactionColors[kind].text;
   const input = inputBase;
   const invalid = (name: string) => (fieldError?.field === name ? " border-negative" : "");
   const messageFor = (name: string) => (fieldError?.field === name ? fieldError.message : null);
+  const props = (key: keyof typeof ids, name: string) => refusal(ids[key], messageFor(name));
   const today = bangkokToday();
   const quickDays: [string, string][] = [["วันนี้", today], ["เมื่อวาน", dayBefore(today)]];
 
@@ -312,18 +327,17 @@ export function TransactionFormFields({
         >
           <span aria-hidden="true" className={`text-2xl ${amountColor}`}>฿</span>
           <input
-            id={ids.amount}
+            {...props("amount", "amount_baht")}
             inputMode="decimal"
             autoComplete="off"
             autoFocus={autoFocusAmount}
             placeholder="0"
             value={amount}
             onChange={(event) => onAmountChange(event.target.value)}
-            aria-invalid={fieldError?.field === "amount_baht"}
-            className={`min-h-12 w-full bg-transparent text-4xl font-medium tabular-nums outline-none ${amountColor}`}
+            className={`min-h-12 w-full bg-transparent text-4xl font-medium tabular-nums outline-none! ${amountColor}`}
           />
         </div>
-        <FieldHint message={messageFor("amount_baht")} />
+        <FieldHint id={`${ids.amount}-hint`} message={messageFor("amount_baht")} />
       </div>
 
       {kind !== "transfer" && <div>
@@ -333,10 +347,9 @@ export function TransactionFormFields({
         <div className="mt-1 flex items-center gap-2.5">
           <CategoryIcon category={category} type={kind} look={lookup ? findCategoryLook(lookup, category, kind) : undefined} />
           <select
-            id={ids.category}
+            {...props("category", "category")}
             value={category}
             onChange={(event) => onCategoryChange(event.target.value)}
-            aria-invalid={fieldError?.field === "category"}
             className={`min-w-0 flex-1 ${input}${invalid("category")}`}
           >
             {categories.map((name) => (
@@ -344,10 +357,10 @@ export function TransactionFormFields({
             ))}
           </select>
         </div>
-        <FieldHint message={messageFor("category")} />
+        <FieldHint id={`${ids.category}-hint`} message={messageFor("category")} />
       </div>}
 
-      <div className={kind === "transfer" ? "grid grid-cols-2 gap-2" : ""}>
+      <div className={kind === "transfer" ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2" : ""}>
         <AccountSelect label={kind === "transfer" ? "บัญชีต้นทาง" : "บัญชี"} value={source}
           accounts={accounts} original={originalSource} message={messageFor("account_id")}
           onChange={(next) => onSourceChange(next ?? null)} />
@@ -362,15 +375,14 @@ export function TransactionFormFields({
       <div>
         <label htmlFor={ids.description} className="text-sm text-muted">รายละเอียด</label>
         <input
-          id={ids.description}
+          {...props("description", "description")}
           value={description}
           maxLength={MAX_TRANSACTION_DESCRIPTION}
           placeholder="ไม่บังคับ"
           onChange={(event) => onDescriptionChange(event.target.value)}
-          aria-invalid={fieldError?.field === "description"}
           className={`mt-1 placeholder:text-muted ${input}${invalid("description")}`}
         />
-        <FieldHint message={messageFor("description")} />
+        <FieldHint id={`${ids.description}-hint`} message={messageFor("description")} />
       </div>
 
       <div>
@@ -399,7 +411,7 @@ export function TransactionFormFields({
         <div className={`relative mt-1 flex items-center focus-within:ring-2 focus-within:ring-brand/40 ${input}${invalid("occurred_on")}`}>
           <span aria-hidden="true">{calendarDate(date)}</span>
           <input
-            id={ids.date}
+            {...props("date", "occurred_on")}
             type="date"
             value={date}
             min={EARLIEST_TRANSACTION_DATE}
@@ -410,27 +422,24 @@ export function TransactionFormFields({
               // The input is invisible, so open the picker wherever it is tapped.
               try { event.currentTarget.showPicker(); } catch { /* not supported: native focus */ }
             }}
-            aria-invalid={fieldError?.field === "occurred_on"}
             className="absolute inset-0 block h-full w-full min-w-0 appearance-none opacity-0"
           />
         </div>
-        <FieldHint message={messageFor("occurred_on")} />
+        <FieldHint id={`${ids.date}-hint`} message={messageFor("occurred_on")} />
       </div>
 
       <div>
         <label htmlFor={ids.time} className="text-sm text-muted">เวลา (ไม่บังคับ)</label>
         <input
-          id={ids.time}
+          {...props("time", "occurred_time")}
           name="occurred_time"
           type="time"
           step={60}
           value={time}
           onChange={(event) => onTimeChange(event.target.value)}
-          aria-invalid={fieldError?.field === "occurred_time"}
-          aria-describedby={messageFor("occurred_time") ? ids.timeHint : undefined}
           className={`mt-1 min-w-0 ${input}${invalid("occurred_time")}`}
         />
-        <FieldHint id={ids.timeHint} message={messageFor("occurred_time")} />
+        <FieldHint id={`${ids.time}-hint`} message={messageFor("occurred_time")} />
       </div>
     </>
   );
@@ -455,7 +464,7 @@ function AccountSelect({ label, value, accounts, original, message, onChange, op
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="text-sm text-muted">{label}</label>
-      <select id={id} aria-invalid={Boolean(message)} className={`mt-1 min-w-0 ${inputBase}`}
+      <select {...refusal(id, message)} className={`mt-1 min-w-0 ${inputBase}`}
         disabled={accounts.loading} value={selected}
         onChange={(event) => onChange(event.target.value === "main" ? mainId
           : event.target.value ? Number(event.target.value) : undefined)}>
@@ -467,9 +476,31 @@ function AccountSelect({ label, value, accounts, original, message, onChange, op
           {row.name}{row.archived ? " (เก็บถาวร)" : ""}
         </option>)}
       </select>
-      <FieldHint message={message} />
+      <FieldHint id={`${id}-hint`} message={message} />
     </div>
   );
+}
+
+/** What a field says about its own refusal; its FieldHint takes `${id}-hint`. */
+export function refusal(id: string, message: string | null) {
+  return { id, "aria-invalid": message !== null, "aria-describedby": message !== null ? `${id}-hint` : undefined };
+}
+
+// A refused form is taken to the field to correct: with a long sheet the message is otherwise above
+// the screen, and the button seems to do nothing. What is already in view does not move.
+export function useShowRefusal(form: RefObject<HTMLElement | null>, error: object | null): void {
+  useEffect(() => {
+    if (!error) return;
+    // A choice without an input of its own has only its message.
+    const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!field) form.current?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: "nearest" });
+    const hint = field?.getAttribute("aria-describedby");
+    field?.focus({ preventScroll: true });
+    const label = (field as HTMLInputElement | null | undefined)?.labels?.[0];
+    for (const part of [hint && document.getElementById(hint), field, label]) {
+      if (part) part.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [form, error]);
 }
 
 export function FieldHint({ id, message }: { id?: string; message: string | null }) {

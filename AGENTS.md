@@ -19,6 +19,9 @@
   enabled write; `&write=ok` lets add, edit, delete and savings progress succeed against data in
   memory (a reload forgets it; a date past the fixtures' today is stored as that today);
   `&fail=read` fails every read. No preview request reaches the network.
+  For screens that are hard to reach: `&scenario=worst` (nine-digit amounts, 40-character names, 30
+  categories), `&screen=connecting|auth|error|down|hidden`, `&write=lost` (every write fails as if its
+  answer never came), `&tripfund=1`. `&write=ok` also covers accounts and categories.
 - Rich menu: `python richmenu_deploy.py --dry-run` (validate + print);
   real deploy runs from the "Deploy rich menu" GitHub Actions workflow.
   Regenerate images: `python richmenu/build_images.py <owner-art.png>` (needs Pillow, dev-only)
@@ -162,6 +165,17 @@ and edit sheets: the values differ from those the sheet opened with, prefill inc
 backdrop, X or Escape is used; never `window.confirm`. The phone's Back button is not guarded. Busy
 buttons say "กำลังบันทึก…" or "กำลังลบ…". Delete needs a second tap within 6 seconds, and not within
 400 ms of the first.
+
+The account and category sheets in ตั้งค่า follow the same rules: `sheet_draft.ts` keeps which sheet and
+editor were open and what was typed, in memory, until it is saved, discarded, closed while visible or the
+sign-in is lost. A button inside a sheet that gives up its form (กลับ, ยกเลิก, เก็บถาวร) goes through
+`useSheetLeave()`, so it asks too. The steps to link a sheet stay open over a hide; the link typed there does not.
+
+Forms and refusals: a field spreads `refusal(id, message)` and its `FieldHint` has the id `<id>-hint`;
+`useShowRefusal(formRef, error)` then moves the focus to the refused field and scrolls the message into view,
+so pass it a new object for each refusal. In ตั้งค่า the Sheets and AI parts show their heading and a retry when
+their read fails (Sheets not where the device remembers height 0, i.e. no such feature). `Connecting` (`App.tsx`)
+offers a retry after 8 seconds, which reloads the page.
 
 Motion (values in `plan/active/ui_motion_brief.md` §5; no animation library, transform and opacity only):
 - A sheet closes at once: React unmounts it, and the draft, focus and scroll lock follow exactly once. What

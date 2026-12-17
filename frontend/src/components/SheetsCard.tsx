@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, createRequestId, sendMe, type SheetExport, type SheetLink, type SheetState, type WriteBody, type WriteMethod } from "../api";
 import { openExternalUrl } from "../liff";
-import { useScrollTarget, useVisit } from "../scroll";
+import { useKept, useScrollTarget, useVisit } from "../scroll";
 import { useMe, useSession } from "../session";
 import { rememberSheetPlace, sheetPlace } from "../sheet_place";
 import { settingsPart, SettingsRow } from "./SettingsList";
-import { FieldHint } from "./TransactionSheetFields";
+import { FieldHint, refusal, useShowRefusal } from "./TransactionSheetFields";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, InlineError, inputBase, noticeGood, Skeleton } from "./ui";
 
 export const SHEET_PATH = "/api/me/sheet";
@@ -29,7 +29,7 @@ interface StepProps {
 /** Link the user's own Google Sheet: a part of ตั้งค่า. Hidden unless the server has a service account. */
 export function SheetsCard() {
   const { token, signal, requireAuth } = useSession();
-  const { data, loading, retry } = useMe<SheetState>(SHEET_PATH);
+  const { data, error: unread, loading, retry } = useMe<SheetState>(SHEET_PATH);
   // The last answer stays on screen while a fresh one loads.
   const [state, setState] = useState<SheetState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,7 +57,10 @@ export function SheetsCard() {
   const { id: visit, switched } = useVisit();
   const linked = new URLSearchParams(window.location.search).get("section");
   const code = pending && !linked && (!switched || acted.current === visit);
-  useScrollTarget(!shown ? null : linked === "sheets" ? "sheets" : code ? "code" : null, true,
+  // Without an answer the part says so, so that neither it nor the chat's link to it goes missing.
+  // It stays out of sight where the server had no such part the last time.
+  const failed = !state && Boolean(unread) && place !== 0;
+  useScrollTarget(failed && linked === "sheets" ? "sheets" : !shown ? null : linked === "sheets" ? "sheets" : code ? "code" : null, true,
     () => section.current?.scrollIntoView?.({ block: "start" }));
 
   // Its place is held while the server is asked whether the feature is on, and for the one render
@@ -66,6 +69,14 @@ export function SheetsCard() {
     return place === null
       ? <div className={settingsPart}><Skeleton className="h-[7.9rem] max-[350px]:h-[9.3rem]" /></div>
       : <div className={settingsPart} style={{ height: `${place}rem` }}><Skeleton className="h-full" /></div>;
+  }
+  if (failed) {
+    return (
+      <div ref={section} className={`scroll-mt-4 ${settingsPart}`}>
+        <h3 className="mb-2 font-semibold">เชื่อม Google Sheets</h3>
+        <InlineError onRetry={retry} />
+      </div>
+    );
   }
   if (!shown || !state) return null;
 
@@ -155,9 +166,10 @@ function CopyText({ label, value }: { label: string; value: string }) {
   };
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-2 rounded-[10px] border border-line bg-inset py-1 ps-3 pe-1">
-        <p ref={text} aria-label={label} className="min-w-0 flex-1 text-sm select-all [overflow-wrap:anywhere]">{value}</p>
-        <button type="button" onClick={() => void copy()} className={`${btnGhost} shrink-0 px-3 text-sm`}>คัดลอก</button>
+      {/* With a large font the button goes below, and the address keeps the width. */}
+      <div className="flex flex-wrap items-center gap-x-2 rounded-[10px] border border-line bg-inset py-1 ps-3 pe-1">
+        <p ref={text} aria-label={label} className="min-w-0 flex-[1_1_8rem] text-sm select-all [overflow-wrap:anywhere]">{value}</p>
+        <button type="button" onClick={() => void copy()} className={`${btnGhost} ms-auto shrink-0 px-3 text-sm`}>คัดลอก</button>
       </div>
       <p role="status" className="text-xs text-muted">{message}</p>
     </div>
@@ -165,11 +177,15 @@ function CopyText({ label, value }: { label: string; value: string }) {
 }
 
 function StartSteps({ run, busy, fieldError, email }: StepProps & { email: string }) {
-  const [open, setOpen] = useState(false);
+  // Step 1 sends the user to Google Sheets and back: the steps are still open then. The link is not
+  // kept, it is copied on that trip.
+  const [open, setOpen] = useKept("sheet-steps", false);
   const [url, setUrl] = useState("");
-  const [empty, setEmpty] = useState(false);
+  const [empty, setEmpty] = useState<object | null>(null);
   const request = useRef<{ url: string; id: string } | null>(null);
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, empty ?? (fieldError?.field === "sheet_url" ? fieldError : null));
 
   if (!open) {
     return (
@@ -182,14 +198,15 @@ function StartSteps({ run, busy, fieldError, email }: StepProps & { email: strin
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = url.trim();
-    setEmpty(!value);
+    setEmpty(value ? null : {});
     if (!value) return;
     if (request.current?.url !== value) request.current = { url: value, id: createRequestId() };
-    void run("link", "POST", `${SHEET_PATH}/link`, { request_id: request.current.id, sheet_url: value });
+    void run("link", "POST", `${SHEET_PATH}/link`, { request_id: request.current.id, sheet_url: value },
+      () => setOpen(false));
   };
   const hint = empty ? "กรุณาวางลิงก์ชีต" : fieldError?.field === "sheet_url" ? fieldError.message : null;
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form ref={form} onSubmit={submit} noValidate className="space-y-4">
       <ol className="space-y-4">
         <Step number={1} title="แชร์ชีตให้ระบบ">
           <p className="text-sm text-muted">เปิดชีตใน Google Sheets กดแชร์ เพิ่มอีเมลนี้ และเลือกบทบาทผู้แก้ไข (Editor)</p>
@@ -197,11 +214,11 @@ function StartSteps({ run, busy, fieldError, email }: StepProps & { email: strin
         </Step>
         <Step number={2} title="วางลิงก์ของชีต">
           <label htmlFor={id} className="sr-only">ลิงก์ของชีต</label>
-          <input id={id} type="url" inputMode="url" autoComplete="off" value={url} maxLength={500} disabled={busy !== null}
-            placeholder="https://docs.google.com/spreadsheets/d/…" aria-invalid={hint !== null}
+          <input {...refusal(id, hint)} type="url" inputMode="url" autoComplete="off" value={url} maxLength={500} disabled={busy !== null}
+            placeholder="https://docs.google.com/spreadsheets/d/…"
             onChange={(event) => setUrl(event.target.value)}
             className={`${inputBase}${hint ? " border-negative" : ""}`} />
-          <FieldHint message={hint} />
+          <FieldHint id={`${id}-hint`} message={hint} />
         </Step>
       </ol>
       <p className="rounded-xl bg-track p-3 text-sm text-ink-2">{SHARED_WARNING}</p>
@@ -222,8 +239,11 @@ function CodeSteps({ run, busy, link, onLinked }: StepProps & { link: SheetLink;
     <>
       <div className="rounded-xl bg-inset p-4 text-center">
         <p className="text-sm text-muted">รหัสของคุณ</p>
-        {/* Spaced for reading; the server ignores spaces and letter case. */}
-        <p aria-label={`รหัส ${challenge.code}`} className="my-1 ps-[0.2em] text-3xl font-bold tracking-[0.2em] select-all">{challenge.code}</p>
+        {/* Spaced for reading; the server ignores spaces and letter case. Six letters on one line at
+            any font size: the widest ones take about 6.6 times the font size. */}
+        <div className="@container">
+          <p aria-label={`รหัส ${challenge.code}`} className="my-1 ps-[0.2em] text-[min(1.875rem,14cqi)] leading-[1.6] font-bold tracking-[0.2em] whitespace-nowrap select-all">{challenge.code}</p>
+        </div>
         <p className="text-sm text-muted">ใช้ได้ถึง {time.format(new Date(challenge.expires_at))} น.</p>
       </div>
       <ol className="space-y-4">

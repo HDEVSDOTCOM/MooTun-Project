@@ -17,6 +17,7 @@ import {
   SAVED_HOLD_MS,
   SheetDone,
   TransactionFormFields,
+  useShowRefusal,
   validateTime,
   type FieldError,
   type Kind,
@@ -241,6 +242,8 @@ function EditForm({ item, categories, fromChat, busy, unknown, onUnsaved, onGone
 
   const options = categoryOptions(categories, kind, item);
   const lookup = useMemo(() => buildCategoryLookup(categories), [categories]);
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, fieldError);
 
   const change = (next: Partial<SheetValues>) => {
     setValues({ ...values, ...next });
@@ -330,7 +333,7 @@ function EditForm({ item, categories, fromChat, busy, unknown, onUnsaved, onGone
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form ref={form} onSubmit={submit} noValidate className="space-y-4">
       {/* Nothing can be typed while a write is on its way: it would be lost when the sheet closes. */}
       <div inert={sending !== null} className="space-y-4">
         <TransactionFormFields

@@ -14,7 +14,7 @@ import pigSummary from "../assets/pig-summary.webp";
 import pigWave from "../assets/pig-wave.webp";
 import { useCategories, useRefreshCategories } from "../categories";
 import { CategoryStep, Chips, GoalTitle, hiddenNames, MoneyField, type HiddenNames } from "../components/StartSteps";
-import { FieldHint } from "../components/TransactionSheetFields";
+import { FieldHint, useShowRefusal } from "../components/TransactionSheetFields";
 import { btnGhost, btnPrimary, InlineError, Skeleton } from "../components/ui";
 import { previewMode } from "../dev/mode";
 import { canSendToChat, closeWindow, sendChatMessage } from "../liff";
@@ -130,6 +130,8 @@ function Wizard({ onboarding }: { onboarding: Onboarding }) {
   const completion = useRef<{ source: OnboardingSource | null; id: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(step);
+  const form = useRef<HTMLFormElement>(null);
+  useShowRefusal(form, hint);
 
   useEffect(() => {
     remember(step);
@@ -195,6 +197,9 @@ function Wizard({ onboarding }: { onboarding: Onboarding }) {
     };
     const sent = draft[question];
     const changed = sent !== undefined;
+    // The balance as it was saved is not asked about again: it may be below zero, which only the
+    // accounts sheet can set.
+    if (question === "money" && !changed && answers.money) return true;
     if (question === "categories") {
       if (changed) {
         await write("PUT", "/api/me/category-visibility", {
@@ -324,20 +329,21 @@ function Wizard({ onboarding }: { onboarding: Onboarding }) {
         <Chips label={page.title} value={answers.ai === null ? null : answers.ai ? "yes" : "no"}
           options={[{ value: "yes", label: "ยินยอม" }, { value: "no", label: "ไม่ใช้งาน" }]}
           onChange={(value) => change({ ai: value === "yes" })} className="mt-5" />
-        <FieldHint message={message("ai")} />
+        {/* The margin keeps the message clear of the buttons stuck to the bottom of the page. */}
+        <div className="*:scroll-mb-40"><FieldHint message={message("ai")} /></div>
       </>
     );
   } else if (step === "source") {
     body = (
       <>
         <Chips label={page.title} value={answers.source} options={SOURCES} onChange={(source) => change({ source })} />
-        <FieldHint message={message("source")} />
+        <div className="*:scroll-mb-40"><FieldHint message={message("source")} /></div>
       </>
     );
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-1 flex-col">
+    <form ref={form} onSubmit={submit} noValidate className="flex flex-1 flex-col">
       <div className="flex gap-1.5" role="progressbar" aria-label="ความคืบหน้าการตั้งค่า"
         aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(number, total)}
         aria-valuetext={step === "done" ? "เสร็จแล้ว" : `ขั้นที่ ${number} จาก ${total}`}>
