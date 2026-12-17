@@ -74,7 +74,9 @@ it("still reaches every function by its name", async () => {
   for (const name of ["แจ้งปัญหา", "ส่งข้อเสนอแนะ"]) expect(help.getByRole("button", { name })).toBeTruthy();
   expect(help.getByRole("radiogroup", { name: "คะแนนความพึงพอใจ" })).toBeTruthy();
   expect(details("คำสั่งในแชต").querySelectorAll("li")).toHaveLength(17);
-  expect(details("การใช้และจัดเก็บข้อมูลของคุณ").querySelectorAll("li")).toHaveLength(4);
+  expect(details("การใช้และจัดเก็บข้อมูลของคุณ").querySelectorAll("li")).toHaveLength(5);
+  // Pilot statistics (pilot_metrics.py) may be on, so the privacy text must say so.
+  expect(details("การใช้และจัดเก็บข้อมูลของคุณ").textContent).toContain("อาจเก็บสถิติการใช้งาน");
   expect(screen.getByRole("button", { name: "ลบข้อมูลทั้งหมด" })).toBeTruthy();
 });
 
