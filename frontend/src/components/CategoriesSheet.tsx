@@ -1,20 +1,19 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
-  createRequestId,
   sendMe,
   type Categories,
-  type CategoryCreateBody,
   type CategoryDeleteResponse,
   type CategoryItem,
   type CategoryUpdateBody,
+  type WriteBody,
 } from "../api";
 import { useCategories, useRefreshCategories } from "../categories";
 import type { CategoryLook } from "../category_lookup";
 import { HUE_KEYS, ICON_KEYS, iconPath, isHueKey, isIconKey, type HueKey, type IconKey } from "../category_style";
 import { useBumpDataVersion } from "../data_version";
 import { useSession, type Resource } from "../session";
-import { forgetSheet, useEditedRow, useSheetEditor, useSheetForm } from "../sheet_draft";
+import { addOnce, forgetSheet, useEditedRow, useSheetEditor, useSheetForm } from "../sheet_draft";
 import { CategoryIcon } from "./CategoryIcon";
 import {
   BottomSheetDialog,
@@ -242,7 +241,7 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
   onCancel: () => void;
   onDone: (message: string) => void;
 }) {
-  const { token, requireAuth } = useSession();
+  const { token, signal, requireAuth } = useSession();
   const refresh = useRefreshCategories();
   const bump = useBumpDataVersion();
   const nameId = useId();
@@ -344,14 +343,8 @@ function CategoryEditor({ editing, kind, item, busy, onUnsaved, onCancel, onDone
     try {
       if (editingId !== null) {
         await sendMe<CategoryItem>("PATCH", `/api/me/categories/${editingId}`, token, base);
-      } else {
-        const signature = JSON.stringify([kind, base]);
-        // Same request_id while retrying identical values, also after the app was hidden; a fresh
-        // one once anything changes.
-        if (form.draft.sent?.signature !== signature) form.draft.sent = { signature, id: createRequestId() };
-        const body: CategoryCreateBody = { request_id: form.draft.sent.id, transaction_type: kind, ...base };
-        await sendMe<CategoryItem>("POST", "/api/me/categories", token, body);
-      }
+      } else if (!await addOnce(form.draft, "/api/me/categories", token, () => !signal?.aborted,
+        { transaction_type: kind, ...base } as WriteBody, base)) return;
       busy.current = false;
       form.saved(typed);
       refresh();

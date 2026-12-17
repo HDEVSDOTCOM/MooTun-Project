@@ -1,11 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ACCOUNTS_PATH, ACCOUNT_KINDS, useAccounts } from "../accounts";
 import { normalizeAmount } from "../amount";
-import { ApiError, createRequestId, sendMe, type AccountBody, type AccountItem } from "../api";
+import { ApiError, sendMe, type AccountBody, type AccountItem } from "../api";
 import { HUE_KEYS, ICON_KEYS, isHueKey, isIconKey } from "../category_style";
 import { useBumpDataVersion } from "../data_version";
 import { useSession } from "../session";
-import { forgetSheet, useEditedRow, useSheetEditor, useSheetForm } from "../sheet_draft";
+import { addOnce, forgetSheet, useEditedRow, useSheetEditor, useSheetForm } from "../sheet_draft";
 import { Amount } from "./Amount";
 import { HUE_LABELS, ICON_LABELS } from "./CategoriesSheet";
 import { CategoryIcon } from "./CategoryIcon";
@@ -108,7 +108,7 @@ function AccountEditor({ editing, item, busy, onUnsaved, onCancel, onDone }: {
   onCancel: () => void;
   onDone: (message: string) => void;
 }) {
-  const { token, requireAuth } = useSession();
+  const { token, signal, requireAuth } = useSession();
   const leave = useSheetLeave();
   const form = useSheetForm("accounts", editing, () => ({
     name: item?.name ?? "", kind: item?.kind ?? "cash", icon: item?.icon ?? "other", hue: item?.hue ?? "violet",
@@ -147,12 +147,8 @@ function AccountEditor({ editing, item, busy, onUnsaved, onCancel, onDone }: {
         form.saved(typed);
         onDone(item.archived ? "เปิดใช้บัญชีอีกครั้งเรียบร้อยแล้ว" : "เก็บบัญชีถาวรเรียบร้อยแล้ว");
       } else if (draft) {
-        const signature = JSON.stringify(draft);
-        // Kept with the draft: a new account whose answer was lost while the app was hidden is sent
-        // again with its own id, and stays one account.
-        if (!item && form.draft.sent?.signature !== signature) form.draft.sent = { signature, id: createRequestId() };
-        const body = !item && form.draft.sent ? { ...draft, request_id: form.draft.sent.id } : draft;
-        await sendMe(item ? "PATCH" : "POST", path, token, body);
+        if (item) await sendMe("PATCH", path, token, draft);
+        else if (!await addOnce(form.draft, path, token, () => !signal?.aborted, draft, draft)) return;
         form.saved(typed);
         onDone("บันทึกบัญชีเรียบร้อยแล้ว");
       }
